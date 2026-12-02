@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
@@ -12,29 +13,65 @@ export interface AuthenticatedOwner {
   name: string;
 }
 
-export async function getOptionalSessionUser(): Promise<AuthenticatedOwner | null> {
-  const env = getEnvStatus();
-  if (!env.databaseUrl || !env.betterAuthSecret) {
-    return null;
-  }
+export type UserSettingsRow = typeof userSettings.$inferSelect;
 
-  try {
-    const session = await getAuth().api.getSession({
-      headers: await headers(),
-    });
-    const user = session?.user;
-    if (!user?.id || !user?.email) return null;
+// Per-warm-instance cache of users whose user_settings row is already confirmed to exist.
+// Eliminates redundant SELECT queries in requireOwner() on every route navigation.
+const verifiedSettingsUsers = new Set<string>();
 
-    return {
-      userId: user.id,
-      email: user.email,
-      name: user.name?.trim() || user.email.split("@")[0] || "Al-Muflih",
-    };
-  } catch {
-    return null;
+function isOwnerAllowed(email: string): boolean {
+  const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
+  if (
+    !ownerEmail ||
+    ownerEmail === "your-email@gmail.com" ||
+    ownerEmail.includes("paste_your")
+  ) {
+    return true;
   }
+  return email.trim().toLowerCase() === ownerEmail;
 }
 
+export const getOptionalSessionUser = cache(
+  async (): Promise<AuthenticatedOwner | null> => {
+    const env = getEnvStatus();
+    if (!env.databaseUrl || !env.betterAuthSecret) {
+      return null;
+    }
+
+    try {
+      const session = await getAuth().api.getSession({
+        headers: await headers(),
+      });
+      const user = session?.user;
+      if (!user?.id || !user?.email) return null;
+
+      return {
+        userId: user.id,
+        email: user.email,
+        name: user.name?.trim() || user.email.split("@")[0] || "Al-Muflih",
+      };
+    } catch {
+      return null;
+    }
+  }
+);
+
+/**
+ * Validates session & OWNER_EMAIL for API routes without triggering Next.js redirect().
+ * Returns null if unauthenticated or unauthorized.
+ */
+export async function getApiOwner(): Promise<AuthenticatedOwner | null> {
+  const user = await getOptionalSessionUser();
+  if (!user || !isOwnerAllowed(user.email)) {
+    return null;
+  }
+  return user;
+}
+
+/**
+ * Fast owner guard for Server Components and Server Actions.
+ * With Better Auth cookieCache enabled, warm navigations execute 0 DB queries here.
+ */
 export async function requireOwner(): Promise<AuthenticatedOwner> {
   const user = await getOptionalSessionUser();
 
@@ -42,26 +79,11 @@ export async function requireOwner(): Promise<AuthenticatedOwner> {
     redirect("/auth/sign-in");
   }
 
-  const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
-  const userEmail = user.email.trim().toLowerCase();
-
-  if (
-    ownerEmail &&
-    ownerEmail !== "your-email@gmail.com" &&
-    !ownerEmail.includes("paste_your") &&
-    userEmail !== ownerEmail
-  ) {
+  if (!isOwnerAllowed(user.email)) {
     redirect("/unauthorized");
   }
 
-  // Auto-create user_settings on first login
-  const existing = await db
-    .select({ userId: userSettings.userId })
-    .from(userSettings)
-    .where(eq(userSettings.userId, user.userId))
-    .limit(1);
-
-  if (existing.length === 0) {
+  if (!verifiedSettingsUsers.has(user.userId)) {
     await db
       .insert(userSettings)
       .values({
@@ -69,7 +91,61 @@ export async function requireOwner(): Promise<AuthenticatedOwner> {
         displayName: user.name,
       })
       .onConflictDoNothing();
+    verifiedSettingsUsers.add(user.userId);
   }
 
   return user;
 }
+
+/**
+ * Combined owner + user_settings loader (request-memoized).
+ * Fetches settings in a single DB round-trip, auto-creating on first login if absent.
+ */
+export const getOwnerWithSettings = cache(
+  async (): Promise<{ owner: AuthenticatedOwner; settings: UserSettingsRow }> => {
+    const user = await getOptionalSessionUser();
+
+    if (!user) {
+      redirect("/auth/sign-in");
+    }
+
+    if (!isOwnerAllowed(user.email)) {
+      redirect("/unauthorized");
+    }
+
+    const existing = await db
+      .select()
+      .from(userSettings)
+      .where(eq(userSettings.userId, user.userId))
+      .limit(1);
+
+    if (existing[0]) {
+      verifiedSettingsUsers.add(user.userId);
+      return { owner: user, settings: existing[0] };
+    }
+
+    const inserted = await db
+      .insert(userSettings)
+      .values({
+        userId: user.userId,
+        displayName: user.name,
+      })
+      .onConflictDoNothing()
+      .returning();
+
+    if (inserted[0]) {
+      verifiedSettingsUsers.add(user.userId);
+      return { owner: user, settings: inserted[0] };
+    }
+
+    // Fallback if a concurrent request created the row simultaneously
+    const retry = await db
+      .select()
+      .from(userSettings)
+      .where(eq(userSettings.userId, user.userId))
+      .limit(1);
+
+    verifiedSettingsUsers.add(user.userId);
+    return { owner: user, settings: retry[0] };
+  }
+);

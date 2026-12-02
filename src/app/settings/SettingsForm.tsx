@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { CheckCircle2, AlertCircle, Save } from "lucide-react";
+import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import {
   updateUserSettingsAction,
   type SettingsActionState,
@@ -194,7 +195,11 @@ export function SettingsForm({ initial }: SettingsFormProps) {
           disabled={isPending}
           className="btn-primary px-6 py-2.5 text-sm disabled:opacity-60"
         >
-          <Save className="w-4 h-4" />
+          {isPending ? (
+            <AlMuflihSpinner size="xs" invert />
+          ) : (
+            <Save className="w-4 h-4" />
+          )}
           {isPending ? "Saving..." : "Save Preferences"}
         </button>
       </div>

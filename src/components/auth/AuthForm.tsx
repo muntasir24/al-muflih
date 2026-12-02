@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowRight, AlertCircle, CheckCircle2, Lock } from "lucide-react";
 import { authClient } from "@/lib/auth/client";
+import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 
 interface AuthFormProps {
   initialMode: "sign-in" | "sign-up";
@@ -197,6 +198,7 @@ export function AuthForm({ initialMode, envReady }: AuthFormProps) {
             disabled={loading}
             className="w-full btn-primary py-3 text-sm disabled:opacity-60"
           >
+            {loading && <AlMuflihSpinner size="xs" invert />}
             <span>
               {loading
                 ? "Please wait..."
@@ -204,7 +206,7 @@ export function AuthForm({ initialMode, envReady }: AuthFormProps) {
                 ? "Sign In to Dashboard"
                 : "Create Owner Account"}
             </span>
-            <ArrowRight className="w-4 h-4" />
+            {!loading && <ArrowRight className="w-4 h-4" />}
           </button>
         </form>
 

@@ -38,6 +38,13 @@ export const metadata: Metadata = {
   description:
     "Personal minimalist dashboard for daily Ibadah consistency and competitive exam preparation.",
   manifest: "/manifest.json",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "any" },
+      { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+    ],
+    apple: [{ url: "/apple-icon.png", sizes: "180x180", type: "image/png" }],
+  },
 };
 
 export const viewport: Viewport = {
@@ -63,10 +70,10 @@ export default function RootLayout({
           <footer className="border-t border-[#E4E4DF] bg-white py-5 mt-16">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#52525B]">
               <span className="font-mono font-semibold text-[#111111]">
-                AL-MUFLIH • PHASE 1 FOUNDATION
+                AL-MUFLIH • PHASE 2 DAILY IBADAH
               </span>
               <span>
-                $0/mo Stack · Neon Postgres 18 + Better Auth + Vercel
+                $0/mo Stack · Neon Postgres 18 (ap-southeast-1) + Better Auth + Vercel (sin1)
               </span>
             </div>
           </footer>

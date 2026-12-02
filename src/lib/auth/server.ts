@@ -39,6 +39,15 @@ function buildAuthInstance() {
       provider: "pg",
       schema,
     }),
+    session: {
+      expiresIn: 60 * 60 * 24 * 30, // 30 days
+      updateAge: 60 * 60 * 24, // refresh DB session at most once per day
+      cookieCache: {
+        enabled: true,
+        maxAge: 60 * 15, // 15-minute signed compact cookie cache: avoids Neon DB hit on route transitions
+        strategy: "compact",
+      },
+    },
     emailAndPassword: {
       enabled: true,
       autoSignIn: true,

@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { Sparkles, CheckCircle2 } from "lucide-react";
+import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { loadStarterDataAction, type SeedActionState } from "./actions";
 
 const initialState: SeedActionState = { status: "idle", message: "" };
@@ -29,7 +30,11 @@ export function SeedButton({ alreadySeeded }: { alreadySeeded: boolean }) {
           disabled={pending}
           className="btn-primary px-4 py-1.5 text-xs disabled:opacity-60"
         >
-          <Sparkles className="w-3.5 h-3.5" />
+          {pending ? (
+            <AlMuflihSpinner size="xs" invert />
+          ) : (
+            <Sparkles className="w-3.5 h-3.5" />
+          )}
           {pending ? "Loading..." : "1-Click Load Starter Subjects & Exams"}
         </button>
       </form>

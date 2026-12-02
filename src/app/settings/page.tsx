@@ -1,23 +1,12 @@
 import Link from "next/link";
-import { eq } from "drizzle-orm";
 import { ArrowLeft } from "lucide-react";
-import { requireOwner } from "@/lib/auth/owner";
-import { db } from "@/db";
-import { userSettings } from "@/db/schema";
+import { getOwnerWithSettings } from "@/lib/auth/owner";
 import { SettingsForm } from "./SettingsForm";
 
 export const dynamic = "force-dynamic";
 
 export default async function SettingsPage() {
-  const owner = await requireOwner();
-
-  const rows = await db
-    .select()
-    .from(userSettings)
-    .where(eq(userSettings.userId, owner.userId))
-    .limit(1);
-
-  const settings = rows[0];
+  const { owner, settings } = await getOwnerWithSettings();
 
   return (
     <main className="max-w-3xl mx-auto px-4 sm:px-6 py-10">
@@ -47,16 +36,16 @@ export default async function SettingsPage() {
 
           <SettingsForm
             initial={{
-              displayName: settings?.displayName ?? owner.name,
-              city: settings?.city ?? "Dhaka",
-              country: settings?.country ?? "Bangladesh",
-              timezone: settings?.timezone ?? "Asia/Dhaka",
-              madhab: settings?.madhab ?? "hanafi",
-              calculationMethod: settings?.calculationMethod ?? 1,
-              dayCutoffHour: settings?.dayCutoffHour ?? 4,
-              istighfarTarget: settings?.istighfarTarget ?? 100,
-              duroodTarget: settings?.duroodTarget ?? 100,
-              ramadanMode: settings?.ramadanMode ?? false,
+              displayName: settings.displayName ?? owner.name,
+              city: settings.city ?? "Dhaka",
+              country: settings.country ?? "Bangladesh",
+              timezone: settings.timezone ?? "Asia/Dhaka",
+              madhab: settings.madhab ?? "hanafi",
+              calculationMethod: settings.calculationMethod ?? 1,
+              dayCutoffHour: settings.dayCutoffHour ?? 4,
+              istighfarTarget: settings.istighfarTarget ?? 100,
+              duroodTarget: settings.duroodTarget ?? 100,
+              ramadanMode: settings.ramadanMode ?? false,
             }}
           />
         </div>

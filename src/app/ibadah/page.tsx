@@ -1,30 +1,175 @@
-import { requireOwner } from "@/lib/auth/owner";
-import { PhasePlaceholder } from "@/components/ui/PhasePlaceholder";
+import { and, desc, eq, gte } from "drizzle-orm";
+import { db } from "@/db";
+import {
+  dailyActivityScores,
+  dailyIbadahLogs,
+  duaVault,
+  quranLogs,
+} from "@/db/schema";
+import { getOwnerWithSettings } from "@/lib/auth/owner";
+import { getLogicalDateString } from "@/lib/utils";
+import { fetchMonthlyPrayerCalendar } from "@/lib/ibadah/aladhan";
+import {
+  createEmptyIbadahLog,
+  DEFAULT_SUNNAH_RAWATIB,
+  type ActivityScoreDTO,
+  type AlAdhanDayData,
+  type DuaDTO,
+  type IbadahLogDTO,
+  type QuranLogDTO,
+} from "@/lib/ibadah/types";
+import { IbadahWorkspace } from "@/components/ibadah/IbadahWorkspace";
 
 export const dynamic = "force-dynamic";
 
+function subtractDaysIso(iso: string, days: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d - days));
+  return dt.toISOString().slice(0, 10);
+}
+
 export default async function IbadahPage() {
-  await requireOwner();
+  const { owner, settings } = await getOwnerWithSettings();
+
+  const todayLogical = getLogicalDateString(
+    settings.timezone,
+    settings.dayCutoffHour
+  );
+  const historyStart = subtractDaysIso(todayLogical, 125);
+  const [yearStr, monthStr] = todayLogical.split("-");
+
+  // Run ALL independent Neon queries + cached monthly AlAdhan fetch in parallel!
+  const [todayLogRows, scoreRows, recentQuranRows, duaRows, calendarDays] =
+    await Promise.all([
+      db
+        .select()
+        .from(dailyIbadahLogs)
+        .where(
+          and(
+            eq(dailyIbadahLogs.userId, owner.userId),
+            eq(dailyIbadahLogs.logDate, todayLogical)
+          )
+        )
+        .limit(1),
+      db
+        .select()
+        .from(dailyActivityScores)
+        .where(
+          and(
+            eq(dailyActivityScores.userId, owner.userId),
+            gte(dailyActivityScores.logDate, historyStart)
+          )
+        ),
+      db
+        .select()
+        .from(quranLogs)
+        .where(eq(quranLogs.userId, owner.userId))
+        .orderBy(desc(quranLogs.createdAt))
+        .limit(20),
+      db
+        .select()
+        .from(duaVault)
+        .where(eq(duaVault.userId, owner.userId))
+        .orderBy(desc(duaVault.isPinned), desc(duaVault.createdAt)),
+      fetchMonthlyPrayerCalendar({
+        city: settings.city,
+        country: settings.country,
+        method: settings.calculationMethod,
+        madhab: settings.madhab,
+        year: Number(yearStr),
+        month: Number(monthStr),
+        timeoutMs: 2500, // Never block SSR if external API is slow; client falls back seamlessly
+      }).catch((): Record<string, AlAdhanDayData> | null => null),
+    ]);
+
+  const row = todayLogRows[0];
+  const initialLog: IbadahLogDTO = row
+    ? {
+        logDate: row.logDate,
+        hijriDate: row.hijriDate ?? null,
+        dayMode: row.dayMode,
+        fajr: row.fajr,
+        dhuhr: row.dhuhr,
+        asr: row.asr,
+        maghrib: row.maghrib,
+        isha: row.isha,
+        sunnahRawatib: {
+          ...DEFAULT_SUNNAH_RAWATIB,
+          ...(row.sunnahRawatib ?? {}),
+        },
+        witrDone: row.witrDone,
+        duhaDone: row.duhaDone,
+        tahajjudDone: row.tahajjudDone,
+        qadaCompletedCount: row.qadaCompletedCount,
+        surahMulk: row.surahMulk,
+        surahMuminun: row.surahMuminun,
+        baqarahLast2: row.baqarahLast2,
+        istighfarCount: row.istighfarCount,
+        duroodCount: row.duroodCount,
+        fastingType: row.fastingType,
+        jumuahChecklist: row.jumuahChecklist ?? null,
+        bedtime: row.bedtime ?? null,
+        wakeupTime: row.wakeupTime ?? null,
+        zeroDayTag: row.zeroDayTag ?? null,
+      }
+    : createEmptyIbadahLog(todayLogical);
+
+  const initialScores: ActivityScoreDTO[] = scoreRows.map((s) => ({
+    logDate: s.logDate,
+    ibadahPoints: s.ibadahPoints,
+    studyPoints: s.studyPoints,
+    bonusPoints: s.bonusPoints,
+    totalPoints: s.totalPoints,
+    tierAchieved: s.tierAchieved,
+  }));
+
+  const initialQuranLogs: QuranLogDTO[] = recentQuranRows.map((q) => ({
+    id: q.id,
+    logDate: q.logDate,
+    surahNumber: q.surahNumber,
+    ayahFrom: q.ayahFrom,
+    ayahTo: q.ayahTo,
+    readWithMeaning: q.readWithMeaning,
+    reflectionLine: q.reflectionLine,
+    createdAt: q.createdAt.toISOString(),
+  }));
+
+  const initialDuas: DuaDTO[] = duaRows.map((d) => ({
+    id: d.id,
+    title: d.title,
+    arabicText: d.arabicText,
+    transliteration: d.transliteration,
+    meaningBn: d.meaningBn,
+    meaningEn: d.meaningEn,
+    category: d.category,
+    isPinned: d.isPinned,
+    createdAt: d.createdAt.toISOString(),
+  }));
 
   return (
-    <PhasePlaceholder
-      phaseLabel="PHASE 2 • NEXT BUILD"
-      title="Daily Ibadah & Spiritual Routine"
-      subtitle="Live AlAdhan Dhaka prayer times, 5 Wakt quick-logger, Last-Third Tahajjud countdown, Daily Surahs, Adhkar counters, Quran with Bangla/English meaning & Dua Vault."
-      upcomingItems={[
-        "5 Wakt Namaz quick states (Masjid, On Time, Qada, Missed) + Sunnah Rawatib/Witr/Duha & Qada counter",
-        "Auto Last-Third of the Night Tahajjud countdown + live Focus Window until next Salah",
-        "Daily Surahs (Al-Mulk, Al-Mu'minun, Last 2 Ayahs of Al-Baqarah) + debounced Istighfar & Durood counters",
-        "In-app Quran.com reader (Arabic + Bangla Taisirul Quran + English Saheeh Intl) & 1-line daily reflection",
-        "Hijri auto-prompts (Jumu'ah checklist, Ayyam al-Beed, Mon/Thu fasting, Ramadan Mode) + 1-tap Low-Energy Mode",
-      ]}
-      dbTablesReady={[
-        "user_settings",
-        "daily_ibadah_logs",
-        "quran_logs",
-        "dua_vault",
-        "daily_activity_scores",
-      ]}
+    <IbadahWorkspace
+      todayLogical={todayLogical}
+      settings={{
+        displayName: settings.displayName,
+        timezone: settings.timezone,
+        city: settings.city,
+        country: settings.country,
+        madhab: settings.madhab,
+        calculationMethod: settings.calculationMethod,
+        dayCutoffHour: settings.dayCutoffHour,
+        istighfarTarget: settings.istighfarTarget,
+        duroodTarget: settings.duroodTarget,
+        quranTranslationBnId: settings.quranTranslationBnId,
+        quranTranslationEnId: settings.quranTranslationEnId,
+        quranBookmarkSurah: settings.quranBookmarkSurah,
+        quranBookmarkAyah: settings.quranBookmarkAyah,
+        ramadanMode: settings.ramadanMode,
+      }}
+      initialLog={initialLog}
+      initialScores={initialScores}
+      initialQuranLogs={initialQuranLogs}
+      initialDuas={initialDuas}
+      initialCalendarDays={calendarDays}
     />
   );
 }
