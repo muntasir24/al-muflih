@@ -1,0 +1,77 @@
+import type { Metadata, Viewport } from "next";
+import {
+  Plus_Jakarta_Sans,
+  Hind_Siliguri,
+  JetBrains_Mono,
+  Amiri,
+} from "next/font/google";
+import { LanguageProvider } from "@/components/shell/LanguageProvider";
+import { TopNav } from "@/components/shell/TopNav";
+import "./globals.css";
+
+const jakarta = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-sans",
+  weight: ["400", "500", "600", "700", "800"],
+});
+
+const hindSiliguri = Hind_Siliguri({
+  subsets: ["bengali", "latin"],
+  variable: "--font-bangla",
+  weight: ["400", "500", "600", "700"],
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-mono",
+  weight: ["400", "500", "700"],
+});
+
+const amiri = Amiri({
+  subsets: ["arabic"],
+  variable: "--font-arabic",
+  weight: ["400", "700"],
+});
+
+export const metadata: Metadata = {
+  title: "Al-Muflih • Ibadah & Skill Dashboard",
+  description:
+    "Personal minimalist dashboard for daily Ibadah consistency and competitive exam preparation.",
+  manifest: "/manifest.json",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#16A34A",
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <html
+      lang="en"
+      suppressHydrationWarning
+      className={`${jakarta.variable} ${hindSiliguri.variable} ${jetbrainsMono.variable} ${amiri.variable}`}
+    >
+      <body suppressHydrationWarning className="min-h-screen flex flex-col">
+        <div className="h-[4px] w-full bg-[#16A34A]" />
+        <LanguageProvider>
+          <TopNav />
+          <div className="flex-1">{children}</div>
+          <footer className="border-t border-[#E4E4DF] bg-white py-5 mt-16">
+            <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#52525B]">
+              <span className="font-mono font-semibold text-[#111111]">
+                AL-MUFLIH • PHASE 1 FOUNDATION
+              </span>
+              <span>
+                $0/mo Stack · Neon Postgres 18 + Better Auth + Vercel
+              </span>
+            </div>
+          </footer>
+        </LanguageProvider>
+      </body>
+    </html>
+  );
+}

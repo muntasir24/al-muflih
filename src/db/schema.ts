@@ -1,0 +1,584 @@
+import { relations } from "drizzle-orm";
+import {
+  pgTable,
+  pgEnum,
+  text,
+  integer,
+  boolean,
+  real,
+  timestamp,
+  jsonb,
+  uuid,
+  index,
+  uniqueIndex,
+} from "drizzle-orm/pg-core";
+
+// ============================================================================
+// 0. BETTER AUTH CORE TABLES (STORED IN YOUR NEON POSTGRESQL 18 DATABASE)
+// ============================================================================
+
+export const user = pgTable("user", {
+  id: text("id").primaryKey(),
+  name: text("name").notNull(),
+  email: text("email").notNull().unique(),
+  emailVerified: boolean("email_verified").default(false).notNull(),
+  image: text("image"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const session = pgTable(
+  "session",
+  {
+    id: text("id").primaryKey(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    token: text("token").notNull().unique(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+  },
+  (table) => [index("session_user_id_idx").on(table.userId)]
+);
+
+export const account = pgTable(
+  "account",
+  {
+    id: text("id").primaryKey(),
+    accountId: text("account_id").notNull(),
+    providerId: text("provider_id").notNull(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    accessToken: text("access_token"),
+    refreshToken: text("refresh_token"),
+    idToken: text("id_token"),
+    accessTokenExpiresAt: timestamp("access_token_expires_at", { withTimezone: true }),
+    refreshTokenExpiresAt: timestamp("refresh_token_expires_at", { withTimezone: true }),
+    scope: text("scope"),
+    password: text("password"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("account_user_id_idx").on(table.userId)]
+);
+
+export const verification = pgTable(
+  "verification",
+  {
+    id: text("id").primaryKey(),
+    identifier: text("identifier").notNull(),
+    value: text("value").notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("verification_identifier_idx").on(table.identifier)]
+);
+
+export const userRelations = relations(user, ({ many }) => ({
+  sessions: many(session),
+  accounts: many(account),
+}));
+
+export const sessionRelations = relations(session, ({ one }) => ({
+  user: one(user, {
+    fields: [session.userId],
+    references: [user.id],
+  }),
+}));
+
+export const accountRelations = relations(account, ({ one }) => ({
+  user: one(user, {
+    fields: [account.userId],
+    references: [user.id],
+  }),
+}));
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+export const prayerStatusEnum = pgEnum("prayer_status", [
+  "none",
+  "masjid",
+  "on_time",
+  "qada",
+  "missed",
+]);
+
+export const dayModeEnum = pgEnum("day_mode", [
+  "normal",
+  "low_energy",
+  "travel",
+  "ramadan",
+]);
+
+export const fastingTypeEnum = pgEnum("fasting_type", [
+  "none",
+  "ramadan",
+  "mon_thu",
+  "ayyam_al_beed",
+  "nafl",
+]);
+
+export const subjectCodeEnum = pgEnum("subject_code", [
+  "bangla",
+  "english",
+  "gk",
+  "departmental",
+  "other",
+]);
+
+export const nodeTypeEnum = pgEnum("node_type", [
+  "subject",
+  "section",
+  "topic",
+  "subtopic",
+]);
+
+export const topicStatusEnum = pgEnum("topic_status", [
+  "not_started",
+  "in_progress",
+  "completed",
+]);
+
+export const priorityEnum = pgEnum("priority", [
+  "low",
+  "medium",
+  "high",
+  "urgent",
+]);
+
+export const mistakeTypeEnum = pgEnum("mistake_type", [
+  "concept_gap",
+  "silly_mistake",
+  "forgot_formula",
+  "time_pressure",
+]);
+
+export const pomodoroStatusEnum = pgEnum("pomodoro_status", [
+  "completed",
+  "abandoned",
+]);
+
+export const heatmapTierEnum = pgEnum("heatmap_tier", [
+  "none",
+  "base",
+  "bonus",
+]);
+
+// ============================================================================
+// 1. USER SETTINGS & PREFERENCES
+// ============================================================================
+
+export const userSettings = pgTable("user_settings", {
+  userId: text("user_id")
+    .primaryKey()
+    .references(() => user.id, { onDelete: "cascade" }),
+  displayName: text("display_name").notNull().default("Al-Muflih"),
+  timezone: text("timezone").notNull().default("Asia/Dhaka"),
+  city: text("city").notNull().default("Dhaka"),
+  country: text("country").notNull().default("Bangladesh"),
+  madhab: text("madhab").notNull().default("hanafi"), // 'hanafi' | 'shafi'
+  calculationMethod: integer("calculation_method").notNull().default(1), // 1 = Karachi
+  dayCutoffHour: integer("day_cutoff_hour").notNull().default(4),
+  istighfarTarget: integer("istighfar_target").notNull().default(100),
+  duroodTarget: integer("durood_target").notNull().default(100),
+  quranTranslationBnId: integer("quran_translation_bn_id").notNull().default(161), // Taisirul Quran
+  quranTranslationEnId: integer("quran_translation_en_id").notNull().default(20),  // Saheeh Intl
+  quranBookmarkSurah: integer("quran_bookmark_surah").notNull().default(1),
+  quranBookmarkAyah: integer("quran_bookmark_ayah").notNull().default(1),
+  ramadanMode: boolean("ramadan_mode").notNull().default(false),
+  uiLanguage: text("ui_language").notNull().default("en"),
+  telegramChatId: text("telegram_chat_id"),
+  telegramLinkToken: text("telegram_link_token"),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+// ============================================================================
+// 2. DAILY IBADAH & SPIRITUAL ROUTINE
+// ============================================================================
+
+export const dailyIbadahLogs = pgTable(
+  "daily_ibadah_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    hijriDate: text("hijri_date"),
+    dayMode: dayModeEnum("day_mode").notNull().default("normal"),
+
+    fajr: prayerStatusEnum("fajr").notNull().default("none"),
+    dhuhr: prayerStatusEnum("dhuhr").notNull().default("none"),
+    asr: prayerStatusEnum("asr").notNull().default("none"),
+    maghrib: prayerStatusEnum("maghrib").notNull().default("none"),
+    isha: prayerStatusEnum("isha").notNull().default("none"),
+
+    sunnahRawatib: jsonb("sunnah_rawatib")
+      .$type<{
+        fajrPre: boolean;
+        dhuhrPre: boolean;
+        dhuhrPost: boolean;
+        maghribPost: boolean;
+        ishaPost: boolean;
+      }>()
+      .default({
+        fajrPre: false,
+        dhuhrPre: false,
+        dhuhrPost: false,
+        maghribPost: false,
+        ishaPost: false,
+      })
+      .notNull(),
+    witrDone: boolean("witr_done").notNull().default(false),
+    duhaDone: boolean("duha_done").notNull().default(false),
+    tahajjudDone: boolean("tahajjud_done").notNull().default(false),
+    qadaCompletedCount: integer("qada_completed_count").notNull().default(0),
+
+    surahMulk: boolean("surah_mulk").notNull().default(false),
+    surahMuminun: boolean("surah_muminun").notNull().default(false),
+    baqarahLast2: boolean("baqarah_last_2").notNull().default(false),
+    istighfarCount: integer("istighfar_count").notNull().default(0),
+    duroodCount: integer("durood_count").notNull().default(0),
+
+    fastingType: fastingTypeEnum("fasting_type").notNull().default("none"),
+    jumuahChecklist: jsonb("jumuah_checklist").$type<{
+      ghusl?: boolean;
+      surahKahf?: boolean;
+      earlyMasjid?: boolean;
+      extraDurood?: boolean;
+    }>(),
+    bedtime: text("bedtime"),
+    wakeupTime: text("wakeup_time"),
+    zeroDayTag: text("zero_day_tag"),
+
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("daily_ibadah_user_date_uidx").on(table.userId, table.logDate),
+    index("daily_ibadah_user_idx").on(table.userId),
+  ]
+);
+
+export const quranLogs = pgTable(
+  "quran_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    surahNumber: integer("surah_number").notNull(),
+    ayahFrom: integer("ayah_from").notNull(),
+    ayahTo: integer("ayah_to").notNull(),
+    readWithMeaning: boolean("read_with_meaning").notNull().default(true),
+    reflectionLine: text("reflection_line"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("quran_logs_user_date_idx").on(table.userId, table.logDate)]
+);
+
+export const duaVault = pgTable(
+  "dua_vault",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    arabicText: text("arabic_text"),
+    transliteration: text("transliteration"),
+    meaningBn: text("meaning_bn"),
+    meaningEn: text("meaning_en"),
+    category: text("category").notNull().default("general"),
+    isPinned: boolean("is_pinned").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("dua_vault_user_idx").on(table.userId)]
+);
+
+// ============================================================================
+// 3. HIERARCHICAL SYLLABUS TREE (HYBRID PARENT_ID + MATERIALIZED PATH)
+// ============================================================================
+
+export const syllabusNodes = pgTable(
+  "syllabus_nodes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    parentId: uuid("parent_id"),
+    path: text("path").notNull(),
+    depth: integer("depth").notNull().default(0),
+    sortOrder: integer("sort_order").notNull().default(0),
+
+    title: text("title").notNull(),
+    subjectCode: subjectCodeEnum("subject_code").notNull().default("departmental"),
+    nodeType: nodeTypeEnum("node_type").notNull().default("topic"),
+
+    // Only leaf nodes store status/leafProgress directly.
+    // Parent & Exam percentages are ALWAYS calculated dynamically via Drizzle/SQL.
+    status: topicStatusEnum("status").notNull().default("not_started"),
+    leafProgress: integer("leaf_progress").notNull().default(0),
+    startDate: text("start_date"),
+    deadline: text("deadline"),
+    priority: priorityEnum("priority").notNull().default("medium"),
+    confidence: integer("confidence").notNull().default(0),
+    notesMd: text("notes_md"),
+    isArchived: boolean("is_archived").notNull().default(false),
+
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("syllabus_user_idx").on(table.userId),
+    index("syllabus_user_parent_idx").on(table.userId, table.parentId),
+    index("syllabus_user_path_idx").on(table.userId, table.path),
+  ]
+);
+
+// ============================================================================
+// 4. ACTIVE LEARNING: POMODORO, MISTAKE NOTEBOOK & TS-FSRS
+// ============================================================================
+
+export const pomodoroSessions = pgTable(
+  "pomodoro_sessions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id")
+      .notNull()
+      .references(() => syllabusNodes.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    endedAt: timestamp("ended_at", { withTimezone: true }),
+    durationMinutes: integer("duration_minutes").notNull(),
+    status: pomodoroStatusEnum("status").notNull().default("completed"),
+    salahAnchor: text("salah_anchor"),
+    notes: text("notes"),
+  },
+  (table) => [
+    index("pomodoro_user_date_idx").on(table.userId, table.logDate),
+    index("pomodoro_user_node_idx").on(table.userId, table.nodeId),
+  ]
+);
+
+export const mistakeEntries = pgTable(
+  "mistake_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id")
+      .notNull()
+      .references(() => syllabusNodes.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    mistakeType: mistakeTypeEnum("mistake_type").notNull(),
+    questionMd: text("question_md"),
+    correctionMd: text("correction_md"),
+    storageKey: text("storage_key"),
+    inFsrsQueue: boolean("in_fsrs_queue").notNull().default(true),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("mistakes_user_node_idx").on(table.userId, table.nodeId)]
+);
+
+export const fsrsCards = pgTable(
+  "fsrs_cards",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id").references(() => syllabusNodes.id, {
+      onDelete: "cascade",
+    }),
+    mistakeId: uuid("mistake_id").references(() => mistakeEntries.id, {
+      onDelete: "cascade",
+    }),
+    due: timestamp("due", { withTimezone: true }).defaultNow().notNull(),
+    stability: real("stability").notNull().default(0),
+    difficulty: real("difficulty").notNull().default(0),
+    elapsedDays: integer("elapsed_days").notNull().default(0),
+    scheduledDays: integer("scheduled_days").notNull().default(0),
+    reps: integer("reps").notNull().default(0),
+    lapses: integer("lapses").notNull().default(0),
+    state: integer("state").notNull().default(0),
+    lastReview: timestamp("last_review", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("fsrs_user_due_idx").on(table.userId, table.due),
+    index("fsrs_user_node_idx").on(table.userId, table.nodeId),
+  ]
+);
+
+// ============================================================================
+// 5. DYNAMIC EXAM TARGET MAPPING (MANY-TO-MANY) & MOCK SCORES
+// ============================================================================
+
+export const exams = pgTable(
+  "exams",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    examDate: text("exam_date"),
+    useWeightedProgress: boolean("use_weighted_progress").notNull().default(false),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("exams_user_idx").on(table.userId)]
+);
+
+export const examTopics = pgTable(
+  "exam_topics",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    examId: uuid("exam_id")
+      .notNull()
+      .references(() => exams.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id")
+      .notNull()
+      .references(() => syllabusNodes.id, { onDelete: "cascade" }),
+    weight: real("weight").notNull().default(1.0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("exam_topics_exam_node_uidx").on(table.examId, table.nodeId),
+    index("exam_topics_user_idx").on(table.userId),
+  ]
+);
+
+export const examMockScores = pgTable(
+  "exam_mock_scores",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    examId: uuid("exam_id")
+      .notNull()
+      .references(() => exams.id, { onDelete: "cascade" }),
+    takenDate: text("taken_date").notNull(),
+    score: real("score").notNull(),
+    totalMarks: real("total_marks").notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("exam_mocks_user_exam_idx").on(table.userId, table.examId)]
+);
+
+// ============================================================================
+// 6. SALAH-ANCHORED TIME BLOCKS, MUHASABAH & HEATMAP LEDGER
+// ============================================================================
+
+export const salahTimeBlocks = pgTable(
+  "salah_time_blocks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    anchorWindow: text("anchor_window").notNull(),
+    nodeId: uuid("node_id").references(() => syllabusNodes.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    plannedMinutes: integer("planned_minutes").notNull().default(45),
+    isCompleted: boolean("is_completed").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("time_blocks_user_date_idx").on(table.userId, table.logDate)]
+);
+
+export const weeklyMuhasabah = pgTable(
+  "weekly_muhasabah",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    weekStartDate: text("week_start_date").notNull(),
+    wins: text("wins"),
+    distractions: text("distractions"),
+    ibadahReflection: text("ibadah_reflection"),
+    nextWeekFocus: text("next_week_focus"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("muhasabah_user_week_uidx").on(table.userId, table.weekStartDate),
+  ]
+);
+
+export const dailyActivityScores = pgTable(
+  "daily_activity_scores",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    ibadahPoints: integer("ibadah_points").notNull().default(0),
+    studyPoints: integer("study_points").notNull().default(0),
+    bonusPoints: integer("bonus_points").notNull().default(0),
+    totalPoints: integer("total_points").notNull().default(0),
+    subjectMinutes: jsonb("subject_minutes")
+      .$type<Record<string, number>>()
+      .default({})
+      .notNull(),
+    tierAchieved: heatmapTierEnum("tier_achieved").notNull().default("none"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("activity_scores_user_date_uidx").on(table.userId, table.logDate),
+  ]
+);
+
+// ============================================================================
+// 7. RESOURCES MODULE PLACEHOLDER (READY FOR PHASE 5 SPEC)
+// ============================================================================
+
+export const resources = pgTable(
+  "resources",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id").references(() => syllabusNodes.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    resourceType: text("resource_type").notNull().default("link"),
+    url: text("url"),
+    storageKey: text("storage_key"),
+    tags: jsonb("tags").$type<string[]>().default([]).notNull(),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("resources_user_idx").on(table.userId)]
+);
