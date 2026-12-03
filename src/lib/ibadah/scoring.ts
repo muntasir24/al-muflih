@@ -104,7 +104,6 @@ export interface IbadahScoreBreakdown {
  */
 export function computeIbadahScore(
   log: IbadahLogDTO,
-  hasQuranToday = false,
   sadaqahWindowActive = false,
   rules: IbadahScoringRules = DEFAULT_IBADAH_SCORING_RULES,
   isPastDay = false
@@ -212,7 +211,6 @@ export function computeIbadahScore(
   evaluate("surahMulk", log.surahMulk ? "done" : isPastDay ? "missed" : "pending");
   evaluate("surahMuminun", log.surahMuminun ? "done" : isPastDay ? "missed" : "pending");
   evaluate("baqarahLast2", log.baqarahLast2 ? "done" : isPastDay ? "missed" : "pending");
-  evaluate("quranReading", hasQuranToday ? "done" : isPastDay ? "missed" : "pending");
 
   if (log.fastingType && log.fastingType !== "none") {
     bonusPoints += 15;
@@ -427,7 +425,6 @@ export function getCodeforcesRank(rating: number): CodeforcesRankInfo {
  */
 export function computeCodeforcesRatingHistory(
   logsByDate: Record<string, IbadahLogDTO>,
-  quranDates: Set<string>,
   lastSadaqahDate: string | null,
   rules: IbadahScoringRules,
   todayLogical: string,
@@ -440,7 +437,6 @@ export function computeCodeforcesRatingHistory(
   for (let i = days - 1; i >= 0; i--) {
     const d = addDaysUtc(todayLogical, -i);
     const dayLog = logsByDate[d];
-    const hasQuran = quranDates.has(d);
     const sActive = getSadaqahWindowInfo(lastSadaqahDate, d).active;
     const isPastDay = d < todayLogical;
 
@@ -451,7 +447,6 @@ export function computeCodeforcesRatingHistory(
           dayLog.surahMulk ||
           dayLog.surahMuminun ||
           dayLog.baqarahLast2 ||
-          hasQuran ||
           Object.values(dayLog.muminunAudit).some((v) => v !== null))
     );
 
@@ -468,7 +463,7 @@ export function computeCodeforcesRatingHistory(
     let items: PointBreakdownItem[] = [];
 
     if (dayLog) {
-      const bd = computeIbadahScore(dayLog, hasQuran, sActive, rules, isPastDay);
+      const bd = computeIbadahScore(dayLog, sActive, rules, isPastDay);
       netPoints = bd.netPoints;
       positivePoints = bd.ibadahPoints + bd.bonusPoints + bd.penaltyPoints;
       penaltyPoints = bd.penaltyPoints;

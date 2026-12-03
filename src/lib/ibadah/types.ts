@@ -46,8 +46,7 @@ export type IbadahRuleKey =
   | "tahajjud"
   | "surahMulk"
   | "surahMuminun"
-  | "baqarahLast2"
-  | "quranReading";
+  | "baqarahLast2";
 
 export interface IbadahScoringRule {
   donePoints: number;
@@ -72,7 +71,6 @@ export const DEFAULT_IBADAH_SCORING_RULES: IbadahScoringRules = {
   surahMulk: { donePoints: 10, missPenalty: 0, optional: true },
   surahMuminun: { donePoints: 10, missPenalty: 0, optional: true },
   baqarahLast2: { donePoints: 8, missPenalty: 0, optional: true },
-  quranReading: { donePoints: 15, missPenalty: 0, optional: true },
 };
 
 export const IBADAH_RULE_LABELS: Record<
@@ -93,7 +91,6 @@ export const IBADAH_RULE_LABELS: Record<
   surahMulk: { label: "Surah Al-Mulk (67)", group: "Optional / Bonus" },
   surahMuminun: { label: "Surah Al-Mu'minun (23)", group: "Optional / Bonus" },
   baqarahLast2: { label: "Al-Baqarah Last 2 Ayahs", group: "Optional / Bonus" },
-  quranReading: { label: "Daily Quran Reading & Reflection", group: "Optional / Bonus" },
 };
 
 export function normalizeScoringRules(raw: unknown): IbadahScoringRules {
@@ -188,29 +185,6 @@ export interface MuminunHistoryPoint {
   answeredCount: number;
 }
 
-export interface QuranLogDTO {
-  id: string;
-  logDate: string;
-  surahNumber: number;
-  ayahFrom: number;
-  ayahTo: number;
-  readWithMeaning: boolean;
-  reflectionLine: string | null;
-  createdAt: string;
-}
-
-export interface DuaDTO {
-  id: string;
-  title: string;
-  arabicText: string | null;
-  transliteration: string | null;
-  meaningBn: string | null;
-  meaningEn: string | null;
-  category: string;
-  isPinned: boolean;
-  createdAt: string;
-}
-
 export interface AlAdhanDayData {
   gregorianDate: string;
   weekdayEn: string;
@@ -245,10 +219,6 @@ export interface IbadahSettingsSnapshot {
   lastSadaqahDate: string | null;
   muminunQuestions: MuminunCustomQuestions | null;
   ibadahScoringRules: IbadahScoringRules;
-  quranTranslationBnId: number;
-  quranTranslationEnId: number;
-  quranBookmarkSurah: number;
-  quranBookmarkAyah: number;
   ramadanMode: boolean;
 }
 

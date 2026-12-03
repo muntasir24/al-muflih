@@ -1,11 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, count, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
   dailyActivityScores,
   dailyIbadahLogs,
-  quranLogs,
   userSettings,
 } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
@@ -224,7 +223,7 @@ export async function PATCH(request: NextRequest) {
     updatedLastSadaqahDate = null;
   }
 
-  const [upsertedRows, quranCountRows, settingsRows] = await Promise.all([
+  const [upsertedRows, settingsRows] = await Promise.all([
     db
       .insert(dailyIbadahLogs)
       .values(insertValues)
@@ -233,15 +232,6 @@ export async function PATCH(request: NextRequest) {
         set: conflictSet,
       })
       .returning(),
-    db
-      .select({ value: count() })
-      .from(quranLogs)
-      .where(
-        and(
-          eq(quranLogs.userId, owner.userId),
-          eq(quranLogs.logDate, data.logDate)
-        )
-      ),
     updatedLastSadaqahDate !== undefined
       ? db
           .update(userSettings)
@@ -264,9 +254,8 @@ export async function PATCH(request: NextRequest) {
     lastSadaqahDate,
     data.logDate
   ).active;
-  const hasQuranToday = Number(quranCountRows[0]?.value ?? 0) > 0;
   const rules = normalizeScoringRules(settingsRows[0]?.ibadahScoringRules);
-  const breakdown = computeIbadahScore(savedDto, hasQuranToday, sadaqahActive, rules);
+  const breakdown = computeIbadahScore(savedDto, sadaqahActive, rules);
   const muminunStats = computeMuminunStats(savedDto.muminunAudit, sadaqahActive);
 
   const [activityRow] = await db

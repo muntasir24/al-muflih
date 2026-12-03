@@ -2,16 +2,13 @@
 
 import { useMemo } from "react";
 import {
-  Flame,
+  Sparkles,
   ShieldCheck,
   BatteryLow,
   CalendarDays,
-  Sparkles,
 } from "lucide-react";
 import {
-  computeForgivingStreak,
   computeMuminunStreak,
-  getHeatmapLevel,
   getMuminunHeatmapLevel,
   MUMINUN_TOTAL,
 } from "@/lib/ibadah/scoring";
@@ -57,11 +54,6 @@ export function IbadahHeatmap({
 }: IbadahHeatmapProps) {
   const { lang } = useUiLanguage();
 
-  const streak = useMemo(
-    () => computeForgivingStreak(Object.values(scoresMap), todayLogical),
-    [scoresMap, todayLogical]
-  );
-
   const muminunStreak = useMemo(
     () => computeMuminunStreak(Object.values(muminunMap), todayLogical),
     [muminunMap, todayLogical]
@@ -90,213 +82,137 @@ export function IbadahHeatmap({
     return grid;
   }, [todayLogical]);
 
-  const selectedScore = scoresMap[selectedDate];
   const selectedMuminun = muminunMap[selectedDate];
+  const selectedScore = scoresMap[selectedDate];
   const isLowEnergy = dayMode === "low_energy";
 
   return (
-    <section className="grid grid-cols-1 xl:grid-cols-2 gap-5">
-      {/* HEATMAP 1: Overall Ibadah Contribution Heatmap */}
-      <div className="card-crisp p-5 bg-white flex flex-col justify-between">
+    <section className="card-crisp p-5 sm:p-6 bg-white">
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E4E4DF]">
         <div>
-          <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E4E4DF]">
-            <div>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#52525B]">
-                {lang === "en"
-                  ? "HEATMAP 01 • OVERALL IBADAH (16 WEEKS)"
-                  : "হিটম্যাপ ০১ • সার্বিক ইবাদাহ (১৬ সপ্তাহ)"}
-              </span>
-              <h3 className="text-base font-extrabold text-[#111111] mt-0.5">
-                {lang === "en"
-                  ? "Salah & Consistency Grid"
-                  : "সালাত ও ধারাবাহিকতা গ্রিড"}
-              </h3>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#ECFDF3] border-2 border-[#111111] text-xs font-mono font-bold text-[#111111]">
-                <Flame className="w-3.5 h-3.5 text-[#16A34A]" />
-                <span>{streak.currentStreak}d</span>
-                <span className="text-[#52525B] font-normal">
-                  (Best {streak.bestStreak}d)
-                </span>
-              </div>
-
-              <button
-                type="button"
-                onClick={onToggleLowEnergy}
-                className={`inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-bold border-2 cursor-pointer transition-colors ${
-                  isLowEnergy
-                    ? "bg-[#FACC15] text-[#111111] border-[#111111]"
-                    : "bg-white text-[#111111] border-[#111111] hover:bg-[#F4F4F0]"
-                }`}
-              >
-                <BatteryLow className="w-3.5 h-3.5" />
-                <span>{isLowEnergy ? "Low-Energy: ON" : "Low-Energy"}</span>
-              </button>
-            </div>
-          </div>
-
-          <div className="mt-4 overflow-x-auto pb-2">
-            <div className="inline-flex gap-1 min-w-max">
-              {weeks.map((col, colIdx) => (
-                <div key={colIdx} className="flex flex-col gap-1">
-                  {col.map((cell) => {
-                    if (!cell.inRange) {
-                      return (
-                        <div key={cell.date} className="w-3.5 h-3.5 opacity-0" />
-                      );
-                    }
-                    const sc = scoresMap[cell.date];
-                    const lvl = getHeatmapLevel(sc);
-                    const isSelected = cell.date === selectedDate;
-                    const isToday = cell.date === todayLogical;
-                    const pts = sc ? sc.ibadahPoints + sc.bonusPoints : 0;
-
-                    return (
-                      <button
-                        key={cell.date}
-                        type="button"
-                        onClick={() => onSelectDate(cell.date)}
-                        title={`${cell.date} • ${pts} pts • Tier: ${
-                          sc?.tierAchieved ?? "none"
-                        }`}
-                        style={{ backgroundColor: LEVEL_COLORS[lvl] }}
-                        className={`w-3.5 h-3.5 cursor-pointer transition-transform hover:scale-125 ${
-                          isSelected
-                            ? "ring-2 ring-[#111111] ring-offset-1"
-                            : isToday
-                            ? "border-2 border-[#111111]"
-                            : "border border-[#E4E4DF]"
-                        }`}
-                        aria-label={`${cell.date}: ${pts} points`}
-                      />
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </div>
+          <span className="text-[10px] font-mono uppercase tracking-wider text-[#16A34A] font-bold">
+            {lang === "en"
+              ? "SURAH AL-MU'MINUN (23:1–11) • DAILY COVENANT HEATMAP (16 WEEKS)"
+              : "সূরা আল-মুমিনুন (২৩:১–১১) • দৈনিক হিটম্যাপ (১৬ সপ্তাহ)"}
+          </span>
+          <h3 className="text-lg font-extrabold text-[#111111] mt-0.5">
+            {lang === "en"
+              ? "Al-Firdaws Covenant & Ibadah Grid"
+              : "জান্নাতুল ফিরদাউস অঙ্গীকার ও ইবাদাহ গ্রিড"}
+          </h3>
         </div>
 
-        <div className="mt-3 pt-3 border-t border-[#E4E4DF] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#52525B]">
-          <span className="inline-flex items-center gap-1">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#FFFDF0] border-2 border-[#111111] text-xs font-mono font-bold text-[#111111]">
+            <Sparkles className="w-3.5 h-3.5 text-[#16A34A]" />
+            <span>{muminunStreak.currentStreak}d</span>
+            <span className="text-[#52525B] font-normal">
+              (Best {muminunStreak.bestStreak}d)
+            </span>
+          </div>
+
+          <div
+            title="Never Miss Twice: 1 missed day does not break your streak."
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 bg-[#FBFBF8] border border-[#E4E4DF] text-[11px] font-mono text-[#52525B]"
+          >
             <ShieldCheck className="w-3.5 h-3.5 text-[#16A34A]" />
-            {streak.graceUsedRecently ? "Grace Active" : "Never Miss Twice"} ·{" "}
+            <span>
+              {muminunStreak.graceUsedRecently
+                ? "Grace Active"
+                : "Never Miss Twice"}
+            </span>
+          </div>
+
+          <button
+            type="button"
+            onClick={onToggleLowEnergy}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold border-2 cursor-pointer transition-colors ${
+              isLowEnergy
+                ? "bg-[#FACC15] text-[#111111] border-[#111111]"
+                : "bg-white text-[#111111] border-[#111111] hover:bg-[#F4F4F0]"
+            }`}
+          >
+            <BatteryLow className="w-3.5 h-3.5" />
+            <span>{isLowEnergy ? "Low-Energy: ON" : "Low-Energy"}</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="mt-5 overflow-x-auto pb-2">
+        <div className="inline-flex gap-1.5 min-w-max">
+          {weeks.map((col, colIdx) => (
+            <div key={colIdx} className="flex flex-col gap-1.5">
+              {col.map((cell) => {
+                if (!cell.inRange) {
+                  return (
+                    <div
+                      key={cell.date}
+                      className="w-3.5 h-3.5 sm:w-4 sm:h-4 opacity-0"
+                    />
+                  );
+                }
+                const mm = muminunMap[cell.date];
+                const sc = scoresMap[cell.date];
+                const cnt = mm?.yesCount ?? 0;
+                const pts = sc ? sc.ibadahPoints + sc.bonusPoints : 0;
+                const lvl = getMuminunHeatmapLevel(cnt);
+                const isSelected = cell.date === selectedDate;
+                const isToday = cell.date === todayLogical;
+
+                return (
+                  <button
+                    key={cell.date}
+                    type="button"
+                    onClick={() => onSelectDate(cell.date)}
+                    title={`${cell.date} • Al-Mu'minun: ${cnt}/${MUMINUN_TOTAL} • ${pts} pts`}
+                    style={{ backgroundColor: LEVEL_COLORS[lvl] }}
+                    className={`w-3.5 h-3.5 sm:w-4 sm:h-4 cursor-pointer transition-transform hover:scale-125 ${
+                      isSelected
+                        ? "ring-2 ring-[#111111] ring-offset-1"
+                        : isToday
+                        ? "border-2 border-[#111111]"
+                        : "border border-[#E4E4DF]"
+                    }`}
+                    aria-label={`${cell.date}: ${cnt} of ${MUMINUN_TOTAL} Al-Mu'minun qualities`}
+                  />
+                );
+              })}
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="mt-4 pt-3 border-t border-[#E4E4DF] flex flex-wrap items-center justify-between gap-2 text-xs font-mono text-[#52525B]">
+        <span className="inline-flex items-center gap-1.5">
+          <CalendarDays className="w-3.5 h-3.5 text-[#111111]" />
+          <span>
+            Viewing: <strong className="text-[#111111]">{selectedDate}</strong>{" "}
+            · {selectedMuminun?.yesCount ?? 0}/{MUMINUN_TOTAL} Al-Mu&apos;minun ·{" "}
             {selectedScore
               ? `${selectedScore.ibadahPoints + selectedScore.bonusPoints} pts`
               : "0 pts"}
           </span>
-          <div className="flex items-center gap-1">
-            <span>Less</span>
-            {([0, 1, 2, 3, 4] as const).map((lvl) => (
-              <span
-                key={lvl}
-                style={{ backgroundColor: LEVEL_COLORS[lvl] }}
-                className="w-2.5 h-2.5 border border-[#E4E4DF] inline-block"
-              />
-            ))}
-            <span>Bonus</span>
-          </div>
-        </div>
-      </div>
+          {selectedDate !== todayLogical && (
+            <button
+              type="button"
+              onClick={() => onSelectDate(todayLogical)}
+              className="ml-1 text-[#16A34A] font-bold hover:underline cursor-pointer"
+            >
+              Jump to Today
+            </button>
+          )}
+        </span>
 
-      {/* HEATMAP 2: Dedicated Surah Al-Mu'minun (23:1–11) Covenant Heatmap */}
-      <div className="card-crisp p-5 bg-white flex flex-col justify-between">
-        <div>
-          <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E4E4DF]">
-            <div>
-              <span className="text-[10px] font-mono uppercase tracking-wider text-[#16A34A] font-bold">
-                {lang === "en"
-                  ? "HEATMAP 02 • SURAH AL-MU'MINUN (23:1–11)"
-                  : "হিটম্যাপ ০২ • সূরা আল-মুমিনুন (২৩:১–১১)"}
-              </span>
-              <h3 className="text-base font-extrabold text-[#111111] mt-0.5">
-                {lang === "en"
-                  ? "Al-Firdaws Covenant Grid"
-                  : "জান্নাতুল ফিরদাউস অঙ্গীকার গ্রিড"}
-              </h3>
-            </div>
-
-            <div className="inline-flex items-center gap-1.5 px-2.5 py-1 bg-[#FFFDF0] border-2 border-[#111111] text-xs font-mono font-bold text-[#111111]">
-              <Sparkles className="w-3.5 h-3.5 text-[#16A34A]" />
-              <span>{muminunStreak.currentStreak}d</span>
-              <span className="text-[#52525B] font-normal">
-                (Best {muminunStreak.bestStreak}d)
-              </span>
-            </div>
-          </div>
-
-          <div className="mt-4 overflow-x-auto pb-2">
-            <div className="inline-flex gap-1 min-w-max">
-              {weeks.map((col, colIdx) => (
-                <div key={colIdx} className="flex flex-col gap-1">
-                  {col.map((cell) => {
-                    if (!cell.inRange) {
-                      return (
-                        <div key={cell.date} className="w-3.5 h-3.5 opacity-0" />
-                      );
-                    }
-                    const mm = muminunMap[cell.date];
-                    const cnt = mm?.yesCount ?? 0;
-                    const lvl = getMuminunHeatmapLevel(cnt);
-                    const isSelected = cell.date === selectedDate;
-                    const isToday = cell.date === todayLogical;
-
-                    return (
-                      <button
-                        key={cell.date}
-                        type="button"
-                        onClick={() => onSelectDate(cell.date)}
-                        title={`${cell.date} • Surah Al-Mu'minun: ${cnt}/${MUMINUN_TOTAL}`}
-                        style={{ backgroundColor: LEVEL_COLORS[lvl] }}
-                        className={`w-3.5 h-3.5 cursor-pointer transition-transform hover:scale-125 ${
-                          isSelected
-                            ? "ring-2 ring-[#111111] ring-offset-1"
-                            : isToday
-                            ? "border-2 border-[#111111]"
-                            : "border border-[#E4E4DF]"
-                        }`}
-                        aria-label={`${cell.date}: ${cnt} of ${MUMINUN_TOTAL} Al-Mu'minun qualities`}
-                      />
-                    );
-                  })}
-                </div>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-3 pt-3 border-t border-[#E4E4DF] flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#52525B]">
-          <span className="inline-flex items-center gap-1">
-            <CalendarDays className="w-3.5 h-3.5 text-[#111111]" />
-            <span>
-              {selectedDate}:{" "}
-              <strong className="text-[#111111]">
-                {selectedMuminun?.yesCount ?? 0}/{MUMINUN_TOTAL}
-              </strong>
-            </span>
-            {selectedDate !== todayLogical && (
-              <button
-                type="button"
-                onClick={() => onSelectDate(todayLogical)}
-                className="ml-1 text-[#16A34A] font-bold hover:underline cursor-pointer"
-              >
-                Today
-              </button>
-            )}
-          </span>
-          <div className="flex items-center gap-1">
-            <span>0/6</span>
-            {([0, 1, 2, 3, 4] as const).map((lvl) => (
-              <span
-                key={lvl}
-                style={{ backgroundColor: LEVEL_COLORS[lvl] }}
-                className="w-2.5 h-2.5 border border-[#E4E4DF] inline-block"
-              />
-            ))}
-            <span>6/6</span>
-          </div>
+        <div className="flex items-center gap-1.5 text-[11px]">
+          <span>0/6</span>
+          {([0, 1, 2, 3, 4] as const).map((lvl) => (
+            <span
+              key={lvl}
+              style={{ backgroundColor: LEVEL_COLORS[lvl] }}
+              className="w-3 h-3 border border-[#E4E4DF] inline-block"
+            />
+          ))}
+          <span>6/6</span>
         </div>
       </div>
     </section>

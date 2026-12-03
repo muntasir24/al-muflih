@@ -198,10 +198,6 @@ export const userSettings = pgTable("user_settings", {
   ibadahScoringRules: jsonb("ibadah_scoring_rules").$type<
     Record<string, { donePoints: number; missPenalty: number; optional: boolean }>
   >(),
-  quranTranslationBnId: integer("quran_translation_bn_id").notNull().default(161), // Taisirul Quran
-  quranTranslationEnId: integer("quran_translation_en_id").notNull().default(20),  // Saheeh Intl
-  quranBookmarkSurah: integer("quran_bookmark_surah").notNull().default(1),
-  quranBookmarkAyah: integer("quran_bookmark_ayah").notNull().default(1),
   ramadanMode: boolean("ramadan_mode").notNull().default(false),
   uiLanguage: text("ui_language").notNull().default("en"),
   telegramChatId: text("telegram_chat_id"),
@@ -273,43 +269,6 @@ export const dailyIbadahLogs = pgTable(
     uniqueIndex("daily_ibadah_user_date_uidx").on(table.userId, table.logDate),
     index("daily_ibadah_user_idx").on(table.userId),
   ]
-);
-
-export const quranLogs = pgTable(
-  "quran_logs",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    logDate: text("log_date").notNull(),
-    surahNumber: integer("surah_number").notNull(),
-    ayahFrom: integer("ayah_from").notNull(),
-    ayahTo: integer("ayah_to").notNull(),
-    readWithMeaning: boolean("read_with_meaning").notNull().default(true),
-    reflectionLine: text("reflection_line"),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  },
-  (table) => [index("quran_logs_user_date_idx").on(table.userId, table.logDate)]
-);
-
-export const duaVault = pgTable(
-  "dua_vault",
-  {
-    id: uuid("id").defaultRandom().primaryKey(),
-    userId: text("user_id")
-      .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
-    title: text("title").notNull(),
-    arabicText: text("arabic_text"),
-    transliteration: text("transliteration"),
-    meaningBn: text("meaning_bn"),
-    meaningEn: text("meaning_en"),
-    category: text("category").notNull().default("general"),
-    isPinned: boolean("is_pinned").notNull().default(false),
-    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
-  },
-  (table) => [index("dua_vault_user_idx").on(table.userId)]
 );
 
 // ============================================================================

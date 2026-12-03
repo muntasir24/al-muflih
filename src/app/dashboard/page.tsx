@@ -27,7 +27,6 @@ import { db } from "@/db";
 import {
   dailyActivityScores,
   dailyIbadahLogs,
-  duaVault,
   exams,
   syllabusNodes,
 } from "@/db/schema";
@@ -50,49 +49,39 @@ export default async function DashboardPage() {
   );
   const historyStart = subtractDaysIso(todayLogical, 125);
 
-  const [
-    todayIbadahRows,
-    scoreRows,
-    nodeCountRows,
-    examCountRows,
-    duaCountRows,
-  ] = await Promise.all([
-    db
-      .select()
-      .from(dailyIbadahLogs)
-      .where(
-        and(
-          eq(dailyIbadahLogs.userId, owner.userId),
-          eq(dailyIbadahLogs.logDate, todayLogical)
+  const [todayIbadahRows, scoreRows, nodeCountRows, examCountRows] =
+    await Promise.all([
+      db
+        .select()
+        .from(dailyIbadahLogs)
+        .where(
+          and(
+            eq(dailyIbadahLogs.userId, owner.userId),
+            eq(dailyIbadahLogs.logDate, todayLogical)
+          )
         )
-      )
-      .limit(1),
-    db
-      .select()
-      .from(dailyActivityScores)
-      .where(
-        and(
-          eq(dailyActivityScores.userId, owner.userId),
-          gte(dailyActivityScores.logDate, historyStart)
-        )
-      ),
-    db
-      .select({ value: count() })
-      .from(syllabusNodes)
-      .where(eq(syllabusNodes.userId, owner.userId)),
-    db
-      .select({ value: count() })
-      .from(exams)
-      .where(eq(exams.userId, owner.userId)),
-    db
-      .select({ value: count() })
-      .from(duaVault)
-      .where(eq(duaVault.userId, owner.userId)),
-  ]);
+        .limit(1),
+      db
+        .select()
+        .from(dailyActivityScores)
+        .where(
+          and(
+            eq(dailyActivityScores.userId, owner.userId),
+            gte(dailyActivityScores.logDate, historyStart)
+          )
+        ),
+      db
+        .select({ value: count() })
+        .from(syllabusNodes)
+        .where(eq(syllabusNodes.userId, owner.userId)),
+      db
+        .select({ value: count() })
+        .from(exams)
+        .where(eq(exams.userId, owner.userId)),
+    ]);
 
   const nodeCount = Number(nodeCountRows[0]?.value ?? 0);
   const examCount = Number(examCountRows[0]?.value ?? 0);
-  const duaCount = Number(duaCountRows[0]?.value ?? 0);
 
   const row = todayIbadahRows[0];
   const todayLog: IbadahLogDTO = row
@@ -122,7 +111,11 @@ export default async function DashboardPage() {
     settings.lastSadaqahDate,
     todayLogical
   ).active;
-  const ibadahBreakdown = computeIbadahScore(todayLog, false, sadaqahActive, normalizeScoringRules(settings.ibadahScoringRules));
+  const ibadahBreakdown = computeIbadahScore(
+    todayLog,
+    sadaqahActive,
+    normalizeScoringRules(settings.ibadahScoringRules)
+  );
 
   const streak = computeForgivingStreak(
     scoreRows.map((s) => ({
@@ -143,7 +136,7 @@ export default async function DashboardPage() {
       metric: `${ibadahBreakdown.muminunYesCount}/${MUMINUN_TOTAL}`,
       unit: "Al-Mu'minun",
       subtitle: `${ibadahBreakdown.fardCompletedCount}/5 Wakt · ${streak.currentStreak}d Streak · ${ibadahBreakdown.surahCount}/3 Surahs`,
-      desc: "Surah Al-Mu'minun (23:1–11) interactive daily audit, Codeforces rating graph (starts at 600), dual heatmaps & Quran reader.",
+      desc: "Surah Al-Mu'minun (23:1–11) daily audit, Codeforces rating graph (starts at 600), covenant heatmap & Tahajjud window.",
       href: "/ibadah",
       featured: true,
       badge:
@@ -178,10 +171,10 @@ export default async function DashboardPage() {
     {
       num: "04",
       title: "Heatmap & Review",
-      metric: String(duaCount),
-      unit: "/duas saved",
+      metric: `${streak.totalActiveDays}`,
+      unit: "/active days",
       subtitle: "365-Day Grid · Radar · Muhasabah",
-      desc: "Unified 4-tab heatmap, Salah-Anchored Time Blocking, Sleep vs. Tahajjud correlation & export (Phase 4).",
+      desc: "Unified heatmap, Salah-Anchored Time Blocking, Sleep vs. Tahajjud correlation & export (Phase 4).",
       href: "/analytics",
       featured: false,
       badge: null,
@@ -200,7 +193,7 @@ export default async function DashboardPage() {
         </h1>
 
         <p className="mt-2 text-sm sm:text-base text-[#52525B]">
-          Phase 2 Daily Ibadah is live — Surah Al-Mu&apos;minun (23:1–11) covenant audit, Codeforces rating graph &amp; dual heatmaps.
+          Phase 2 Daily Ibadah is live — minimal Surah Al-Mu&apos;minun (23:1–11) covenant tracker, Codeforces rating graph &amp; heatmap.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">

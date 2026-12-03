@@ -1,12 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   CheckCircle2,
   ChevronLeft,
   ChevronRight,
-  BookOpen,
-  HeartHandshake,
   RotateCcw,
   AlertCircle,
   Trash2,
@@ -25,14 +23,12 @@ import {
   type ActivityScoreDTO,
   type AlAdhanDayData,
   type AuditAnswer,
-  type DuaDTO,
   type FastingType,
   type IbadahLogDTO,
   type IbadahSettingsSnapshot,
   type MuminunAuditKey,
   type MuminunHistoryPoint,
   type PrayerKey,
-  type QuranLogDTO,
 } from "@/lib/ibadah/types";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
@@ -40,8 +36,6 @@ import { PrayerTimesBanner } from "./PrayerTimesBanner";
 import { SurahMuminunAudit } from "./SurahMuminunAudit";
 import { IbadahRatingChart } from "./IbadahRatingChart";
 import { IbadahHeatmap } from "./IbadahHeatmap";
-import { QuranReaderSection } from "./QuranReaderSection";
-import { DuaVaultSection } from "./DuaVaultSection";
 
 interface IbadahWorkspaceProps {
   todayLogical: string;
@@ -50,8 +44,6 @@ interface IbadahWorkspaceProps {
   initialScores: ActivityScoreDTO[];
   initialMuminunHistory: MuminunHistoryPoint[];
   initialRecentLogs: IbadahLogDTO[];
-  initialQuranLogs: QuranLogDTO[];
-  initialDuas: DuaDTO[];
   initialCalendarDays: Record<string, AlAdhanDayData> | null;
 }
 
@@ -68,8 +60,6 @@ export function IbadahWorkspace({
   initialScores,
   initialMuminunHistory,
   initialRecentLogs,
-  initialQuranLogs,
-  initialDuas,
   initialCalendarDays,
 }: IbadahWorkspaceProps) {
   const { lang } = useUiLanguage();
@@ -94,6 +84,16 @@ export function IbadahWorkspace({
     const m: Record<string, MuminunHistoryPoint> = {};
     for (const h of initialMuminunHistory) {
       m[h.logDate] = h;
+    }
+    return m;
+  });
+
+  const [recentLogsMap, setRecentLogsMap] = useState<
+    Record<string, IbadahLogDTO>
+  >(() => {
+    const m: Record<string, IbadahLogDTO> = {};
+    for (const r of initialRecentLogs) {
+      m[r.logDate] = r;
     }
     return m;
   });
@@ -140,25 +140,15 @@ export function IbadahWorkspace({
 
   const [selectedDate, setSelectedDate] = useState(todayLogical);
   const [loadingDate, setLoadingDate] = useState(false);
-  const [bottomTab, setBottomTab] = useState<"quran" | "duas">("quran");
-  const [quranSurah, setQuranSurah] = useState<number>(
-    settings.quranBookmarkSurah || 67
-  );
-  const [quranPage, setQuranPage] = useState<number>(() =>
-    Math.max(1, Math.ceil((settings.quranBookmarkAyah || 1) / 10))
-  );
-  const bottomSectionRef = useRef<HTMLDivElement | null>(null);
 
   // Testing / DB Reset state
   const [resetPanelOpen, setResetPanelOpen] = useState(false);
-  const [includeDuasInReset, setIncludeDuasInReset] = useState(false);
   const [resettingScope, setResettingScope] = useState<"day" | "all" | null>(
     null
   );
   const [resetFeedback, setResetFeedback] = useState<string | null>(null);
-  const [resetGeneration, setResetGeneration] = useState(0);
 
-  // AlAdhan monthly calendar state (with localStorage cache for 0ms repeat loads)
+  // AlAdhan monthly calendar state (solely for Tahajjud Window + Hijri prompts, cached in localStorage)
   const [calendarDays, setCalendarDays] = useState<
     Record<string, AlAdhanDayData>
   >(initialCalendarDays ?? {});
@@ -258,27 +248,10 @@ export function IbadahWorkspace({
     [activeDayPrayerData, settings.ramadanMode, selectedDate]
   );
 
-  const hasQuranToday = useMemo(
-    () =>
-      resetGeneration === 0 &&
-      initialQuranLogs.some((q) => q.logDate === selectedDate),
-    [initialQuranLogs, selectedDate, resetGeneration]
-  );
-
   const sadaqahActive = useMemo(
     () => getSadaqahWindowInfo(lastSadaqahDate, selectedDate).active,
     [lastSadaqahDate, selectedDate]
   );
-
-  const [recentLogsMap, setRecentLogsMap] = useState<
-    Record<string, IbadahLogDTO>
-  >(() => {
-    const m: Record<string, IbadahLogDTO> = {};
-    for (const r of initialRecentLogs) {
-      m[r.logDate] = r;
-    }
-    return m;
-  });
 
   const effectiveLogsByDate = useMemo(
     () => ({
@@ -288,28 +261,16 @@ export function IbadahWorkspace({
     [recentLogsMap, selectedDate, log]
   );
 
-  const quranDatesSet = useMemo(() => {
-    const s = new Set<string>();
-    if (resetGeneration === 0) {
-      for (const q of initialQuranLogs) {
-        s.add(q.logDate);
-      }
-    }
-    return s;
-  }, [initialQuranLogs, resetGeneration]);
-
   const scoreBreakdown = useMemo(
     () =>
       computeIbadahScore(
         log,
-        hasQuranToday,
         sadaqahActive,
         settings.ibadahScoringRules,
         selectedDate < todayLogical
       ),
     [
       log,
-      hasQuranToday,
       sadaqahActive,
       settings.ibadahScoringRules,
       selectedDate,
@@ -317,7 +278,6 @@ export function IbadahWorkspace({
     ]
   );
 
-  // Live optimistic muminunMap for instant 60fps chart, heatmap & streak updates
   const effectiveMuminunMap = useMemo(() => {
     const liveStats = computeMuminunStats(log.muminunAudit, sadaqahActive);
     return {
@@ -374,15 +334,6 @@ export function IbadahWorkspace({
     [selectedDate, todayLogical, replaceActiveLog]
   );
 
-  function jumpToSurah(surah: number, page = 1) {
-    setBottomTab("quran");
-    setQuranSurah(surah);
-    setQuranPage(page);
-    setTimeout(() => {
-      bottomSectionRef.current?.scrollIntoView({ behavior: "smooth" });
-    }, 60);
-  }
-
   function handleSetMuminunAnswer(key: MuminunAuditKey, val: AuditAnswer) {
     if (key === "monthlySadaqah") {
       if (val === "yes") setLastSadaqahDate(selectedDate);
@@ -391,7 +342,6 @@ export function IbadahWorkspace({
 
     if (key === "khushuSalah") {
       if (val === "yes") {
-        // Pressing YES on Ayah 2 immediately marks all 5 Wakt as prayed on time!
         queuePatch(
           {
             muminunAudit: { khushuSalah: "yes" },
@@ -403,7 +353,6 @@ export function IbadahWorkspace({
         return;
       }
       if (val === "no") {
-        // Pressing NO opens the inline 5-Salah picker so user can pick which ones were prayed/missed
         queuePatch(
           {
             muminunAudit: { khushuSalah: "no" },
@@ -441,7 +390,7 @@ export function IbadahWorkspace({
       const payload =
         scope === "day"
           ? { scope: "day", logDate: selectedDate }
-          : { scope: "all", includeDuas: includeDuasInReset };
+          : { scope: "all" };
 
       const res = await fetch("/api/ibadah/reset", {
         method: "POST",
@@ -481,14 +430,9 @@ export function IbadahWorkspace({
         setMuminunMap({});
         setRecentLogsMap({});
         setLastSadaqahDate(null);
-        setQuranSurah(1);
-        setQuranPage(1);
-        setResetGeneration((g) => g + 1);
         setResetPanelOpen(false);
         setResetFeedback(
-          includeDuasInReset
-            ? "All Ibadah logs, heatmaps, rating history, Quran logs & Duas wiped from Neon DB."
-            : "All Ibadah logs, heatmaps, rating history & Quran logs wiped from Neon DB."
+          "All Ibadah logs, heatmap & rating history wiped from Neon DB."
         );
       }
     } catch (err) {
@@ -499,7 +443,7 @@ export function IbadahWorkspace({
   }
 
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-6">
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-5">
       {/* Top Header + Date Switcher + Live Sync Pill */}
       <section className="flex flex-wrap items-center justify-between gap-4">
         <div>
@@ -514,7 +458,6 @@ export function IbadahWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Date Switcher */}
           <div className="inline-flex items-center border-2 border-[#111111] bg-white">
             <button
               type="button"
@@ -542,7 +485,6 @@ export function IbadahWorkspace({
             </button>
           </div>
 
-          {/* Real-time Sync Pill */}
           <div className="inline-flex items-center gap-1.5 px-3 py-2 text-[11px] font-mono font-bold border border-[#E4E4DF] bg-white min-w-[115px] justify-center">
             {syncStatus === "saving" || syncStatus === "pending" ? (
               <AlMuflihSpinner size="xs" label="Saving..." />
@@ -664,7 +606,7 @@ export function IbadahWorkspace({
         </section>
       )}
 
-      {/* Live AlAdhan Prayer Times + Next Salah Focus Window + Last Third Tahajjud Countdown */}
+      {/* Short 1-Row Tahajjud Window Bar (Location-based via API, no countdown) */}
       <PrayerTimesBanner
         todayData={todayPrayerData}
         loadingTimes={loadingTimes}
@@ -706,58 +648,43 @@ export function IbadahWorkspace({
                 checked: log.surahMulk,
                 title: "Surah Al-Mulk",
                 sub: "Surah 67",
-                surahNum: 67,
-                page: 1,
               },
               {
                 key: "surahMuminun" as const,
                 checked: log.surahMuminun,
                 title: "Surah Al-Mu'minun",
                 sub: "Surah 23",
-                surahNum: 23,
-                page: 1,
               },
               {
                 key: "baqarahLast2" as const,
                 checked: log.baqarahLast2,
                 title: "Al-Baqarah Last 2",
                 sub: "2:285–286",
-                surahNum: 2,
-                page: 29,
               },
             ].map((s) => (
-              <div
+              <label
                 key={s.key}
-                className={`p-3 border flex items-center justify-between gap-2 transition-colors ${
+                className={`p-3 border flex items-center gap-2.5 cursor-pointer transition-colors ${
                   s.checked
                     ? "bg-[#ECFDF3] border-[#16A34A]"
-                    : "bg-[#FBFBF8] border-[#E4E4DF]"
+                    : "bg-[#FBFBF8] border-[#E4E4DF] hover:border-[#111111]"
                 }`}
               >
-                <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
-                  <input
-                    type="checkbox"
-                    checked={s.checked}
-                    onChange={() => queuePatch({ [s.key]: !s.checked }, 160)}
-                    className="w-4 h-4 accent-[#16A34A] shrink-0"
-                  />
-                  <div className="truncate">
-                    <div className="text-xs font-extrabold text-[#111111] truncate">
-                      {s.title}
-                    </div>
-                    <div className="text-[10px] font-mono text-[#52525B]">
-                      {s.sub}
-                    </div>
+                <input
+                  type="checkbox"
+                  checked={s.checked}
+                  onChange={() => queuePatch({ [s.key]: !s.checked }, 160)}
+                  className="w-4 h-4 accent-[#16A34A] shrink-0"
+                />
+                <div className="truncate">
+                  <div className="text-xs font-extrabold text-[#111111] truncate">
+                    {s.title}
                   </div>
-                </label>
-                <button
-                  type="button"
-                  onClick={() => jumpToSurah(s.surahNum, s.page)}
-                  className="px-2 py-1 text-[10px] font-mono font-bold border border-[#111111] bg-white hover:bg-[#111111] hover:text-white cursor-pointer shrink-0"
-                >
-                  READ
-                </button>
-              </div>
+                  <div className="text-[10px] font-mono text-[#52525B]">
+                    {s.sub}
+                  </div>
+                </div>
+              </label>
             ))}
           </div>
         </div>
@@ -767,8 +694,17 @@ export function IbadahWorkspace({
             <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#52525B]">
               TODAY&apos;S SCORE
             </span>
-            <span className="font-mono text-xs font-extrabold text-[#16A34A]">
-              {scoreBreakdown.ibadahPoints + scoreBreakdown.bonusPoints} PTS
+            <span
+              className={`font-mono text-xs font-extrabold ${
+                scoreBreakdown.netPoints < 0
+                  ? "text-[#DC2626]"
+                  : "text-[#16A34A]"
+              }`}
+            >
+              {scoreBreakdown.netPoints >= 0
+                ? `+${scoreBreakdown.netPoints}`
+                : scoreBreakdown.netPoints}{" "}
+              PTS
             </span>
           </div>
 
@@ -794,18 +730,17 @@ export function IbadahWorkspace({
           </div>
 
           <div className="flex items-center justify-between text-[11px] font-mono text-[#52525B]">
-            <span>BASE: {scoreBreakdown.ibadahPoints}</span>
-            <span className="text-[#16A34A] font-bold">
-              BONUS: +{scoreBreakdown.bonusPoints}
+            <span>GAIN: +{scoreBreakdown.ibadahPoints + scoreBreakdown.bonusPoints + scoreBreakdown.penaltyPoints}</span>
+            <span className="text-[#DC2626] font-bold">
+              PENALTY: -{scoreBreakdown.penaltyPoints}
             </span>
           </div>
         </div>
       </section>
 
-      {/* Codeforces-Style 30-Day Rating Graph (Starts at 600 + Clickable Point Breakdown) */}
+      {/* Codeforces-Style 30-Day Rating Graph (Floating Hover/Click Circle Popover -> Clickable Round Log) */}
       <IbadahRatingChart
         logsByDate={effectiveLogsByDate}
-        quranDates={quranDatesSet}
         lastSadaqahDate={lastSadaqahDate}
         scoringRules={settings.ibadahScoringRules}
         todayLogical={todayLogical}
@@ -813,7 +748,7 @@ export function IbadahWorkspace({
         onSelectDate={(d) => void handleSelectDate(d)}
       />
 
-      {/* Dual Heatmaps: 1. Overall Ibadah + 2. Surah Al-Mu'minun Covenant */}
+      {/* Single Unified Surah Al-Mu'minun & Daily Ibadah Heatmap */}
       <IbadahHeatmap
         scoresMap={effectiveScoresMap}
         muminunMap={effectiveMuminunMap}
@@ -827,65 +762,6 @@ export function IbadahWorkspace({
           })
         }
       />
-
-      {/* Tabbed Bottom Section: Quran with Meaning & Personal Dua Vault */}
-      <section ref={bottomSectionRef} className="space-y-4">
-        <div className="inline-flex border-2 border-[#111111] bg-white">
-          <button
-            type="button"
-            onClick={() => setBottomTab("quran")}
-            className={`px-4 py-2.5 text-xs font-mono font-bold uppercase inline-flex items-center gap-2 cursor-pointer transition-colors ${
-              bottomTab === "quran"
-                ? "bg-[#111111] text-white"
-                : "bg-white text-[#52525B] hover:text-[#111111]"
-            }`}
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>
-              {lang === "en" ? "Quran with Meaning" : "অর্থসহ কুরআন"}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setBottomTab("duas")}
-            className={`px-4 py-2.5 text-xs font-mono font-bold uppercase inline-flex items-center gap-2 cursor-pointer transition-colors border-l-2 border-[#111111] ${
-              bottomTab === "duas"
-                ? "bg-[#111111] text-white"
-                : "bg-white text-[#52525B] hover:text-[#111111]"
-            }`}
-          >
-            <HeartHandshake className="w-4 h-4" />
-            <span>
-              {lang === "en"
-                ? `Dua Vault (${initialDuas.length})`
-                : `দোয়া ভল্ট (${initialDuas.length})`}
-            </span>
-          </button>
-        </div>
-
-        {bottomTab === "quran" ? (
-          <QuranReaderSection
-            key={`quran-${resetGeneration}`}
-            settings={settings}
-            activeDate={selectedDate}
-            initialLogs={resetGeneration > 0 ? [] : initialQuranLogs}
-            surah={quranSurah}
-            page={quranPage}
-            onChangeSurahPage={(s, p) => {
-              setQuranSurah(s);
-              setQuranPage(p);
-            }}
-            onScoreUpdated={handleScoreUpdated}
-          />
-        ) : (
-          <DuaVaultSection
-            key={`duas-${resetGeneration}`}
-            initialDuas={
-              resetGeneration > 0 && includeDuasInReset ? [] : initialDuas
-            }
-          />
-        )}
-      </section>
 
       {/* Testing & Database Reset Controls */}
       <section className="card-crisp p-4 sm:p-5 bg-[#FBFBF8]">
@@ -928,20 +804,9 @@ export function IbadahWorkspace({
 
         {resetPanelOpen && (
           <div className="mt-4 pt-4 border-t border-[#E4E4DF] flex flex-wrap items-center justify-between gap-3 bg-[#FEF2F2] p-3.5 border border-[#DC2626]">
-            <div className="space-y-1.5">
-              <p className="text-xs font-bold text-[#B91C1C]">
-                This permanently deletes all daily_ibadah_logs, quran_logs, and Ibadah heatmap scores in Neon Postgres.
-              </p>
-              <label className="inline-flex items-center gap-2 text-xs text-[#111111] cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={includeDuasInReset}
-                  onChange={(e) => setIncludeDuasInReset(e.target.checked)}
-                  className="accent-[#DC2626]"
-                />
-                <span>Also delete all saved Duas in dua_vault</span>
-              </label>
-            </div>
+            <p className="text-xs font-bold text-[#B91C1C]">
+              This permanently deletes all daily_ibadah_logs and Ibadah heatmap scores in Neon Postgres.
+            </p>
 
             <div className="flex items-center gap-2">
               <button

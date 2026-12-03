@@ -1,14 +1,13 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { and, count, eq, sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { requireOwner } from "@/lib/auth/owner";
 import { db } from "@/db";
 import {
   dailyActivityScores,
   dailyIbadahLogs,
-  quranLogs,
   userSettings,
 } from "@/db/schema";
 import {
@@ -242,7 +241,7 @@ export async function updateLockedAnswersAction(
 
     const now = new Date();
 
-    const [upsertedRows, settingsRows, quranCountRows] = await Promise.all([
+    const [upsertedRows, settingsRows] = await Promise.all([
       db
         .insert(dailyIbadahLogs)
         .values({
@@ -280,15 +279,6 @@ export async function updateLockedAnswersAction(
           ibadahScoringRules: userSettings.ibadahScoringRules,
           lastSadaqahDate: userSettings.lastSadaqahDate,
         }),
-      db
-        .select({ value: count() })
-        .from(quranLogs)
-        .where(
-          and(
-            eq(quranLogs.userId, owner.userId),
-            eq(quranLogs.logDate, logDate)
-          )
-        ),
     ]);
 
     const savedRow = upsertedRows[0];
@@ -318,8 +308,7 @@ export async function updateLockedAnswersAction(
       settingsRows[0]?.lastSadaqahDate,
       logDate
     ).active;
-    const hasQuran = Number(quranCountRows[0]?.value ?? 0) > 0;
-    const breakdown = computeIbadahScore(dto, hasQuran, sActive, rules);
+    const breakdown = computeIbadahScore(dto, sActive, rules);
 
     await db
       .insert(dailyActivityScores)

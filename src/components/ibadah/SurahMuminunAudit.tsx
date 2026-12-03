@@ -337,12 +337,7 @@ export function SurahMuminunAudit({
                               item.isSalahAudit ? ` (${fardCount}/5 WAKT)` : ""
                             } · LOCKED`}
                       </span>
-                      <Link
-                        href="/settings#locked-answers"
-                        className="underline text-[11px] hover:opacity-85"
-                      >
-                        Edit in Settings
-                      </Link>
+
                     </div>
 
                     {/* Ayah 2 NO -> Pick which Salah prayed/missed, then confirm & lock */}

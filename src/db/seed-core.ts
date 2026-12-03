@@ -1,7 +1,7 @@
 import { randomUUID } from "crypto";
 import { eq } from "drizzle-orm";
 import { db } from "./index";
-import { syllabusNodes, exams, examTopics, duaVault } from "./schema";
+import { syllabusNodes, exams, examTopics } from "./schema";
 
 export async function seedStarterWorkspaceForUser(userId: string): Promise<{
   seeded: boolean;
@@ -159,32 +159,9 @@ export async function seedStarterWorkspaceForUser(userId: string): Promise<{
     { userId, examId: duExamId, nodeId: dldId, weight: 1.0 },
   ]);
 
-  await db.insert(duaVault).values([
-    {
-      userId,
-      title: "Dua for Beneficial Knowledge",
-      arabicText: "رَبِّ زِدْنِي عِلْمًا",
-      transliteration: "Rabbi zidni 'ilma",
-      meaningBn: "হে আমার প্রতিপালক! আমার জ্ঞান বৃদ্ধি করে দিন।",
-      meaningEn: "My Lord, increase me in knowledge.",
-      category: "exam",
-      isPinned: true,
-    },
-    {
-      userId,
-      title: "Dua for Ease in Exams & Tasks",
-      arabicText: "رَبِّ اشْرَحْ لِي صَدْرِي وَيَسِّرْ لِي أَمْرِي",
-      transliteration: "Rabbish-rah li sadri wa yassir li amri",
-      meaningBn: "হে আমার রব, আমার বক্ষ প্রশস্ত করে দিন এবং আমার কাজ সহজ করে দিন।",
-      meaningEn: "My Lord, expand for me my chest and ease for me my task.",
-      category: "exam",
-      isPinned: true,
-    },
-  ]);
-
   return {
     seeded: true,
     message:
-      "Loaded 9 starter syllabus nodes (Bangla, English, GK, DLD), 2 target exams (Petrobangla, DU), and 2 Duas.",
+      "Loaded 9 starter syllabus nodes (Bangla, English, GK, DLD) and 2 target exams (Petrobangla, DU).",
   };
 }
