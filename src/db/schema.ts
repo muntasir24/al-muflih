@@ -186,6 +186,15 @@ export const userSettings = pgTable("user_settings", {
   madhab: text("madhab").notNull().default("hanafi"), // 'hanafi' | 'shafi'
   calculationMethod: integer("calculation_method").notNull().default(1), // 1 = Karachi
   dayCutoffHour: integer("day_cutoff_hour").notNull().default(4),
+  lastSadaqahDate: text("last_sadaqah_date"),
+  muminunQuestions: jsonb("muminun_questions").$type<{
+    khushuSalah?: string;
+    avoidIdleTalk?: string;
+    monthlySadaqah?: string;
+    guardChastity?: string;
+    trustsCovenants?: string;
+    guardPrayers?: string;
+  }>(),
   quranTranslationBnId: integer("quran_translation_bn_id").notNull().default(161), // Taisirul Quran
   quranTranslationEnId: integer("quran_translation_en_id").notNull().default(20),  // Saheeh Intl
   quranBookmarkSurah: integer("quran_bookmark_surah").notNull().default(1),
@@ -219,46 +228,27 @@ export const dailyIbadahLogs = pgTable(
     maghrib: prayerStatusEnum("maghrib").notNull().default("none"),
     isha: prayerStatusEnum("isha").notNull().default("none"),
 
-    sunnahRawatib: jsonb("sunnah_rawatib")
-      .$type<{
-        fajrPre: boolean;
-        dhuhrPre: boolean;
-        dhuhrPost: boolean;
-        maghribPost: boolean;
-        ishaPost: boolean;
-      }>()
-      .default({
-        fajrPre: false,
-        dhuhrPre: false,
-        dhuhrPost: false,
-        maghribPost: false,
-        ishaPost: false,
-      })
-      .notNull(),
-    witrDone: boolean("witr_done").notNull().default(false),
-    duhaDone: boolean("duha_done").notNull().default(false),
     tahajjudDone: boolean("tahajjud_done").notNull().default(false),
-    qadaCompletedCount: integer("qada_completed_count").notNull().default(0),
 
     surahMulk: boolean("surah_mulk").notNull().default(false),
     surahMuminun: boolean("surah_muminun").notNull().default(false),
     baqarahLast2: boolean("baqarah_last_2").notNull().default(false),
     muminunAudit: jsonb("muminun_audit")
       .$type<{
-        khushuSalah: boolean;
-        avoidIdleTalk: boolean;
-        monthlySadaqah: boolean;
-        guardChastity: boolean;
-        trustsCovenants: boolean;
-        guardPrayers: boolean;
+        khushuSalah: "yes" | "no" | null;
+        avoidIdleTalk: "yes" | "no" | null;
+        monthlySadaqah: "yes" | "no" | null;
+        guardChastity: "yes" | "no" | null;
+        trustsCovenants: "yes" | "no" | null;
+        guardPrayers: "yes" | "no" | null;
       }>()
       .default({
-        khushuSalah: false,
-        avoidIdleTalk: false,
-        monthlySadaqah: false,
-        guardChastity: false,
-        trustsCovenants: false,
-        guardPrayers: false,
+        khushuSalah: null,
+        avoidIdleTalk: null,
+        monthlySadaqah: null,
+        guardChastity: null,
+        trustsCovenants: null,
+        guardPrayers: null,
       })
       .notNull(),
 

@@ -17,13 +17,14 @@ interface IbadahRatingChartProps {
   onSelectDate: (iso: string) => void;
 }
 
-const BANDS = [
-  { min: 2100, max: 2600, fill: "#FEE2E2", label: "2100" },
-  { min: 1900, max: 2100, fill: "#FEF3C7", label: "1900" },
+const CF_BANDS = [
+  { min: 2400, max: 2800, fill: "#FEE2E2", label: "2400" },
+  { min: 2100, max: 2400, fill: "#FFEDD5", label: "2100" },
+  { min: 1900, max: 2100, fill: "#F3E8FF", label: "1900" },
   { min: 1600, max: 1900, fill: "#DBEAFE", label: "1600" },
   { min: 1400, max: 1600, fill: "#CCFBF1", label: "1400" },
   { min: 1200, max: 1400, fill: "#DCFCE7", label: "1200" },
-  { min: 800, max: 1200, fill: "#F4F4F5", label: "800" },
+  { min: 300, max: 1200, fill: "#F4F4F5", label: "600" },
 ];
 
 export function IbadahRatingChart({
@@ -41,19 +42,19 @@ export function IbadahRatingChart({
   );
 
   const latest = points[points.length - 1];
-  const currentRating = latest?.rating ?? 1200;
+  const currentRating = latest?.rating ?? 600;
   const latestDelta = latest?.delta ?? 0;
-  const maxRating = Math.max(...points.map((p) => p.rating), 1200);
+  const maxRating = Math.max(...points.map((p) => p.rating), 600);
   const rank = getCodeforcesRank(currentRating);
 
-  // Dynamic Y domain with clean padding around active ratings
-  const minVal = Math.min(...points.map((p) => p.rating), 1100);
-  const maxVal = Math.max(...points.map((p) => p.rating), 1450);
-  const yMin = Math.max(800, Math.floor((minVal - 60) / 100) * 100);
-  const yMax = Math.min(2500, Math.ceil((maxVal + 80) / 100) * 100);
+  // Dynamic Y axis centered nicely around 600+ so early jumps and drops are vividly visible!
+  const minVal = Math.min(...points.map((p) => p.rating), 520);
+  const maxVal = Math.max(...points.map((p) => p.rating), 1250);
+  const yMin = Math.max(300, Math.floor((minVal - 80) / 100) * 100);
+  const yMax = Math.min(2800, Math.ceil((maxVal + 100) / 100) * 100);
 
   const W = 720;
-  const H = 210;
+  const H = 215;
   const PAD_L = 44;
   const PAD_R = 16;
   const PAD_T = 14;
@@ -62,7 +63,8 @@ export function IbadahRatingChart({
   const innerH = H - PAD_T - PAD_B;
 
   const toX = (idx: number) =>
-    PAD_L + (points.length > 1 ? (idx / (points.length - 1)) * innerW : innerW / 2);
+    PAD_L +
+    (points.length > 1 ? (idx / (points.length - 1)) * innerW : innerW / 2);
   const toY = (val: number) =>
     PAD_T + innerH - ((val - yMin) / Math.max(1, yMax - yMin)) * innerH;
 
@@ -73,17 +75,26 @@ export function IbadahRatingChart({
   const activePoint =
     points.find((p) => p.logDate === selectedDate) ?? latest;
 
+  // Grid ticks every 200 rating points
+  const ticks: number[] = [];
+  for (let v = Math.ceil(yMin / 200) * 200; v <= yMax; v += 200) {
+    ticks.push(v);
+  }
+
   return (
     <section className="card-crisp p-5 sm:p-6 bg-white space-y-4">
       <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E4E4DF]">
         <div>
           <span className="text-[11px] font-mono uppercase tracking-wider text-[#52525B]">
             {lang === "en"
-              ? "AL-MUFLIH RATING GRAPH • CODEFORCES STYLE (30 DAYS)"
-              : "আল-মুফলিহ রেটিং গ্রাফ • কোডফোর্সেস স্টাইল (৩০ দিন)"}
+              ? "AL-MUFLIH RATING GRAPH • CODEFORCES STYLE (STARTS AT 600)"
+              : "আল-মুফলিহ রেটিং গ্রাফ • কোডফোর্সেস স্টাইল (শুরু ৬০০)"}
           </span>
           <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
-            <span className="text-3xl font-extrabold font-mono text-[#111111]">
+            <span
+              style={{ color: rank.color }}
+              className="text-3xl font-extrabold font-mono"
+            >
               {currentRating}
             </span>
             <span
@@ -121,60 +132,71 @@ export function IbadahRatingChart({
             <div className="mt-0.5">
               {activePoint.logDate}:{" "}
               <strong className="text-[#111111]">
-                {activePoint.ibadahPts} pts · {activePoint.muminunCount}/6 Mu&apos;minun
+                {activePoint.rating} (
+                {activePoint.delta >= 0 ? `+${activePoint.delta}` : activePoint.delta}
+                ) · {activePoint.muminunYes}✓ / {activePoint.muminunNo}✕
               </strong>
             </div>
           )}
         </div>
       </div>
 
-      {/* Responsive Codeforces-Style SVG Chart */}
+      {/* Responsive Codeforces-Style SVG Rating Graph */}
       <div className="w-full overflow-x-auto">
         <svg
           viewBox={`0 0 ${W} ${H}`}
           className="w-full min-w-[520px] h-auto border border-[#111111] bg-white"
           role="img"
-          aria-label="30-day Al-Muflih Ibadah Rating Graph"
+          aria-label="30-day Codeforces-style Al-Muflih Rating Graph"
         >
-          {/* Tier color bands */}
-          {BANDS.map((band) => {
+          {/* Codeforces Rank Color Bands */}
+          {CF_BANDS.map((band) => {
             const top = Math.min(yMax, band.max);
             const bot = Math.max(yMin, band.min);
             if (top <= bot) return null;
             const y1 = toY(top);
             const y2 = toY(bot);
             return (
-              <g key={band.label}>
-                <rect
-                  x={PAD_L}
-                  y={y1}
-                  width={innerW}
-                  height={Math.max(0, y2 - y1)}
-                  fill={band.fill}
-                />
+              <rect
+                key={band.label}
+                x={PAD_L}
+                y={y1}
+                width={innerW}
+                height={Math.max(0, y2 - y1)}
+                fill={band.fill}
+              />
+            );
+          })}
+
+          {/* Horizontal Rating Grid Lines */}
+          {ticks.map((val) => {
+            const y = toY(val);
+            return (
+              <g key={val}>
                 <line
                   x1={PAD_L}
                   x2={W - PAD_R}
-                  y1={y2}
-                  y2={y2}
-                  stroke="#E4E4DF"
+                  y1={y}
+                  y2={y}
+                  stroke="#D4D4D8"
                   strokeWidth="1"
+                  strokeDasharray={val === 1200 ? "4 2" : undefined}
                 />
                 <text
                   x={PAD_L - 6}
-                  y={y2 + 3}
+                  y={y + 3}
                   textAnchor="end"
                   fontSize="9"
                   fontFamily="monospace"
                   fill="#52525B"
                 >
-                  {bot}
+                  {val}
                 </text>
               </g>
             );
           })}
 
-          {/* Rating Line */}
+          {/* Rating Trajectory Line */}
           <polyline
             fill="none"
             stroke="#111111"
@@ -183,12 +205,11 @@ export function IbadahRatingChart({
             points={polylinePoints}
           />
 
-          {/* Interactive Day Nodes */}
+          {/* Clickable Day Nodes */}
           {points.map((pt, idx) => {
             const cx = toX(idx);
             const cy = toY(pt.rating);
             const isSel = pt.logDate === selectedDate;
-            const isActive = pt.ibadahPts > 0 || pt.muminunCount > 0;
             return (
               <g
                 key={pt.logDate}
@@ -198,7 +219,7 @@ export function IbadahRatingChart({
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={isSel ? 5.5 : isActive ? 3.8 : 2.5}
+                  r={isSel ? 5.5 : pt.participated ? 3.8 : 2.4}
                   fill={
                     isSel
                       ? "#FACC15"
@@ -214,11 +235,10 @@ export function IbadahRatingChart({
                   <title>
                     {`${pt.logDate} • Rating ${pt.rating} (${
                       pt.delta >= 0 ? "+" : ""
-                    }${pt.delta}) • ${pt.ibadahPts} pts • ${pt.muminunCount}/6 Al-Mu'minun`}
+                    }${pt.delta}) • ${pt.muminunYes} YES / ${pt.muminunNo} NO`}
                   </title>
                 </circle>
 
-                {/* X-axis date labels every 5 days */}
                 {(idx === 0 || idx === points.length - 1 || idx % 6 === 0) && (
                   <text
                     x={cx}

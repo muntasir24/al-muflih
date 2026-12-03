@@ -14,12 +14,12 @@ import { getLogicalDateString } from "@/lib/utils";
 import {
   computeForgivingStreak,
   computeIbadahScore,
+  getSadaqahWindowInfo,
   MUMINUN_TOTAL,
 } from "@/lib/ibadah/scoring";
 import {
   createEmptyIbadahLog,
-  DEFAULT_MUMINUN_AUDIT,
-  DEFAULT_SUNNAH_RAWATIB,
+  normalizeMuminunAudit,
   type IbadahLogDTO,
 } from "@/lib/ibadah/types";
 import { db } from "@/db";
@@ -104,21 +104,11 @@ export default async function DashboardPage() {
         asr: row.asr,
         maghrib: row.maghrib,
         isha: row.isha,
-        sunnahRawatib: {
-          ...DEFAULT_SUNNAH_RAWATIB,
-          ...(row.sunnahRawatib ?? {}),
-        },
-        witrDone: row.witrDone,
-        duhaDone: row.duhaDone,
         tahajjudDone: row.tahajjudDone,
-        qadaCompletedCount: row.qadaCompletedCount,
         surahMulk: row.surahMulk,
         surahMuminun: row.surahMuminun,
         baqarahLast2: row.baqarahLast2,
-        muminunAudit: {
-          ...DEFAULT_MUMINUN_AUDIT,
-          ...(row.muminunAudit ?? {}),
-        },
+        muminunAudit: normalizeMuminunAudit(row.muminunAudit),
         fastingType: row.fastingType,
         jumuahChecklist: row.jumuahChecklist ?? null,
         bedtime: row.bedtime ?? null,
@@ -127,7 +117,11 @@ export default async function DashboardPage() {
       }
     : createEmptyIbadahLog(todayLogical);
 
-  const ibadahBreakdown = computeIbadahScore(todayLog);
+  const sadaqahActive = getSadaqahWindowInfo(
+    settings.lastSadaqahDate,
+    todayLogical
+  ).active;
+  const ibadahBreakdown = computeIbadahScore(todayLog, false, sadaqahActive);
 
   const streak = computeForgivingStreak(
     scoreRows.map((s) => ({
@@ -145,10 +139,10 @@ export default async function DashboardPage() {
     {
       num: "01",
       title: "Daily Ibadah",
-      metric: `${ibadahBreakdown.fardCompletedCount}/5`,
-      unit: "Wakt today",
-      subtitle: `${streak.currentStreak}d Streak · ${ibadahBreakdown.muminunCount}/${MUMINUN_TOTAL} Al-Mu'minun · ${ibadahBreakdown.surahCount}/3 Surahs`,
-      desc: "1-tap 5 Wakt logger, Surah Al-Mu'minun (23:1–11) daily audit, Codeforces rating graph, dual heatmaps & Quran reader.",
+      metric: `${ibadahBreakdown.muminunYesCount}/${MUMINUN_TOTAL}`,
+      unit: "Al-Mu'minun",
+      subtitle: `${ibadahBreakdown.fardCompletedCount}/5 Wakt · ${streak.currentStreak}d Streak · ${ibadahBreakdown.surahCount}/3 Surahs`,
+      desc: "Surah Al-Mu'minun (23:1–11) interactive daily audit, Codeforces rating graph (starts at 600), dual heatmaps & Quran reader.",
       href: "/ibadah",
       featured: true,
       badge:
@@ -205,7 +199,7 @@ export default async function DashboardPage() {
         </h1>
 
         <p className="mt-2 text-sm sm:text-base text-[#52525B]">
-          Phase 2 Daily Ibadah is live — 1-tap 5 Wakt logging, Surah Al-Mu&apos;minun (23:1–11) covenant audit, Codeforces rating graph &amp; dual heatmaps.
+          Phase 2 Daily Ibadah is live — Surah Al-Mu&apos;minun (23:1–11) covenant audit, Codeforces rating graph &amp; dual heatmaps.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
@@ -235,7 +229,7 @@ export default async function DashboardPage() {
             <MoonStar className="w-3.5 h-3.5 text-[#111111]" />
             AL-MU&apos;MINUN:{" "}
             <strong className="text-[#111111]">
-              {ibadahBreakdown.muminunCount}/{MUMINUN_TOTAL}
+              {ibadahBreakdown.muminunYesCount}/{MUMINUN_TOTAL}
             </strong>
           </span>
         </div>

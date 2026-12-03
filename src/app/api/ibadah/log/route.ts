@@ -6,13 +6,18 @@ import {
   dailyActivityScores,
   dailyIbadahLogs,
   quranLogs,
+  userSettings,
 } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
-import { computeIbadahScore } from "@/lib/ibadah/scoring";
+import {
+  computeIbadahScore,
+  computeMuminunStats,
+  getSadaqahWindowInfo,
+} from "@/lib/ibadah/scoring";
 import {
   createEmptyIbadahLog,
   DEFAULT_MUMINUN_AUDIT,
-  DEFAULT_SUNNAH_RAWATIB,
+  normalizeMuminunAudit,
   type IbadahLogDTO,
 } from "@/lib/ibadah/types";
 
@@ -25,6 +30,7 @@ const fastingTypeZ = z.enum([
   "ayyam_al_beed",
   "nafl",
 ]);
+const auditAnswerZ = z.enum(["yes", "no"]).nullable();
 
 const patchSchema = z.object({
   logDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -35,32 +41,19 @@ const patchSchema = z.object({
   asr: prayerStatusZ.optional(),
   maghrib: prayerStatusZ.optional(),
   isha: prayerStatusZ.optional(),
-  markAllFiveStatus: z.enum(["masjid", "on_time", "qada"]).optional(),
-  sunnahRawatib: z
-    .object({
-      fajrPre: z.boolean().optional(),
-      dhuhrPre: z.boolean().optional(),
-      dhuhrPost: z.boolean().optional(),
-      maghribPost: z.boolean().optional(),
-      ishaPost: z.boolean().optional(),
-    })
-    .optional(),
-  witrDone: z.boolean().optional(),
-  duhaDone: z.boolean().optional(),
+  markAllFiveStatus: z.enum(["masjid", "on_time", "qada", "missed"]).optional(),
   tahajjudDone: z.boolean().optional(),
-  qadaCompletedCount: z.number().int().min(0).max(500).optional(),
-  qadaDelta: z.number().int().min(-50).max(50).optional(),
   surahMulk: z.boolean().optional(),
   surahMuminun: z.boolean().optional(),
   baqarahLast2: z.boolean().optional(),
   muminunAudit: z
     .object({
-      khushuSalah: z.boolean().optional(),
-      avoidIdleTalk: z.boolean().optional(),
-      monthlySadaqah: z.boolean().optional(),
-      guardChastity: z.boolean().optional(),
-      trustsCovenants: z.boolean().optional(),
-      guardPrayers: z.boolean().optional(),
+      khushuSalah: auditAnswerZ.optional(),
+      avoidIdleTalk: auditAnswerZ.optional(),
+      monthlySadaqah: auditAnswerZ.optional(),
+      guardChastity: auditAnswerZ.optional(),
+      trustsCovenants: auditAnswerZ.optional(),
+      guardPrayers: auditAnswerZ.optional(),
     })
     .optional(),
   fastingType: fastingTypeZ.optional(),
@@ -87,21 +80,11 @@ function rowToDto(row: typeof dailyIbadahLogs.$inferSelect): IbadahLogDTO {
     asr: row.asr,
     maghrib: row.maghrib,
     isha: row.isha,
-    sunnahRawatib: {
-      ...DEFAULT_SUNNAH_RAWATIB,
-      ...(row.sunnahRawatib ?? {}),
-    },
-    witrDone: row.witrDone,
-    duhaDone: row.duhaDone,
     tahajjudDone: row.tahajjudDone,
-    qadaCompletedCount: row.qadaCompletedCount,
     surahMulk: row.surahMulk,
     surahMuminun: row.surahMuminun,
     baqarahLast2: row.baqarahLast2,
-    muminunAudit: {
-      ...DEFAULT_MUMINUN_AUDIT,
-      ...(row.muminunAudit ?? {}),
-    },
+    muminunAudit: normalizeMuminunAudit(row.muminunAudit),
     fastingType: row.fastingType,
     jumuahChecklist: row.jumuahChecklist ?? null,
     bedtime: row.bedtime ?? null,
@@ -179,17 +162,7 @@ export async function PATCH(request: NextRequest) {
     asr: asrVal ?? "none",
     maghrib: maghribVal ?? "none",
     isha: ishaVal ?? "none",
-    sunnahRawatib: {
-      ...DEFAULT_SUNNAH_RAWATIB,
-      ...(data.sunnahRawatib ?? {}),
-    },
-    witrDone: data.witrDone ?? false,
-    duhaDone: data.duhaDone ?? false,
     tahajjudDone: data.tahajjudDone ?? false,
-    qadaCompletedCount: Math.max(
-      0,
-      data.qadaCompletedCount ?? data.qadaDelta ?? 0
-    ),
     surahMulk: data.surahMulk ?? false,
     surahMuminun: data.surahMuminun ?? false,
     baqarahLast2: data.baqarahLast2 ?? false,
@@ -217,22 +190,8 @@ export async function PATCH(request: NextRequest) {
   if (maghribVal !== undefined) conflictSet.maghrib = maghribVal;
   if (ishaVal !== undefined) conflictSet.isha = ishaVal;
 
-  if (data.sunnahRawatib !== undefined) {
-    const patchJson = JSON.stringify(data.sunnahRawatib);
-    conflictSet.sunnahRawatib = sql`COALESCE(${dailyIbadahLogs.sunnahRawatib}, '{}'::jsonb) || ${patchJson}::jsonb`;
-  }
-
-  if (data.witrDone !== undefined) conflictSet.witrDone = data.witrDone;
-  if (data.duhaDone !== undefined) conflictSet.duhaDone = data.duhaDone;
   if (data.tahajjudDone !== undefined)
     conflictSet.tahajjudDone = data.tahajjudDone;
-
-  if (data.qadaDelta !== undefined) {
-    conflictSet.qadaCompletedCount = sql`GREATEST(0, ${dailyIbadahLogs.qadaCompletedCount} + ${data.qadaDelta})`;
-  } else if (data.qadaCompletedCount !== undefined) {
-    conflictSet.qadaCompletedCount = data.qadaCompletedCount;
-  }
-
   if (data.surahMulk !== undefined) conflictSet.surahMulk = data.surahMulk;
   if (data.surahMuminun !== undefined)
     conflictSet.surahMuminun = data.surahMuminun;
@@ -256,7 +215,15 @@ export async function PATCH(request: NextRequest) {
   if (data.wakeupTime !== undefined) conflictSet.wakeupTime = data.wakeupTime;
   if (data.zeroDayTag !== undefined) conflictSet.zeroDayTag = data.zeroDayTag;
 
-  const [upsertedRows, quranCountRows] = await Promise.all([
+  // Update 30-day rolling monthly Sadaqah anchor date in user_settings if user toggled monthlySadaqah
+  let updatedLastSadaqahDate: string | null | undefined = undefined;
+  if (data.muminunAudit?.monthlySadaqah === "yes") {
+    updatedLastSadaqahDate = data.logDate;
+  } else if (data.muminunAudit?.monthlySadaqah === "no") {
+    updatedLastSadaqahDate = null;
+  }
+
+  const [upsertedRows, quranCountRows, settingsRows] = await Promise.all([
     db
       .insert(dailyIbadahLogs)
       .values(insertValues)
@@ -274,11 +241,31 @@ export async function PATCH(request: NextRequest) {
           eq(quranLogs.logDate, data.logDate)
         )
       ),
+    updatedLastSadaqahDate !== undefined
+      ? db
+          .update(userSettings)
+          .set({
+            lastSadaqahDate: updatedLastSadaqahDate,
+            updatedAt: now,
+          })
+          .where(eq(userSettings.userId, owner.userId))
+          .returning({ lastSadaqahDate: userSettings.lastSadaqahDate })
+      : db
+          .select({ lastSadaqahDate: userSettings.lastSadaqahDate })
+          .from(userSettings)
+          .where(eq(userSettings.userId, owner.userId))
+          .limit(1),
   ]);
 
   const savedDto = rowToDto(upsertedRows[0]);
+  const lastSadaqahDate = settingsRows[0]?.lastSadaqahDate ?? null;
+  const sadaqahActive = getSadaqahWindowInfo(
+    lastSadaqahDate,
+    data.logDate
+  ).active;
   const hasQuranToday = Number(quranCountRows[0]?.value ?? 0) > 0;
-  const breakdown = computeIbadahScore(savedDto, hasQuranToday);
+  const breakdown = computeIbadahScore(savedDto, hasQuranToday, sadaqahActive);
+  const muminunStats = computeMuminunStats(savedDto.muminunAudit, sadaqahActive);
 
   const [activityRow] = await db
     .insert(dailyActivityScores)
@@ -314,6 +301,8 @@ export async function PATCH(request: NextRequest) {
       totalPoints: activityRow.totalPoints,
       tierAchieved: activityRow.tierAchieved,
     },
+    muminunStats,
+    lastSadaqahDate,
     breakdown,
   });
 }

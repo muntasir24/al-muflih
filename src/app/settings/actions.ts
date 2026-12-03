@@ -18,6 +18,15 @@ const settingsSchema = z.object({
   ramadanMode: z.boolean(),
 });
 
+const questionsSchema = z.object({
+  khushuSalah: z.string().trim().min(3).max(200),
+  avoidIdleTalk: z.string().trim().min(3).max(200),
+  monthlySadaqah: z.string().trim().min(3).max(200),
+  guardChastity: z.string().trim().min(3).max(200),
+  trustsCovenants: z.string().trim().min(3).max(200),
+  guardPrayers: z.string().trim().min(3).max(200),
+});
+
 export interface SettingsActionState {
   status: "idle" | "saved" | "error";
   message: string;
@@ -68,6 +77,52 @@ export async function updateUserSettingsAction(
     return {
       status: "error",
       message: err instanceof Error ? err.message : "Failed to save settings.",
+    };
+  }
+}
+
+export async function updateMuminunQuestionsAction(
+  _prevState: SettingsActionState,
+  formData: FormData
+): Promise<SettingsActionState> {
+  try {
+    const owner = await requireOwner();
+
+    const parsed = questionsSchema.safeParse({
+      khushuSalah: formData.get("q_khushuSalah"),
+      avoidIdleTalk: formData.get("q_avoidIdleTalk"),
+      monthlySadaqah: formData.get("q_monthlySadaqah"),
+      guardChastity: formData.get("q_guardChastity"),
+      trustsCovenants: formData.get("q_trustsCovenants"),
+      guardPrayers: formData.get("q_guardPrayers"),
+    });
+
+    if (!parsed.success) {
+      return {
+        status: "error",
+        message: "Each question must be between 3 and 200 characters.",
+      };
+    }
+
+    await db
+      .update(userSettings)
+      .set({
+        muminunQuestions: parsed.data,
+        updatedAt: new Date(),
+      })
+      .where(eq(userSettings.userId, owner.userId));
+
+    revalidatePath("/settings");
+    revalidatePath("/ibadah");
+
+    return {
+      status: "saved",
+      message: "Custom Surah Al-Mu'minun questions saved to Neon PostgreSQL 18!",
+    };
+  } catch (err) {
+    return {
+      status: "error",
+      message: err instanceof Error ? err.message : "Failed to save questions.",
     };
   }
 }

@@ -9,11 +9,10 @@ import {
   userSettings,
 } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
-import { computeIbadahScore } from "@/lib/ibadah/scoring";
+import { computeIbadahScore, getSadaqahWindowInfo } from "@/lib/ibadah/scoring";
 import {
   createEmptyIbadahLog,
-  DEFAULT_MUMINUN_AUDIT,
-  DEFAULT_SUNNAH_RAWATIB,
+  normalizeMuminunAudit,
   type IbadahLogDTO,
 } from "@/lib/ibadah/types";
 
@@ -58,7 +57,7 @@ export async function POST(request: NextRequest) {
   const ayahTo = Math.max(d.ayahFrom, d.ayahTo);
   const now = new Date();
 
-  const [insertedRows, existingIbadahRows] = await Promise.all([
+  const [insertedRows, existingIbadahRows, settingsRows] = await Promise.all([
     db
       .insert(quranLogs)
       .values({
@@ -80,6 +79,11 @@ export async function POST(request: NextRequest) {
           eq(dailyIbadahLogs.logDate, d.logDate)
         )
       )
+      .limit(1),
+    db
+      .select({ lastSadaqahDate: userSettings.lastSadaqahDate })
+      .from(userSettings)
+      .where(eq(userSettings.userId, owner.userId))
       .limit(1),
   ]);
 
@@ -105,21 +109,11 @@ export async function POST(request: NextRequest) {
         asr: existingRow.asr,
         maghrib: existingRow.maghrib,
         isha: existingRow.isha,
-        sunnahRawatib: {
-          ...DEFAULT_SUNNAH_RAWATIB,
-          ...(existingRow.sunnahRawatib ?? {}),
-        },
-        witrDone: existingRow.witrDone,
-        duhaDone: existingRow.duhaDone,
         tahajjudDone: existingRow.tahajjudDone,
-        qadaCompletedCount: existingRow.qadaCompletedCount,
         surahMulk: existingRow.surahMulk,
         surahMuminun: existingRow.surahMuminun,
         baqarahLast2: existingRow.baqarahLast2,
-        muminunAudit: {
-          ...DEFAULT_MUMINUN_AUDIT,
-          ...(existingRow.muminunAudit ?? {}),
-        },
+        muminunAudit: normalizeMuminunAudit(existingRow.muminunAudit),
         fastingType: existingRow.fastingType,
         jumuahChecklist: existingRow.jumuahChecklist ?? null,
         bedtime: existingRow.bedtime ?? null,
@@ -128,7 +122,11 @@ export async function POST(request: NextRequest) {
       }
     : createEmptyIbadahLog(d.logDate);
 
-  const breakdown = computeIbadahScore(dto, true);
+  const sadaqahActive = getSadaqahWindowInfo(
+    settingsRows[0]?.lastSadaqahDate,
+    d.logDate
+  ).active;
+  const breakdown = computeIbadahScore(dto, true, sadaqahActive);
 
   const [activityRow] = await db
     .insert(dailyActivityScores)

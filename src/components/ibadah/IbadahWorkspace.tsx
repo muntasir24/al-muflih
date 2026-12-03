@@ -3,27 +3,20 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
-  ChevronDown,
-  ChevronUp,
   ChevronLeft,
   ChevronRight,
-  Sparkles,
   BookOpen,
   HeartHandshake,
   RotateCcw,
-  Plus,
-  Minus,
   AlertCircle,
-  Moon,
-  Sun,
   Trash2,
 } from "lucide-react";
 import {
   computeIbadahScore,
-  computeMuminunCount,
+  computeMuminunStats,
   computeMuminunStreak,
+  getSadaqahWindowInfo,
   MUMINUN_TOTAL,
-  PRAYER_KEYS,
 } from "@/lib/ibadah/scoring";
 import { detectHijriPrompts } from "@/lib/ibadah/aladhan";
 import { useIbadahSync } from "@/lib/ibadah/useIbadahSync";
@@ -31,6 +24,7 @@ import {
   createEmptyIbadahLog,
   type ActivityScoreDTO,
   type AlAdhanDayData,
+  type AuditAnswer,
   type DuaDTO,
   type FastingType,
   type IbadahLogDTO,
@@ -38,7 +32,6 @@ import {
   type MuminunAuditKey,
   type MuminunHistoryPoint,
   type PrayerKey,
-  type PrayerStatus,
   type QuranLogDTO,
 } from "@/lib/ibadah/types";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
@@ -61,46 +54,6 @@ interface IbadahWorkspaceProps {
   initialCalendarDays: Record<string, AlAdhanDayData> | null;
 }
 
-const PRAYER_LABELS: Record<PrayerKey, { en: string; bn: string }> = {
-  fajr: { en: "Fajr", bn: "ফজর" },
-  dhuhr: { en: "Dhuhr", bn: "যোহর" },
-  asr: { en: "Asr", bn: "আসর" },
-  maghrib: { en: "Maghrib", bn: "মাগরিব" },
-  isha: { en: "Isha", bn: "ইশা" },
-};
-
-const STATUS_OPTIONS: Array<{
-  value: Exclude<PrayerStatus, "none">;
-  label: string;
-  short: string;
-  activeClass: string;
-}> = [
-  {
-    value: "masjid",
-    label: "Masjid",
-    short: "Masjid",
-    activeClass: "bg-[#16A34A] text-white border-[#111111]",
-  },
-  {
-    value: "on_time",
-    label: "On Time",
-    short: "On Time",
-    activeClass: "bg-[#111111] text-white border-[#111111]",
-  },
-  {
-    value: "qada",
-    label: "Qada",
-    short: "Qada",
-    activeClass: "bg-[#FACC15] text-[#111111] border-[#111111]",
-  },
-  {
-    value: "missed",
-    label: "Missed",
-    short: "Missed",
-    activeClass: "bg-[#FEF2F2] text-[#B91C1C] border-[#DC2626]",
-  },
-];
-
 function addDaysIso(iso: string, delta: number): string {
   const [y, m, d] = iso.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + delta));
@@ -118,6 +71,10 @@ export function IbadahWorkspace({
   initialCalendarDays,
 }: IbadahWorkspaceProps) {
   const { lang } = useUiLanguage();
+
+  const [lastSadaqahDate, setLastSadaqahDate] = useState<string | null>(
+    settings.lastSadaqahDate
+  );
 
   const [scoresMap, setScoresMap] = useState<Record<string, ActivityScoreDTO>>(
     () => {
@@ -142,23 +99,26 @@ export function IbadahWorkspace({
   const handleScoreUpdated = useCallback(
     (
       score: ActivityScoreDTO,
-      muminunCount?: number,
-      monthlySadaqah?: boolean
+      muminunStats?: { yesCount: number; noCount: number; answeredCount: number },
+      nextLastSadaqahDate?: string | null
     ) => {
       setScoresMap((prev) => ({
         ...prev,
         [score.logDate]: score,
       }));
-      if (muminunCount !== undefined) {
+      if (muminunStats) {
         setMuminunMap((prev) => ({
           ...prev,
           [score.logDate]: {
             logDate: score.logDate,
-            completedCount: muminunCount,
-            monthlySadaqah:
-              monthlySadaqah ?? prev[score.logDate]?.monthlySadaqah ?? false,
+            yesCount: muminunStats.yesCount,
+            noCount: muminunStats.noCount,
+            answeredCount: muminunStats.answeredCount,
           },
         }));
+      }
+      if (nextLastSadaqahDate !== undefined) {
+        setLastSadaqahDate(nextLastSadaqahDate);
       }
     },
     []
@@ -178,7 +138,6 @@ export function IbadahWorkspace({
 
   const [selectedDate, setSelectedDate] = useState(todayLogical);
   const [loadingDate, setLoadingDate] = useState(false);
-  const [sunnahExpanded, setSunnahExpanded] = useState(false);
   const [bottomTab, setBottomTab] = useState<"quran" | "duas">("quran");
   const [quranSurah, setQuranSurah] = useState<number>(
     settings.quranBookmarkSurah || 67
@@ -304,34 +263,52 @@ export function IbadahWorkspace({
     [initialQuranLogs, selectedDate, resetGeneration]
   );
 
-  const scoreBreakdown = useMemo(
-    () => computeIbadahScore(log, hasQuranToday),
-    [log, hasQuranToday]
+  const sadaqahActive = useMemo(
+    () => getSadaqahWindowInfo(lastSadaqahDate, selectedDate).active,
+    [lastSadaqahDate, selectedDate]
   );
 
-  // Keep live optimistic view of muminunMap for the selectedDate so graph, heatmap & streak react instantly at 60fps
+  const scoreBreakdown = useMemo(
+    () => computeIbadahScore(log, hasQuranToday, sadaqahActive),
+    [log, hasQuranToday, sadaqahActive]
+  );
+
+  // Live optimistic muminunMap for instant 60fps chart, heatmap & streak updates
   const effectiveMuminunMap = useMemo(() => {
+    const liveStats = computeMuminunStats(log.muminunAudit, sadaqahActive);
     return {
       ...muminunMap,
       [selectedDate]: {
         logDate: selectedDate,
-        completedCount: computeMuminunCount(log.muminunAudit),
-        monthlySadaqah: Boolean(log.muminunAudit.monthlySadaqah),
+        yesCount: liveStats.yesCount,
+        noCount: liveStats.noCount,
+        answeredCount: liveStats.answeredCount,
       },
     };
-  }, [muminunMap, selectedDate, log.muminunAudit]);
+  }, [muminunMap, selectedDate, log.muminunAudit, sadaqahActive]);
+
+  const effectiveScoresMap = useMemo(() => {
+    const existing = scoresMap[selectedDate];
+    return {
+      ...scoresMap,
+      [selectedDate]: {
+        logDate: selectedDate,
+        ibadahPoints: scoreBreakdown.ibadahPoints,
+        studyPoints: existing?.studyPoints ?? 0,
+        bonusPoints: scoreBreakdown.bonusPoints,
+        totalPoints:
+          scoreBreakdown.ibadahPoints +
+          (existing?.studyPoints ?? 0) +
+          scoreBreakdown.bonusPoints,
+        tierAchieved: scoreBreakdown.tierAchieved,
+      },
+    };
+  }, [scoresMap, selectedDate, scoreBreakdown]);
 
   const muminunStreakInfo = useMemo(
     () => computeMuminunStreak(Object.values(effectiveMuminunMap), todayLogical),
     [effectiveMuminunMap, todayLogical]
   );
-
-  const monthlySadaqahDoneThisMonth = useMemo(() => {
-    const monthPrefix = selectedDate.slice(0, 7);
-    return Object.values(effectiveMuminunMap).some(
-      (item) => item.logDate.startsWith(monthPrefix) && item.monthlySadaqah
-    );
-  }, [effectiveMuminunMap, selectedDate]);
 
   const handleSelectDate = useCallback(
     async (nextDate: string) => {
@@ -362,26 +339,69 @@ export function IbadahWorkspace({
     }, 60);
   }
 
-  function handleToggleMuminunKey(key: MuminunAuditKey, nextVal: boolean) {
+  function handleSetMuminunAnswer(key: MuminunAuditKey, val: AuditAnswer) {
+    if (key === "monthlySadaqah") {
+      if (val === "yes") setLastSadaqahDate(selectedDate);
+      else if (val === "no") setLastSadaqahDate(null);
+    }
+
+    if (key === "khushuSalah") {
+      if (val === "yes") {
+        // Pressing YES on Ayah 2 immediately marks all 5 Wakt as prayed on time!
+        queuePatch(
+          {
+            muminunAudit: { khushuSalah: "yes" },
+            markAllFiveStatus: "on_time",
+            hijriDate: activeDayPrayerData?.hijriFormatted ?? log.hijriDate,
+          },
+          140
+        );
+        return;
+      }
+      if (val === "no") {
+        // Pressing NO opens the inline 5-Salah picker so user can pick which ones were prayed/missed
+        queuePatch(
+          {
+            muminunAudit: { khushuSalah: "no" },
+            hijriDate: activeDayPrayerData?.hijriFormatted ?? log.hijriDate,
+          },
+          140
+        );
+        return;
+      }
+    }
+
     queuePatch(
       {
-        muminunAudit: { [key]: nextVal },
+        muminunAudit: { [key]: val },
         hijriDate: activeDayPrayerData?.hijriFormatted ?? log.hijriDate,
       },
-      150
+      140
+    );
+  }
+
+  function handleTogglePrayerFromAyah2(prayer: PrayerKey, prayed: boolean) {
+    queuePatch(
+      {
+        [prayer]: prayed ? "on_time" : "missed",
+        hijriDate: activeDayPrayerData?.hijriFormatted ?? log.hijriDate,
+      },
+      140
     );
   }
 
   function handleMarkAllMuminunYes() {
+    setLastSadaqahDate(selectedDate);
     queuePatch(
       {
+        markAllFiveStatus: "on_time",
         muminunAudit: {
-          khushuSalah: true,
-          avoidIdleTalk: true,
-          monthlySadaqah: true,
-          guardChastity: true,
-          trustsCovenants: true,
-          guardPrayers: true,
+          khushuSalah: "yes",
+          avoidIdleTalk: "yes",
+          monthlySadaqah: "yes",
+          guardChastity: "yes",
+          trustsCovenants: "yes",
+          guardPrayers: "yes",
         },
         hijriDate: activeDayPrayerData?.hijriFormatted ?? log.hijriDate,
       },
@@ -420,20 +440,24 @@ export function IbadahWorkspace({
           delete next[selectedDate];
           return next;
         });
+        if (lastSadaqahDate === selectedDate) {
+          setLastSadaqahDate(null);
+        }
         setResetFeedback(`Cleared ${selectedDate} from Neon PostgreSQL.`);
       } else {
         setSelectedDate(todayLogical);
         replaceActiveLog(createEmptyIbadahLog(todayLogical));
         setScoresMap({});
         setMuminunMap({});
+        setLastSadaqahDate(null);
         setQuranSurah(1);
         setQuranPage(1);
         setResetGeneration((g) => g + 1);
         setResetPanelOpen(false);
         setResetFeedback(
           includeDuasInReset
-            ? "All Ibadah logs, heatmaps, Al-Mu'minun audits, Quran logs & Duas wiped from Neon DB."
-            : "All Ibadah logs, heatmaps, Al-Mu'minun audits & Quran logs wiped from Neon DB."
+            ? "All Ibadah logs, heatmaps, rating history, Quran logs & Duas wiped from Neon DB."
+            : "All Ibadah logs, heatmaps, rating history & Quran logs wiped from Neon DB."
         );
       }
     } catch (err) {
@@ -453,8 +477,8 @@ export function IbadahWorkspace({
           </span>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111111] tracking-tight mt-2">
             {lang === "en"
-              ? "Salah, Al-Mu'minun & Quran Tracker"
-              : "সালাত, সূরা আল-মুমিনুন ও কুরআন ট্র্যাকার"}
+              ? "Al-Mu'minun Covenant & Daily Ibadah"
+              : "সূরা আল-মুমিনুন ও দৈনিক ইবাদাহ"}
           </h1>
         </div>
 
@@ -623,405 +647,134 @@ export function IbadahWorkspace({
         }
       />
 
-      {/* Main 2-Column Core Workspace: 5 Wakt Fast Logger + Must-Do Daily Surahs & Score Summary */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        {/* LEFT (7 cols): End-of-Day Fast 5 Wakt Namaz + Expandable Sunnah / Witr / Duha / Qada */}
-        <div className="lg:col-span-7 card-crisp p-5 sm:p-6 bg-white space-y-5">
-          <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#E4E4DF]">
-            <div>
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[#52525B]">
-                {lang === "en" ? "5 WAKT FARD SALAH" : "৫ ওয়াক্ত ফরজ সালাত"}
-              </span>
-              <h2 className="text-xl font-extrabold text-[#111111] mt-0.5 flex items-center gap-2">
-                <span>
-                  {scoreBreakdown.fardCompletedCount}/5{" "}
-                  {lang === "en" ? "Completed" : "সম্পন্ন"}
-                </span>
-                {scoreBreakdown.tierAchieved === "bonus" ? (
-                  <span className="badge-emerald text-[10px] font-mono px-2 py-0.5">
-                    ★ BONUS TIER
-                  </span>
-                ) : scoreBreakdown.tierAchieved === "base" ? (
-                  <span className="badge-yellow text-[10px] font-mono px-2 py-0.5 border border-[#111111]">
-                    BASE TIER ✓
-                  </span>
-                ) : null}
-              </h2>
-            </div>
+      {/* CENTERPIECE: Compact Surah Al-Mu'minun (23:1–11) Daily Activity & Salah Tracker */}
+      <SurahMuminunAudit
+        log={log}
+        lastSadaqahDate={lastSadaqahDate}
+        customQuestions={settings.muminunQuestions}
+        muminunStreak={muminunStreakInfo.currentStreak}
+        onSetAnswer={handleSetMuminunAnswer}
+        onTogglePrayer={handleTogglePrayerFromAyah2}
+        onMarkAllYes={handleMarkAllMuminunYes}
+      />
 
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  queuePatch(
-                    {
-                      markAllFiveStatus: "on_time",
-                      hijriDate:
-                        activeDayPrayerData?.hijriFormatted ?? log.hijriDate,
-                    },
-                    120
-                  )
-                }
-                className="btn-primary px-4 py-2 text-xs"
-              >
-                <CheckCircle2 className="w-4 h-4" />
-                <span>
-                  {lang === "en"
-                    ? "Yes, Done All 5 Wakt"
-                    : "হ্যাঁ, ৫ ওয়াক্ত সম্পন্ন"}
-                </span>
-              </button>
-              <button
-                type="button"
-                onClick={() =>
-                  queuePatch(
-                    {
-                      markAllFiveStatus: "masjid",
-                      hijriDate:
-                        activeDayPrayerData?.hijriFormatted ?? log.hijriDate,
-                    },
-                    120
-                  )
-                }
-                className="btn-secondary px-3 py-2 text-xs"
-                title="Mark all 5 Fard prayers in Masjid/Jama'at"
-              >
-                <Sparkles className="w-3.5 h-3.5 text-[#16A34A]" />
-                <span>All 5 Masjid</span>
-              </button>
-            </div>
+      {/* Compact Must-Do Daily Surahs + Daily Scoreboard Row */}
+      <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-8 card-crisp p-4 sm:p-5 bg-white">
+          <div className="flex items-center justify-between pb-3 border-b border-[#E4E4DF]">
+            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#52525B]">
+              {lang === "en"
+                ? `MUST-DO DAILY SURAHS (${scoreBreakdown.surahCount}/3)`
+                : `প্রতিদিনের জরুরি সূরা (${scoreBreakdown.surahCount}/৩)`}
+            </span>
           </div>
 
-          <div className="space-y-2.5">
-            {PRAYER_KEYS.map((key) => {
-              const current = log[key];
-              const meta = PRAYER_LABELS[key];
-              return (
-                <div
-                  key={key}
-                  className="p-3 border border-[#E4E4DF] bg-[#FBFBF8] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                >
-                  <div className="flex items-center gap-2.5">
-                    <span
-                      className={`w-2.5 h-2.5 border border-[#111111] ${
-                        current === "masjid"
-                          ? "bg-[#16A34A]"
-                          : current === "on_time"
-                          ? "bg-[#111111]"
-                          : current === "qada"
-                          ? "bg-[#FACC15]"
-                          : current === "missed"
-                          ? "bg-[#DC2626]"
-                          : "bg-white"
-                      }`}
-                    />
-                    <span className="text-sm font-extrabold text-[#111111] min-w-[76px]">
-                      {lang === "en" ? meta.en : meta.bn}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-4 gap-1.5 flex-1 sm:max-w-sm">
-                    {STATUS_OPTIONS.map((opt) => {
-                      const active = current === opt.value;
-                      return (
-                        <button
-                          key={opt.value}
-                          type="button"
-                          onClick={() =>
-                            queuePatch(
-                              {
-                                [key]: active ? "none" : opt.value,
-                                hijriDate:
-                                  activeDayPrayerData?.hijriFormatted ??
-                                  log.hijriDate,
-                              },
-                              160
-                            )
-                          }
-                          className={`py-1.5 px-2 text-[11px] font-mono font-bold border cursor-pointer transition-colors ${
-                            active
-                              ? opt.activeClass
-                              : "bg-white text-[#52525B] border-[#E4E4DF] hover:border-[#111111] hover:text-[#111111]"
-                          }`}
-                        >
-                          {opt.short}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-
-          {/* Expandable Sunnah Rawatib, Witr, Duha, Fasting & Qada Counter */}
-          <div className="border-t border-[#E4E4DF] pt-4">
-            <button
-              type="button"
-              onClick={() => setSunnahExpanded((p) => !p)}
-              className="w-full flex items-center justify-between text-xs font-mono font-bold text-[#111111] cursor-pointer py-1"
-            >
-              <span>
-                {lang === "en"
-                  ? `SUNNAH RAWATIB (${scoreBreakdown.sunnahCount}/5) · WITR · DUHA · QADA COUNTER`
-                  : `সুন্নাহ রাওয়াতিব (${scoreBreakdown.sunnahCount}/৫) · বিতর · দুহা · কাযা কাউন্টার`}
-              </span>
-              {sunnahExpanded ? (
-                <ChevronUp className="w-4 h-4" />
-              ) : (
-                <ChevronDown className="w-4 h-4" />
-              )}
-            </button>
-
-            {sunnahExpanded && (
-              <div className="mt-4 space-y-4">
-                <div>
-                  <div className="text-[11px] font-mono uppercase text-[#52525B] mb-2">
-                    Sunnah Rawatib (+2 bonus pts each)
-                  </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {(
-                      [
-                        { key: "fajrPre", label: "2 before Fajr" },
-                        { key: "dhuhrPre", label: "4 before Dhuhr" },
-                        { key: "dhuhrPost", label: "2 after Dhuhr" },
-                        { key: "maghribPost", label: "2 after Maghrib" },
-                        { key: "ishaPost", label: "2 after Isha" },
-                      ] as const
-                    ).map((s) => {
-                      const active = Boolean(log.sunnahRawatib[s.key]);
-                      return (
-                        <button
-                          key={s.key}
-                          type="button"
-                          onClick={() =>
-                            queuePatch({
-                              sunnahRawatib: { [s.key]: !active },
-                            })
-                          }
-                          className={`px-3 py-2 text-xs font-bold border text-left cursor-pointer transition-colors ${
-                            active
-                              ? "bg-[#ECFDF3] border-[#16A34A] text-[#15803D]"
-                              : "bg-[#FBFBF8] border-[#E4E4DF] text-[#111111] hover:border-[#111111]"
-                          }`}
-                        >
-                          {active ? "✓ " : "+ "}
-                          {s.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                  <button
-                    type="button"
-                    onClick={() => queuePatch({ witrDone: !log.witrDone })}
-                    className={`p-3 border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer ${
-                      log.witrDone
-                        ? "bg-[#ECFDF3] border-2 border-[#16A34A] text-[#15803D]"
-                        : "bg-white border-[#111111] text-[#111111] hover:bg-[#FBFBF8]"
-                    }`}
-                  >
-                    <Moon className="w-3.5 h-3.5" />
-                    <span>{log.witrDone ? "✓ Witr Done" : "Witr (+5)"}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => queuePatch({ duhaDone: !log.duhaDone })}
-                    className={`p-3 border text-xs font-bold flex items-center justify-center gap-2 cursor-pointer ${
-                      log.duhaDone
-                        ? "bg-[#ECFDF3] border-2 border-[#16A34A] text-[#15803D]"
-                        : "bg-white border-[#111111] text-[#111111] hover:bg-[#FBFBF8]"
-                    }`}
-                  >
-                    <Sun className="w-3.5 h-3.5" />
-                    <span>{log.duhaDone ? "✓ Duha Done" : "Duha (+5)"}</span>
-                  </button>
-
-                  <div className="p-2.5 border border-[#111111] bg-[#FBFBF8] flex items-center justify-between">
-                    <span className="text-[11px] font-mono font-bold text-[#111111]">
-                      QADA: {log.qadaCompletedCount}
-                    </span>
-                    <div className="flex items-center gap-1">
-                      <button
-                        type="button"
-                        onClick={() => queuePatch({ qadaDelta: -1 }, 250)}
-                        className="w-7 h-7 border border-[#111111] bg-white hover:bg-[#F4F4F0] flex items-center justify-center cursor-pointer"
-                        aria-label="Decrease Qada count"
-                      >
-                        <Minus className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => queuePatch({ qadaDelta: 1 }, 250)}
-                        className="w-7 h-7 border border-[#111111] bg-[#16A34A] text-white hover:bg-[#15803D] flex items-center justify-center cursor-pointer"
-                        aria-label="Increase Qada count"
-                      >
-                        <Plus className="w-3.5 h-3.5" />
-                      </button>
+          <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            {[
+              {
+                key: "surahMulk" as const,
+                checked: log.surahMulk,
+                title: "Surah Al-Mulk",
+                sub: "Surah 67",
+                surahNum: 67,
+                page: 1,
+              },
+              {
+                key: "surahMuminun" as const,
+                checked: log.surahMuminun,
+                title: "Surah Al-Mu'minun",
+                sub: "Surah 23",
+                surahNum: 23,
+                page: 1,
+              },
+              {
+                key: "baqarahLast2" as const,
+                checked: log.baqarahLast2,
+                title: "Al-Baqarah Last 2",
+                sub: "2:285–286",
+                surahNum: 2,
+                page: 29,
+              },
+            ].map((s) => (
+              <div
+                key={s.key}
+                className={`p-3 border flex items-center justify-between gap-2 transition-colors ${
+                  s.checked
+                    ? "bg-[#ECFDF3] border-[#16A34A]"
+                    : "bg-[#FBFBF8] border-[#E4E4DF]"
+                }`}
+              >
+                <label className="flex items-center gap-2.5 cursor-pointer flex-1 min-w-0">
+                  <input
+                    type="checkbox"
+                    checked={s.checked}
+                    onChange={() => queuePatch({ [s.key]: !s.checked }, 160)}
+                    className="w-4 h-4 accent-[#16A34A] shrink-0"
+                  />
+                  <div className="truncate">
+                    <div className="text-xs font-extrabold text-[#111111] truncate">
+                      {s.title}
+                    </div>
+                    <div className="text-[10px] font-mono text-[#52525B]">
+                      {s.sub}
                     </div>
                   </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-[#E4E4DF]">
-                  <span className="text-[11px] font-mono uppercase text-[#52525B]">
-                    Fasting Log (+15 Bonus)
-                  </span>
-                  <select
-                    value={log.fastingType}
-                    onChange={(e) =>
-                      queuePatch({
-                        fastingType: e.target.value as FastingType,
-                      })
-                    }
-                    className="input-minimal text-xs font-mono max-w-[200px] py-1.5"
-                  >
-                    <option value="none">Not Fasting</option>
-                    <option value="ramadan">Ramadan Fast</option>
-                    <option value="mon_thu">Mon / Thu Sunnah</option>
-                    <option value="ayyam_al_beed">Ayyam al-Beed</option>
-                    <option value="nafl">Nafl / Qada Fast</option>
-                  </select>
-                </div>
+                </label>
+                <button
+                  type="button"
+                  onClick={() => jumpToSurah(s.surahNum, s.page)}
+                  className="px-2 py-1 text-[10px] font-mono font-bold border border-[#111111] bg-white hover:bg-[#111111] hover:text-white cursor-pointer shrink-0"
+                >
+                  READ
+                </button>
               </div>
-            )}
+            ))}
           </div>
         </div>
 
-        {/* RIGHT (5 cols): Must-Do Daily Surahs + Daily Two-Tier Scoreboard */}
-        <div className="lg:col-span-5 space-y-5">
-          <div className="card-crisp p-5 bg-white">
-            <div className="flex items-center justify-between pb-3 border-b border-[#E4E4DF]">
-              <div>
-                <span className="text-[11px] font-mono uppercase tracking-wider text-[#52525B]">
-                  {lang === "en" ? "MUST-DO DAILY SURAHS" : "প্রতিদিনের জরুরি সূরা"}
-                </span>
-                <h3 className="text-base font-extrabold text-[#111111]">
-                  {scoreBreakdown.surahCount}/3{" "}
-                  {lang === "en" ? "Recited" : "তিলাওয়াত সম্পন্ন"}
-                </h3>
-              </div>
-            </div>
+        <div className="lg:col-span-4 card-crisp p-4 sm:p-5 bg-white flex flex-col justify-between">
+          <div className="flex items-center justify-between pb-2 border-b border-[#E4E4DF]">
+            <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#52525B]">
+              TODAY&apos;S SCORE
+            </span>
+            <span className="font-mono text-xs font-extrabold text-[#16A34A]">
+              {scoreBreakdown.ibadahPoints + scoreBreakdown.bonusPoints} PTS
+            </span>
+          </div>
 
-            <div className="mt-3 space-y-2">
-              {[
-                {
-                  key: "surahMulk" as const,
-                  checked: log.surahMulk,
-                  title: "Surah Al-Mulk",
-                  sub: "Surah 67 · Protection in the grave",
-                  surahNum: 67,
-                  page: 1,
-                },
-                {
-                  key: "surahMuminun" as const,
-                  checked: log.surahMuminun,
-                  title: "Surah Al-Mu'minun",
-                  sub: "Surah 23 · The Successful Believers",
-                  surahNum: 23,
-                  page: 1,
-                },
-                {
-                  key: "baqarahLast2" as const,
-                  checked: log.baqarahLast2,
-                  title: "Last 2 Ayahs of Al-Baqarah",
-                  sub: "Surah 2:285–286 · Night sufficiency",
-                  surahNum: 2,
-                  page: 29,
-                },
-              ].map((s) => (
-                <div
-                  key={s.key}
-                  className={`p-3 border flex items-center justify-between gap-2 transition-colors ${
-                    s.checked
-                      ? "bg-[#ECFDF3] border-[#16A34A]"
-                      : "bg-[#FBFBF8] border-[#E4E4DF]"
-                  }`}
-                >
-                  <label className="flex items-center gap-3 cursor-pointer flex-1">
-                    <input
-                      type="checkbox"
-                      checked={s.checked}
-                      onChange={() =>
-                        queuePatch({ [s.key]: !s.checked }, 160)
-                      }
-                      className="w-4 h-4 accent-[#16A34A] shrink-0"
-                    />
-                    <div>
-                      <div className="text-xs font-extrabold text-[#111111]">
-                        {s.title}
-                      </div>
-                      <div className="text-[11px] text-[#52525B]">{s.sub}</div>
-                    </div>
-                  </label>
-                  <button
-                    type="button"
-                    onClick={() => jumpToSurah(s.surahNum, s.page)}
-                    className="px-2 py-1 text-[10px] font-mono font-bold border border-[#111111] bg-white hover:bg-[#111111] hover:text-white cursor-pointer transition-colors shrink-0"
-                  >
-                    READ
-                  </button>
-                </div>
-              ))}
+          <div className="grid grid-cols-3 gap-2 text-center font-mono my-3">
+            <div className="p-2 bg-[#FBFBF8] border border-[#E4E4DF]">
+              <div className="text-base font-extrabold text-[#111111]">
+                {scoreBreakdown.fardCompletedCount}/5
+              </div>
+              <div className="text-[10px] text-[#52525B]">WAKT</div>
+            </div>
+            <div className="p-2 bg-[#FBFBF8] border border-[#E4E4DF]">
+              <div className="text-base font-extrabold text-[#16A34A]">
+                {scoreBreakdown.muminunYesCount}/{MUMINUN_TOTAL}
+              </div>
+              <div className="text-[10px] text-[#52525B]">MU&apos;MINUN</div>
+            </div>
+            <div className="p-2 bg-[#FBFBF8] border border-[#E4E4DF]">
+              <div className="text-base font-extrabold text-[#111111]">
+                {scoreBreakdown.tierAchieved.toUpperCase()}
+              </div>
+              <div className="text-[10px] text-[#52525B]">TIER</div>
             </div>
           </div>
 
-          {/* Daily Scoreboard Card */}
-          <div className="card-crisp p-5 bg-white space-y-3">
-            <div className="flex items-center justify-between pb-2 border-b border-[#E4E4DF]">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-[#52525B]">
-                TODAY&apos;S IBADAH SCOREBOARD
-              </span>
-              <span className="font-mono text-xs font-extrabold text-[#16A34A]">
-                {scoreBreakdown.ibadahPoints + scoreBreakdown.bonusPoints} PTS
-              </span>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 text-center font-mono">
-              <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
-                <div className="text-lg font-extrabold text-[#111111]">
-                  {scoreBreakdown.fardCompletedCount}/5
-                </div>
-                <div className="text-[10px] text-[#52525B]">FARD WAKT</div>
-              </div>
-              <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
-                <div className="text-lg font-extrabold text-[#16A34A]">
-                  {scoreBreakdown.muminunCount}/{MUMINUN_TOTAL}
-                </div>
-                <div className="text-[10px] text-[#52525B]">AL-MU&apos;MINUN</div>
-              </div>
-              <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
-                <div className="text-lg font-extrabold text-[#111111]">
-                  {scoreBreakdown.tierAchieved.toUpperCase()}
-                </div>
-                <div className="text-[10px] text-[#52525B]">TIER</div>
-              </div>
-            </div>
-
-            <div className="pt-1 flex items-center justify-between text-xs font-mono text-[#52525B]">
-              <span>BASE: {scoreBreakdown.ibadahPoints} pts</span>
-              <span className="text-[#16A34A] font-bold">
-                BONUS: +{scoreBreakdown.bonusPoints} pts
-              </span>
-            </div>
+          <div className="flex items-center justify-between text-[11px] font-mono text-[#52525B]">
+            <span>BASE: {scoreBreakdown.ibadahPoints}</span>
+            <span className="text-[#16A34A] font-bold">
+              BONUS: +{scoreBreakdown.bonusPoints}
+            </span>
           </div>
         </div>
       </section>
 
-      {/* Surah Al-Mu'minun (23:1–11) Interactive Daily Self-Audit */}
-      <SurahMuminunAudit
-        audit={log.muminunAudit}
-        muminunStreak={muminunStreakInfo.currentStreak}
-        monthlySadaqahDoneThisMonth={monthlySadaqahDoneThisMonth}
-        onToggleKey={handleToggleMuminunKey}
-        onMarkAllYes={handleMarkAllMuminunYes}
-      />
-
-      {/* Codeforces-Style 30-Day Rating Graph */}
+      {/* Codeforces-Style 30-Day Rating Graph (Starts at 600) */}
       <IbadahRatingChart
-        scoresMap={scoresMap}
+        scoresMap={effectiveScoresMap}
         muminunMap={effectiveMuminunMap}
         todayLogical={todayLogical}
         selectedDate={selectedDate}
@@ -1030,7 +783,7 @@ export function IbadahWorkspace({
 
       {/* Dual Heatmaps: 1. Overall Ibadah + 2. Surah Al-Mu'minun Covenant */}
       <IbadahHeatmap
-        scoresMap={scoresMap}
+        scoresMap={effectiveScoresMap}
         muminunMap={effectiveMuminunMap}
         todayLogical={todayLogical}
         selectedDate={selectedDate}

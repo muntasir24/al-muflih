@@ -1,160 +1,202 @@
 "use client";
 
-import { CheckCircle2, Circle, Sparkles, Flame } from "lucide-react";
-import { computeMuminunCount, MUMINUN_TOTAL } from "@/lib/ibadah/scoring";
-import type { MuminunAudit, MuminunAuditKey } from "@/lib/ibadah/types";
+import Link from "next/link";
+import {
+  Check,
+  X,
+  Sparkles,
+  Flame,
+  Settings2,
+  ShieldCheck,
+} from "lucide-react";
+import {
+  computeMuminunStats,
+  getSadaqahWindowInfo,
+  isPrayerCompleted,
+  MUMINUN_TOTAL,
+  PRAYER_KEYS,
+} from "@/lib/ibadah/scoring";
+import {
+  DEFAULT_MUMINUN_QUESTIONS,
+  type AuditAnswer,
+  type IbadahLogDTO,
+  type MuminunAuditKey,
+  type MuminunCustomQuestions,
+  type PrayerKey,
+} from "@/lib/ibadah/types";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 
 interface SurahMuminunAuditProps {
-  audit: MuminunAudit;
+  log: IbadahLogDTO;
+  lastSadaqahDate: string | null;
+  customQuestions: MuminunCustomQuestions | null;
   muminunStreak: number;
-  monthlySadaqahDoneThisMonth: boolean;
-  onToggleKey: (key: MuminunAuditKey, nextVal: boolean) => void;
+  onSetAnswer: (key: MuminunAuditKey, val: AuditAnswer) => void;
+  onTogglePrayer: (prayer: PrayerKey, prayed: boolean) => void;
   onMarkAllYes: () => void;
 }
 
-interface AyahAuditItem {
+interface AyahItem {
   key: MuminunAuditKey;
   ayahRef: string;
   arabic: string;
+  uchharonBn: string;
   english: string;
-  extraVerses?: Array<{ arabic: string; english: string }>;
-  questionEn: string;
-  questionBn: string;
+  extraVerses?: Array<{
+    arabic: string;
+    uchharonBn: string;
+    english: string;
+  }>;
   isMonthly?: boolean;
+  isSalahAudit?: boolean;
 }
 
-const AYAH_ITEMS: AyahAuditItem[] = [
+const AYAH_ITEMS: AyahItem[] = [
   {
     key: "khushuSalah",
     ayahRef: "23:2",
     arabic: "ٱلَّذِينَ هُمْ فِى صَلَاتِهِمْ خَـٰشِعُونَ ٢",
-    english: "those who humble themselves in prayer;",
-    questionEn: "Did I pray 5 times today with Khushu & Khudu?",
-    questionBn: "আমি কি আজ ৫ ওয়াক্ত নামাজ খুশু-খুজুর সাথে পড়েছি?",
+    uchharonBn: "আল্লাযীনা হুম ফী সালাতিহিম খাশি'ঊন",
+    english: "Those who humble themselves in prayer;",
+    isSalahAudit: true,
   },
   {
     key: "avoidIdleTalk",
     ayahRef: "23:3",
     arabic: "وَٱلَّذِينَ هُمْ عَنِ ٱللَّغْوِ مُعْرِضُونَ ٣",
-    english: "those who avoid idle talk;",
-    questionEn: "Did I avoid idle talk & useless scrolling today?",
-    questionBn: "আমি কি আজ অনর্থক কথা ও অপ্রয়োজনীয় স্ক্রলিং থেকে দূরে ছিলাম?",
+    uchharonBn: "ওয়াল্লাযীনা হুম আনিল্লাগওয়ি মু'রিদূন",
+    english: "Those who avoid idle talk;",
   },
   {
     key: "monthlySadaqah",
     ayahRef: "23:4",
     arabic: "وَٱلَّذِينَ هُمْ لِلزَّكَوٰةِ فَـٰعِلُونَ ٤",
-    english: "those who pay alms-tax;",
-    questionEn: "Did I give my monthly Sadaqah / Zakah?",
-    questionBn: "আমি কি আমার মাসিক সাদাকাহ / যাকাত আদায় করেছি?",
+    uchharonBn: "ওয়াল্লাযীনা হুম লিযযাকাতি ফা'ইলূন",
+    english: "Those who pay alms-tax (Zakah / Sadaqah);",
     isMonthly: true,
   },
   {
     key: "guardChastity",
     ayahRef: "23:5–7",
     arabic: "وَٱلَّذِينَ هُمْ لِفُرُوجِهِمْ حَـٰفِظُونَ ٥",
-    english: "those who guard their chastity,",
+    uchharonBn: "ওয়াল্লাযীনা হুম লিফুরূজিহিম হাফিযূন",
+    english: "Those who guard their chastity,",
     extraVerses: [
       {
         arabic:
           "إِلَّا عَلَىٰٓ أَزْوَٰجِهِمْ أَوْ مَا مَلَكَتْ أَيْمَـٰنُهُمْ فَإِنَّهُمْ غَيْرُ مَلُومِينَ ٦",
+        uchharonBn:
+          "ইল্লা 'আলা আযওয়াজিহিম আও মা মালাকাত আইমানুহুম ফা-ইন্নাহুম গাইরু মালূমীন",
         english:
-          "except with their wives or those in their possession, for then they are free from blame,",
+          "except with their spouses or those in their possession, for then they are free from blame,",
       },
       {
         arabic: "فَمَنِ ٱبْتَغَىٰ وَرَآءَ ذَٰلِكَ فَأُو۟لَـٰٓئِكَ هُمُ ٱلْعَادُونَ ٧",
+        uchharonBn: "ফামানিবতাগা ওয়ারা-আ যালিকা ফা-উলা-ইকা হুমুল 'আদূন",
         english: "but whoever seeks beyond that are the transgressors;",
       },
     ],
-    questionEn:
-      "Did I guard my gaze & chastity today (outside & on mobile)?",
-    questionBn:
-      "আমি কি আজ বাইরে এবং মোবাইলে আমার দৃষ্টি ও পবিত্রতা হেফাজত করেছি?",
   },
   {
     key: "trustsCovenants",
     ayahRef: "23:8",
     arabic: "وَٱلَّذِينَ هُمْ لِأَمَـٰنَـٰتِهِمْ وَعَهْدِهِمْ رَٰعُونَ ٨",
-    english: "those who are true to their trusts and covenants;",
-    questionEn:
-      "Did I honor my trusts, promises & study commitments today?",
-    questionBn: "আমি কি আজ আমার আমানত, ওয়াদা ও পড়াশোনার প্রতিশ্রুতি রক্ষা করেছি?",
+    uchharonBn: "ওয়াল্লাযীনা হুম লি-আমানাতিহিম ওয়া 'আহদিহিম রা'ঊন",
+    english: "Those who are true to their trusts and covenants;",
   },
   {
     key: "guardPrayers",
     ayahRef: "23:9",
     arabic: "وَٱلَّذِينَ هُمْ عَلَىٰ صَلَوَٰتِهِمْ يُحَافِظُونَ ٩",
-    english: "and those who are properly observant of their prayers.",
-    questionEn:
-      "Will I maintain Khushu & guard all 5 Wakt Salah on time today?",
-    questionBn:
-      "আমি কি আজ ৫ ওয়াক্ত নামাজ সময়মতো ও খুশু-খুজুর সাথে হেফাজত করব?",
+    uchharonBn: "ওয়াল্লাযীনা হুম 'আলা সালাওয়াতিহিম ইউহাফিযূন",
+    english: "And those who are properly observant of their prayers.",
   },
 ];
 
+const PRAYER_SHORT: Record<PrayerKey, { en: string; bn: string }> = {
+  fajr: { en: "Fajr", bn: "ফজর" },
+  dhuhr: { en: "Dhuhr", bn: "যোহর" },
+  asr: { en: "Asr", bn: "আসর" },
+  maghrib: { en: "Maghrib", bn: "মাগরিব" },
+  isha: { en: "Isha", bn: "ইশা" },
+};
+
 export function SurahMuminunAudit({
-  audit,
+  log,
+  lastSadaqahDate,
+  customQuestions,
   muminunStreak,
-  monthlySadaqahDoneThisMonth,
-  onToggleKey,
+  onSetAnswer,
+  onTogglePrayer,
   onMarkAllYes,
 }: SurahMuminunAuditProps) {
   const { lang } = useUiLanguage();
-  const completedCount = computeMuminunCount(audit);
+
+  const sadaqahWindow = getSadaqahWindowInfo(lastSadaqahDate, log.logDate);
+  const stats = computeMuminunStats(log.muminunAudit, sadaqahWindow.active);
+  const fardCount = PRAYER_KEYS.filter((k) => isPrayerCompleted(log[k])).length;
 
   return (
     <section className="card-featured overflow-hidden bg-white">
-      {/* Top Emerald Header Banner with Ayah 1 */}
-      <div className="bg-[#16A34A] text-white px-5 py-3 border-b-2 border-[#111111] flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <span className="text-[10px] font-mono font-bold uppercase tracking-widest opacity-90">
-            SURAH AL-MU&apos;MINUN (23:1–11) • AL-MUFLIH DAILY COVENANT
-          </span>
-          <div className="flex flex-wrap items-baseline gap-3 mt-1">
-            <p dir="rtl" className="font-arabic text-2xl sm:text-3xl font-bold leading-snug">
+      {/* Compact Header Banner — Ayah 1 */}
+      <div className="bg-[#16A34A] text-white px-4 sm:px-5 py-3 border-b-2 border-[#111111] flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-[10px] font-mono font-bold uppercase tracking-widest bg-[#111111] px-2 py-0.5">
+              SURAH AL-MU&apos;MINUN • 23:1–11
+            </span>
+            <span dir="rtl" className="font-arabic text-base sm:text-lg font-bold">
               قَدْ أَفْلَحَ ٱلْمُؤْمِنُونَ ١
-            </p>
-            <span className="text-xs sm:text-sm font-semibold text-[#ECFDF3]">
-              &ldquo;Successful indeed are the believers:&rdquo;
+            </span>
+            <span className="font-bangla text-[11px] text-[#ECFDF3]">
+              (কাদ আফলাহাল মু&apos;মিনূন)
             </span>
           </div>
+          <p className="text-base sm:text-lg font-extrabold tracking-tight">
+            &ldquo;Successful indeed are the believers:&rdquo;
+          </p>
         </div>
 
-        <div className="flex items-center gap-2">
-          <span className="px-3 py-1 bg-white text-[#111111] border-2 border-[#111111] font-mono text-xs font-extrabold">
-            {completedCount}/{MUMINUN_TOTAL} FULFILLED
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-2.5 py-1 bg-white text-[#111111] border-2 border-[#111111] font-mono text-xs font-extrabold">
+            {stats.yesCount}/{MUMINUN_TOTAL} YES · {fardCount}/5 WAKT
           </span>
-          {completedCount < MUMINUN_TOTAL && (
-            <button
-              type="button"
-              onClick={onMarkAllYes}
-              className="px-3 py-1 bg-[#FACC15] text-[#111111] border-2 border-[#111111] text-xs font-bold cursor-pointer hover:brightness-95 transition-all"
-            >
-              All 6 Yes ✓
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={onMarkAllYes}
+            className="px-2.5 py-1 bg-[#FACC15] text-[#111111] border-2 border-[#111111] text-xs font-bold cursor-pointer hover:brightness-95 transition-all"
+          >
+            All 6 Yes ✓
+          </button>
+          <Link
+            href="/settings#muminun-questions"
+            className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111] text-white border border-white/30 text-[11px] font-mono font-bold hover:bg-black/80"
+            title="Edit audit questions in Settings"
+          >
+            <Settings2 className="w-3 h-3" />
+            <span>Edit Qs</span>
+          </Link>
         </div>
       </div>
 
-      {/* Codeforces-Style 6-Segment Daily Progress Strip */}
-      <div className="px-5 pt-4 pb-2 bg-[#FBFBF8] border-b border-[#E4E4DF]">
-        <div className="flex items-center justify-between text-[11px] font-mono text-[#52525B] mb-1.5">
-          <span>DAILY AL-MU&apos;MINUN BAR (+5 pts each · +10 Bonus for 6/6)</span>
-          <strong className="text-[#111111]">
-            +{completedCount * 5 + (completedCount === MUMINUN_TOTAL ? 10 : 0)} pts
-          </strong>
-        </div>
+      {/* Compact 6-Segment Codeforces-Style Daily Progress Strip */}
+      <div className="px-4 sm:px-5 py-2.5 bg-[#FBFBF8] border-b border-[#E4E4DF]">
         <div className="grid grid-cols-6 gap-1.5">
           {AYAH_ITEMS.map((item) => {
-            const done = Boolean(audit[item.key]);
+            const rawVal = log.muminunAudit[item.key];
+            const effVal: AuditAnswer =
+              item.isMonthly && rawVal !== "no" && sadaqahWindow.active
+                ? "yes"
+                : rawVal;
             return (
               <div
                 key={item.key}
-                title={`${item.ayahRef}: ${done ? "Done" : "Pending"}`}
-                className={`h-2.5 border transition-colors ${
-                  done
+                title={`Ayah ${item.ayahRef}: ${effVal ?? "unanswered"}`}
+                className={`h-2 border transition-colors ${
+                  effVal === "yes"
                     ? "bg-[#16A34A] border-[#111111]"
+                    : effVal === "no"
+                    ? "bg-[#DC2626] border-[#111111]"
                     : "bg-[#F1F2EE] border-[#E4E4DF]"
                 }`}
               />
@@ -163,136 +205,207 @@ export function SurahMuminunAudit({
         </div>
       </div>
 
-      {/* Interactive Ayah-by-Ayah Self-Audit Cards */}
-      <div className="p-5 grid grid-cols-1 md:grid-cols-2 gap-4">
+      {/* Compact 2-Column Ayah Audit Grid */}
+      <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {AYAH_ITEMS.map((item) => {
-          const checked = Boolean(audit[item.key]);
+          const rawVal = log.muminunAudit[item.key];
+          const isAutoSadaqah =
+            Boolean(item.isMonthly) && rawVal !== "no" && sadaqahWindow.active;
+          const effVal: AuditAnswer = isAutoSadaqah ? "yes" : rawVal;
+
+          const questionText =
+            customQuestions?.[item.key]?.trim() ||
+            DEFAULT_MUMINUN_QUESTIONS[item.key];
+
           return (
             <div
               key={item.key}
-              className={`p-4 border-2 transition-colors flex flex-col justify-between gap-3 ${
-                checked
+              className={`p-3.5 border-2 transition-colors flex flex-col justify-between gap-2.5 ${
+                effVal === "yes"
                   ? "bg-[#ECFDF3] border-[#16A34A]"
+                  : effVal === "no"
+                  ? "bg-[#FEF2F2] border-[#DC2626]"
                   : "bg-white border-[#E4E4DF] hover:border-[#111111]"
               }`}
             >
-              <div className="space-y-2">
+              {/* Compact Verse Block: Big English + Smaller Arabic + Bangla Uchharon */}
+              <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-[#FBFBF8] border border-[#111111] text-[#111111]">
-                    AYAH {item.ayahRef}
+                  <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#FBFBF8] border border-[#111111] text-[#111111]">
+                    {item.ayahRef}
                   </span>
-                  {item.isMonthly && monthlySadaqahDoneThisMonth && (
-                    <span className="px-2 py-0.5 text-[10px] font-mono font-bold bg-[#FACC15] border border-[#111111] text-[#111111]">
-                      ✓ LOGGED THIS MONTH
+                  {item.isMonthly && sadaqahWindow.active && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono font-bold bg-[#FACC15] border border-[#111111] text-[#111111]">
+                      <ShieldCheck className="w-3 h-3" />
+                      30d Active ({sadaqahWindow.daysRemaining}d left)
                     </span>
                   )}
                 </div>
 
-                <p
-                  dir="rtl"
-                  className="font-arabic text-xl sm:text-2xl leading-[2] text-right text-[#111111]"
-                >
-                  {item.arabic}
-                </p>
-                <p className="text-xs text-[#52525B] leading-relaxed">
+                {/* Big Bold English */}
+                <p className="text-sm sm:text-base font-extrabold text-[#111111] leading-snug">
                   {item.english}
                 </p>
 
+                {/* Smaller Crisp Arabic */}
+                <p
+                  dir="rtl"
+                  className="font-arabic text-base sm:text-lg leading-[1.85] text-right text-[#111111]"
+                >
+                  {item.arabic}
+                </p>
+
+                {/* Bangla Uchharon */}
+                <p className="font-bangla text-[11px] text-[#52525B]">
+                  উচ্চারণ: {item.uchharonBn}
+                </p>
+
                 {item.extraVerses && (
-                  <div className="pt-2 border-t border-[#E4E4DF] space-y-1.5">
-                    {item.extraVerses.map((ev, idx) => (
-                      <div key={idx}>
-                        <p
-                          dir="rtl"
-                          className="font-arabic text-lg leading-[1.9] text-right text-[#111111]"
-                        >
-                          {ev.arabic}
-                        </p>
-                        <p className="text-[11px] text-[#52525B]">{ev.english}</p>
-                      </div>
-                    ))}
-                  </div>
+                  <details className="pt-1 text-[11px] text-[#52525B]">
+                    <summary className="cursor-pointer font-mono font-bold text-[#111111] hover:text-[#16A34A]">
+                      Show Ayahs 23:6–7
+                    </summary>
+                    <div className="mt-1.5 space-y-1.5 pl-2 border-l-2 border-[#E4E4DF]">
+                      {item.extraVerses.map((ev, idx) => (
+                        <div key={idx}>
+                          <p className="text-xs font-bold text-[#111111]">
+                            {ev.english}
+                          </p>
+                          <p
+                            dir="rtl"
+                            className="font-arabic text-sm leading-[1.8] text-right text-[#111111]"
+                          >
+                            {ev.arabic}
+                          </p>
+                          <p className="font-bangla text-[11px] text-[#52525B]">
+                            উচ্চারণ: {ev.uchharonBn}
+                          </p>
+                        </div>
+                      ))}
+                    </div>
+                  </details>
                 )}
               </div>
 
-              {/* Self-Accountability Question Box */}
-              <button
-                type="button"
-                onClick={() => onToggleKey(item.key, !checked)}
-                className={`w-full p-3 border-2 text-left flex items-start justify-between gap-2.5 cursor-pointer transition-all ${
-                  checked
-                    ? "bg-[#16A34A] text-white border-[#111111] shadow-[2px_2px_0px_#111111]"
-                    : "bg-[#FBFBF8] text-[#111111] border-[#111111] hover:bg-[#ECFDF3]"
-                }`}
-              >
-                <div className="flex items-start gap-2">
-                  {checked ? (
-                    <CheckCircle2 className="w-4 h-4 shrink-0 mt-0.5 text-white" />
-                  ) : (
-                    <Circle className="w-4 h-4 shrink-0 mt-0.5 text-[#52525B]" />
-                  )}
-                  <span className="text-xs font-bold leading-snug font-bangla">
-                    {lang === "en" ? item.questionEn : item.questionBn}
-                  </span>
+              {/* Editable Question + Explicit YES / NO Buttons */}
+              <div className="pt-2 border-t border-[#E4E4DF]/80 space-y-2">
+                <p className="text-xs font-bold text-[#111111] font-bangla leading-snug">
+                  {questionText}
+                </p>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSetAnswer(item.key, effVal === "yes" ? null : "yes")
+                    }
+                    className={`py-1.5 px-3 text-xs font-mono font-extrabold border-2 flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      effVal === "yes"
+                        ? "bg-[#16A34A] text-white border-[#111111] shadow-[2px_2px_0px_#111111]"
+                        : "bg-white text-[#111111] border-[#111111] hover:bg-[#ECFDF3]"
+                    }`}
+                  >
+                    <Check className="w-3.5 h-3.5" />
+                    <span>YES</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSetAnswer(item.key, effVal === "no" ? null : "no")
+                    }
+                    className={`py-1.5 px-3 text-xs font-mono font-extrabold border-2 flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
+                      effVal === "no"
+                        ? "bg-[#DC2626] text-white border-[#111111] shadow-[2px_2px_0px_#111111]"
+                        : "bg-white text-[#111111] border-[#111111] hover:bg-[#FEF2F2]"
+                    }`}
+                  >
+                    <X className="w-3.5 h-3.5" />
+                    <span>NO</span>
+                  </button>
                 </div>
-                <span
-                  className={`text-[10px] font-mono font-extrabold uppercase px-1.5 py-0.5 shrink-0 border ${
-                    checked
-                      ? "bg-white text-[#15803D] border-[#111111]"
-                      : "bg-white text-[#52525B] border-[#E4E4DF]"
-                  }`}
-                >
-                  {checked ? "YES" : "NO"}
-                </span>
-              </button>
+
+                {/* Ayah 2 Smart Follow-Up: When NO is pressed, ask which Salah was prayed & which was missed */}
+                {item.isSalahAudit && effVal === "no" && (
+                  <div className="mt-2 p-2.5 bg-white border-2 border-[#111111] space-y-2">
+                    <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#111111]">
+                      <span>
+                        {lang === "en"
+                          ? "Which Salah did you pray today?"
+                          : "কোন কোন ওয়াক্ত নামাজ পড়েছেন?"}
+                      </span>
+                      <span className="text-[#16A34A]">{fardCount}/5</span>
+                    </div>
+                    <div className="grid grid-cols-5 gap-1">
+                      {PRAYER_KEYS.map((pk) => {
+                        const prayed = isPrayerCompleted(log[pk]);
+                        return (
+                          <button
+                            key={pk}
+                            type="button"
+                            onClick={() => onTogglePrayer(pk, !prayed)}
+                            className={`py-1.5 px-1 text-[10px] font-mono font-bold border text-center cursor-pointer transition-colors ${
+                              prayed
+                                ? "bg-[#16A34A] text-white border-[#111111]"
+                                : "bg-[#FEF2F2] text-[#B91C1C] border-[#DC2626]"
+                            }`}
+                            title={
+                              prayed
+                                ? `${PRAYER_SHORT[pk].en}: Prayed (click to mark missed)`
+                                : `${PRAYER_SHORT[pk].en}: Missed (click to mark prayed)`
+                            }
+                          >
+                            <div>{lang === "en" ? PRAYER_SHORT[pk].en : PRAYER_SHORT[pk].bn}</div>
+                            <div className="text-[9px] opacity-90">
+                              {prayed ? "✓" : "✕"}
+                            </div>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
           );
         })}
       </div>
 
-      {/* Ayahs 10–11: Dynamic Al-Firdaws Promise & Live Streak Banner */}
-      <div className="mx-5 mb-5 p-5 bg-[#FFFDF0] border-2 border-[#111111] shadow-[4px_4px_0px_#16A34A] space-y-3">
+      {/* Ayahs 10–11: Compact Al-Firdaws Promise & Live Streak Banner */}
+      <div className="mx-4 sm:mx-5 mb-4 sm:mb-5 p-4 bg-[#FFFDF0] border-2 border-[#111111] shadow-[4px_4px_0px_#16A34A] space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-mono font-bold uppercase tracking-wider text-[#15803D]">
-            <Sparkles className="w-4 h-4 text-[#16A34A]" />
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-[#15803D]">
+            <Sparkles className="w-3.5 h-3.5 text-[#16A34A]" />
             AYAHS 23:10–11 • THE PROMISE OF AL-FIRDAWS
           </span>
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#ECFDF3] border-2 border-[#111111] font-mono text-xs font-extrabold text-[#111111]">
+          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 bg-[#ECFDF3] border-2 border-[#111111] font-mono text-xs font-extrabold text-[#111111]">
             <Flame className="w-3.5 h-3.5 text-[#16A34A]" />
-            AL-MU&apos;MINUN STREAK: {muminunStreak}d
+            STREAK: {muminunStreak}d
           </span>
         </div>
 
-        <div className="space-y-1.5">
+        <p className="text-sm sm:text-base font-extrabold text-[#111111]">
+          &ldquo;These are the ones who will be awarded Paradise (Al-Firdaws) as their own. They will be there forever.&rdquo;
+        </p>
+
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
+          <p className="font-bangla text-[11px] text-[#52525B]">
+            উচ্চারণ: উলা-ইকা হুমুল ওয়ারিছূন। আল্লাযীনা ইয়ারিছূনাল ফিরদাউসা হুম ফীহা খালিদূন।
+          </p>
           <p
             dir="rtl"
-            className="font-arabic text-2xl sm:text-[26px] leading-[2] text-right text-[#111111]"
+            className="font-arabic text-base sm:text-lg text-right text-[#111111]"
           >
             أُو۟لَـٰٓئِكَ هُمُ ٱلْوَٰرِثُونَ ١٠ ٱلَّذِينَ يَرِثُونَ ٱلْفِرْدَوْسَ هُمْ فِيهَا خَـٰلِدُونَ ١١
           </p>
-          <p className="text-xs text-[#52525B]">
-            &ldquo;These are the ones who will be awarded Paradise (Al-Firdaws) as their own. They will be there forever.&rdquo;
-          </p>
         </div>
 
-        <div className="pt-3 border-t border-[#E4E4DF] text-sm font-extrabold text-[#111111]">
-          {lang === "en" ? (
-            <>
-              You&apos;re at a streak of{" "}
-              <span className="px-2 py-0.5 bg-[#16A34A] text-white font-mono border border-[#111111]">
-                {muminunStreak} {muminunStreak === 1 ? "day" : "days"}
-              </span>{" "}
-              — you&apos;ll be awarded Al-Firdaws, In sha Allah, and you&apos;ll be there forever, In sha Allah.
-            </>
-          ) : (
-            <span className="font-bangla">
-              আপনার বর্তমান স্ট্রিক{" "}
-              <span className="px-2 py-0.5 bg-[#16A34A] text-white font-mono border border-[#111111]">
-                {muminunStreak} দিন
-              </span>{" "}
-              — ইনশাআল্লাহ আপনি জান্নাতুল ফিরদাউসের উত্তরাধিকারী হবেন এবং সেখানে চিরকাল থাকবেন, ইনশাআল্লাহ।
-            </span>
-          )}
+        <div className="pt-2 border-t border-[#E4E4DF] text-xs sm:text-sm font-extrabold text-[#111111]">
+          You&apos;re at a streak of{" "}
+          <span className="px-2 py-0.5 bg-[#16A34A] text-white font-mono border border-[#111111]">
+            {muminunStreak} {muminunStreak === 1 ? "day" : "days"}
+          </span>{" "}
+          — you&apos;ll be awarded Al-Firdaws, In sha Allah, and you&apos;ll be there forever, In sha Allah.
         </div>
       </div>
     </section>

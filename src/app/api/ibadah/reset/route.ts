@@ -119,6 +119,7 @@ export async function POST(request: NextRequest) {
       .set({
         quranBookmarkSurah: 1,
         quranBookmarkAyah: 1,
+        lastSadaqahDate: null,
         updatedAt: now,
       })
       .where(eq(userSettings.userId, owner.userId)),

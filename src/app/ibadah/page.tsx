@@ -9,11 +9,13 @@ import {
 import { getOwnerWithSettings } from "@/lib/auth/owner";
 import { getLogicalDateString } from "@/lib/utils";
 import { fetchMonthlyPrayerCalendar } from "@/lib/ibadah/aladhan";
-import { computeMuminunCount } from "@/lib/ibadah/scoring";
+import {
+  computeMuminunStats,
+  getSadaqahWindowInfo,
+} from "@/lib/ibadah/scoring";
 import {
   createEmptyIbadahLog,
-  DEFAULT_MUMINUN_AUDIT,
-  DEFAULT_SUNNAH_RAWATIB,
+  normalizeMuminunAudit,
   type ActivityScoreDTO,
   type AlAdhanDayData,
   type DuaDTO,
@@ -113,21 +115,11 @@ export default async function IbadahPage() {
         asr: row.asr,
         maghrib: row.maghrib,
         isha: row.isha,
-        sunnahRawatib: {
-          ...DEFAULT_SUNNAH_RAWATIB,
-          ...(row.sunnahRawatib ?? {}),
-        },
-        witrDone: row.witrDone,
-        duhaDone: row.duhaDone,
         tahajjudDone: row.tahajjudDone,
-        qadaCompletedCount: row.qadaCompletedCount,
         surahMulk: row.surahMulk,
         surahMuminun: row.surahMuminun,
         baqarahLast2: row.baqarahLast2,
-        muminunAudit: {
-          ...DEFAULT_MUMINUN_AUDIT,
-          ...(row.muminunAudit ?? {}),
-        },
+        muminunAudit: normalizeMuminunAudit(row.muminunAudit),
         fastingType: row.fastingType,
         jumuahChecklist: row.jumuahChecklist ?? null,
         bedtime: row.bedtime ?? null,
@@ -136,11 +128,20 @@ export default async function IbadahPage() {
       }
     : createEmptyIbadahLog(todayLogical);
 
-  const initialMuminunHistory: MuminunHistoryPoint[] = muminunRows.map((r) => ({
-    logDate: r.logDate,
-    completedCount: computeMuminunCount(r.muminunAudit),
-    monthlySadaqah: Boolean(r.muminunAudit?.monthlySadaqah),
-  }));
+  const initialMuminunHistory: MuminunHistoryPoint[] = muminunRows.map((r) => {
+    const normalized = normalizeMuminunAudit(r.muminunAudit);
+    const sActive = getSadaqahWindowInfo(
+      settings.lastSadaqahDate,
+      r.logDate
+    ).active;
+    const stats = computeMuminunStats(normalized, sActive);
+    return {
+      logDate: r.logDate,
+      yesCount: stats.yesCount,
+      noCount: stats.noCount,
+      answeredCount: stats.answeredCount,
+    };
+  });
 
   const initialScores: ActivityScoreDTO[] = scoreRows.map((s) => ({
     logDate: s.logDate,
@@ -185,6 +186,8 @@ export default async function IbadahPage() {
         madhab: settings.madhab,
         calculationMethod: settings.calculationMethod,
         dayCutoffHour: settings.dayCutoffHour,
+        lastSadaqahDate: settings.lastSadaqahDate ?? null,
+        muminunQuestions: settings.muminunQuestions ?? null,
         quranTranslationBnId: settings.quranTranslationBnId,
         quranTranslationEnId: settings.quranTranslationEnId,
         quranBookmarkSurah: settings.quranBookmarkSurah,

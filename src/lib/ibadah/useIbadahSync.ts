@@ -13,8 +13,8 @@ interface UseIbadahSyncOptions {
   initialLog: IbadahLogDTO;
   onScoreUpdated?: (
     score: ActivityScoreDTO,
-    muminunCount: number,
-    monthlySadaqah: boolean
+    muminunStats: { yesCount: number; noCount: number; answeredCount: number },
+    lastSadaqahDate?: string | null
   ) => void;
 }
 
@@ -40,25 +40,7 @@ function applyOptimisticPatch(
   if (patch.maghrib !== undefined) next.maghrib = patch.maghrib;
   if (patch.isha !== undefined) next.isha = patch.isha;
 
-  if (patch.sunnahRawatib) {
-    next.sunnahRawatib = {
-      ...prev.sunnahRawatib,
-      ...patch.sunnahRawatib,
-    };
-  }
-  if (patch.witrDone !== undefined) next.witrDone = patch.witrDone;
-  if (patch.duhaDone !== undefined) next.duhaDone = patch.duhaDone;
   if (patch.tahajjudDone !== undefined) next.tahajjudDone = patch.tahajjudDone;
-
-  if (patch.qadaDelta !== undefined) {
-    next.qadaCompletedCount = Math.max(
-      0,
-      prev.qadaCompletedCount + patch.qadaDelta
-    );
-  } else if (patch.qadaCompletedCount !== undefined) {
-    next.qadaCompletedCount = Math.max(0, patch.qadaCompletedCount);
-  }
-
   if (patch.surahMulk !== undefined) next.surahMulk = patch.surahMulk;
   if (patch.surahMuminun !== undefined) next.surahMuminun = patch.surahMuminun;
   if (patch.baqarahLast2 !== undefined) next.baqarahLast2 = patch.baqarahLast2;
@@ -96,27 +78,6 @@ function mergePendingPatch(
     ...existing,
     ...incoming,
   };
-
-  if (incoming.qadaDelta !== undefined) {
-    if (existing.qadaCompletedCount !== undefined) {
-      merged.qadaCompletedCount = Math.max(
-        0,
-        existing.qadaCompletedCount + incoming.qadaDelta
-      );
-      delete merged.qadaDelta;
-    } else {
-      merged.qadaDelta = (existing.qadaDelta ?? 0) + incoming.qadaDelta;
-    }
-  } else if (incoming.qadaCompletedCount !== undefined) {
-    delete merged.qadaDelta;
-  }
-
-  if (existing.sunnahRawatib || incoming.sunnahRawatib) {
-    merged.sunnahRawatib = {
-      ...(existing.sunnahRawatib ?? {}),
-      ...(incoming.sunnahRawatib ?? {}),
-    };
-  }
 
   if (existing.muminunAudit || incoming.muminunAudit) {
     merged.muminunAudit = {
@@ -193,7 +154,12 @@ export function useIbadahSync({
           const data = (await res.json()) as {
             log: IbadahLogDTO;
             activityScore: ActivityScoreDTO;
-            breakdown?: { muminunCount: number };
+            muminunStats?: {
+              yesCount: number;
+              noCount: number;
+              answeredCount: number;
+            };
+            lastSadaqahDate?: string | null;
           };
 
           if (activeDateRef.current === logDate && !pendingRef.current) {
@@ -203,8 +169,8 @@ export function useIbadahSync({
           if (data.activityScore && onScoreUpdatedRef.current) {
             onScoreUpdatedRef.current(
               data.activityScore,
-              data.breakdown?.muminunCount ?? 0,
-              Boolean(data.log.muminunAudit?.monthlySadaqah)
+              data.muminunStats ?? { yesCount: 0, noCount: 0, answeredCount: 0 },
+              data.lastSadaqahDate
             );
           }
 
@@ -228,7 +194,7 @@ export function useIbadahSync({
   }, []);
 
   const queuePatch = useCallback(
-    (patch: Omit<IbadahPatchPayload, "logDate">, debounceMs = 200) => {
+    (patch: Omit<IbadahPatchPayload, "logDate">, debounceMs = 180) => {
       setLog((prev) => applyOptimisticPatch(prev, patch));
       pendingRef.current = mergePendingPatch(pendingRef.current, patch);
       setSyncStatus((prev) => (prev === "saving" ? "saving" : "pending"));

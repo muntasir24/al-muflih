@@ -238,7 +238,7 @@ export function IbadahHeatmap({
                       );
                     }
                     const mm = muminunMap[cell.date];
-                    const cnt = mm?.completedCount ?? 0;
+                    const cnt = mm?.yesCount ?? 0;
                     const lvl = getMuminunHeatmapLevel(cnt);
                     const isSelected = cell.date === selectedDate;
                     const isToday = cell.date === todayLogical;
@@ -273,7 +273,7 @@ export function IbadahHeatmap({
             <span>
               {selectedDate}:{" "}
               <strong className="text-[#111111]">
-                {selectedMuminun?.completedCount ?? 0}/{MUMINUN_TOTAL}
+                {selectedMuminun?.yesCount ?? 0}/{MUMINUN_TOTAL}
               </strong>
             </span>
             {selectedDate !== todayLogical && (

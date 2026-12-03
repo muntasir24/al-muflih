@@ -8,24 +8,29 @@ export type FastingType = "none" | "ramadan" | "mon_thu" | "ayyam_al_beed" | "na
 
 export type HeatmapTier = "none" | "base" | "bonus";
 
-export interface SunnahRawatib {
-  fajrPre: boolean;
-  dhuhrPre: boolean;
-  dhuhrPost: boolean;
-  maghribPost: boolean;
-  ishaPost: boolean;
-}
+export type AuditAnswer = "yes" | "no" | null;
 
 export interface MuminunAudit {
-  khushuSalah: boolean;
-  avoidIdleTalk: boolean;
-  monthlySadaqah: boolean;
-  guardChastity: boolean;
-  trustsCovenants: boolean;
-  guardPrayers: boolean;
+  khushuSalah: AuditAnswer;
+  avoidIdleTalk: AuditAnswer;
+  monthlySadaqah: AuditAnswer;
+  guardChastity: AuditAnswer;
+  trustsCovenants: AuditAnswer;
+  guardPrayers: AuditAnswer;
 }
 
 export type MuminunAuditKey = keyof MuminunAudit;
+
+export type MuminunCustomQuestions = Partial<Record<MuminunAuditKey, string>>;
+
+export const DEFAULT_MUMINUN_QUESTIONS: Record<MuminunAuditKey, string> = {
+  khushuSalah: "Did I pray 5 times today with Khushu & Khudu?",
+  avoidIdleTalk: "Did I avoid idle talk & useless scrolling today?",
+  monthlySadaqah: "Did I give my monthly Sadaqah / Zakah?",
+  guardChastity: "Did I guard my gaze & chastity today (outside & on mobile)?",
+  trustsCovenants: "Did I honor my trusts, promises & study commitments today?",
+  guardPrayers: "Will I maintain Khushu & guard all 5 Wakt Salah on time?",
+};
 
 export interface JumuahChecklist {
   ghusl?: boolean;
@@ -43,11 +48,7 @@ export interface IbadahLogDTO {
   asr: PrayerStatus;
   maghrib: PrayerStatus;
   isha: PrayerStatus;
-  sunnahRawatib: SunnahRawatib;
-  witrDone: boolean;
-  duhaDone: boolean;
   tahajjudDone: boolean;
-  qadaCompletedCount: number;
   surahMulk: boolean;
   surahMuminun: boolean;
   baqarahLast2: boolean;
@@ -59,9 +60,6 @@ export interface IbadahLogDTO {
   zeroDayTag: string | null;
 }
 
-/**
- * Partial patch payload for rapid-click-safe atomic updates.
- */
 export interface IbadahPatchPayload {
   logDate: string;
   hijriDate?: string | null;
@@ -71,13 +69,8 @@ export interface IbadahPatchPayload {
   asr?: PrayerStatus;
   maghrib?: PrayerStatus;
   isha?: PrayerStatus;
-  markAllFiveStatus?: Exclude<PrayerStatus, "none" | "missed">;
-  sunnahRawatib?: Partial<SunnahRawatib>;
-  witrDone?: boolean;
-  duhaDone?: boolean;
+  markAllFiveStatus?: Exclude<PrayerStatus, "none">;
   tahajjudDone?: boolean;
-  qadaCompletedCount?: number;
-  qadaDelta?: number;
   surahMulk?: boolean;
   surahMuminun?: boolean;
   baqarahLast2?: boolean;
@@ -100,8 +93,9 @@ export interface ActivityScoreDTO {
 
 export interface MuminunHistoryPoint {
   logDate: string;
-  completedCount: number;
-  monthlySadaqah: boolean;
+  yesCount: number;
+  noCount: number;
+  answeredCount: number;
 }
 
 export interface QuranLogDTO {
@@ -158,6 +152,8 @@ export interface IbadahSettingsSnapshot {
   madhab: string;
   calculationMethod: number;
   dayCutoffHour: number;
+  lastSadaqahDate: string | null;
+  muminunQuestions: MuminunCustomQuestions | null;
   quranTranslationBnId: number;
   quranTranslationEnId: number;
   quranBookmarkSurah: number;
@@ -165,22 +161,37 @@ export interface IbadahSettingsSnapshot {
   ramadanMode: boolean;
 }
 
-export const DEFAULT_SUNNAH_RAWATIB: SunnahRawatib = {
-  fajrPre: false,
-  dhuhrPre: false,
-  dhuhrPost: false,
-  maghribPost: false,
-  ishaPost: false,
+export const DEFAULT_MUMINUN_AUDIT: MuminunAudit = {
+  khushuSalah: null,
+  avoidIdleTalk: null,
+  monthlySadaqah: null,
+  guardChastity: null,
+  trustsCovenants: null,
+  guardPrayers: null,
 };
 
-export const DEFAULT_MUMINUN_AUDIT: MuminunAudit = {
-  khushuSalah: false,
-  avoidIdleTalk: false,
-  monthlySadaqah: false,
-  guardChastity: false,
-  trustsCovenants: false,
-  guardPrayers: false,
-};
+/**
+ * Safely normalizes both legacy boolean values and tri-state ("yes" | "no" | null) JSONB values.
+ */
+export function normalizeMuminunAudit(raw: unknown): MuminunAudit {
+  const obj = (raw && typeof raw === "object" ? raw : {}) as Record<
+    string,
+    unknown
+  >;
+  const norm = (val: unknown): AuditAnswer => {
+    if (val === "yes" || val === true) return "yes";
+    if (val === "no") return "no";
+    return null;
+  };
+  return {
+    khushuSalah: norm(obj.khushuSalah),
+    avoidIdleTalk: norm(obj.avoidIdleTalk),
+    monthlySadaqah: norm(obj.monthlySadaqah),
+    guardChastity: norm(obj.guardChastity),
+    trustsCovenants: norm(obj.trustsCovenants),
+    guardPrayers: norm(obj.guardPrayers),
+  };
+}
 
 export function createEmptyIbadahLog(logDate: string): IbadahLogDTO {
   return {
@@ -192,11 +203,7 @@ export function createEmptyIbadahLog(logDate: string): IbadahLogDTO {
     asr: "none",
     maghrib: "none",
     isha: "none",
-    sunnahRawatib: { ...DEFAULT_SUNNAH_RAWATIB },
-    witrDone: false,
-    duhaDone: false,
     tahajjudDone: false,
-    qadaCompletedCount: 0,
     surahMulk: false,
     surahMuminun: false,
     baqarahLast2: false,
