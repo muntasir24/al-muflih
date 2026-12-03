@@ -14,6 +14,7 @@ import {
   normalizeScoringRules,
   type IbadahLogDTO,
 } from "@/lib/ibadah/types";
+import { normalizeStudyScoringRules } from "@/lib/syllabus/types";
 import { SettingsForm } from "./SettingsForm";
 
 export const dynamic = "force-dynamic";
@@ -72,6 +73,7 @@ export default async function SettingsPage() {
   const customQ = settings.muminunQuestions ?? {};
   const scoringRules = normalizeScoringRules(settings.ibadahScoringRules);
   const dailyItemsConfig = normalizeDailyItemsConfig(settings.dailyItemsConfig);
+  const studyScoringRules = normalizeStudyScoringRules(settings.studyScoringRules);
 
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-8">
@@ -93,7 +95,11 @@ export default async function SettingsPage() {
           </a>
           <span>·</span>
           <a href="#scoring-rules" className="underline hover:text-[#16A34A]">
-            Points &amp; Optional
+            Ibadah Points
+          </a>
+          <span>·</span>
+          <a href="#study-scoring-rules" className="underline hover:text-[#16A34A]">
+            Study Points
           </a>
           <span>·</span>
           <a href="#muminun-questions" className="underline hover:text-[#16A34A]">
@@ -135,6 +141,7 @@ export default async function SettingsPage() {
             customQ.guardPrayers ?? DEFAULT_MUMINUN_QUESTIONS.guardPrayers,
         }}
         initialScoringRules={scoringRules}
+        initialStudyScoringRules={studyScoringRules}
         initialDailyItems={dailyItemsConfig}
         initialTodayLog={todayLog}
       />

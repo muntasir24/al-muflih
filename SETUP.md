@@ -50,7 +50,7 @@ BETTER_AUTH_URL="http://localhost:3000"
 
 ---
 
-## Step 4: Push All 19 Tables to Neon Postgres 18
+## Step 4: Push All 20 Active Tables to Neon Postgres 18 (Phase 3)
 
 ```powershell
 npm run db:push
@@ -97,13 +97,13 @@ Whenever you extract a new Phase Patch ZIP (like `al-muflih-phase2-patch.zip`) o
 ```powershell
 npm install
 ```
-*(Phase 2 adds **zero** new npm packages, so `npm install` is optional for Phase 2.)*
+*(Phases 2 & 3 add **zero** new npm packages, so `npm install` is optional.)*
 
 ### 3. Push Database Schema Changes (Only if `src/db/schema.ts` Changed)
 ```powershell
 npm run db:push
 ```
-*(Phase 2 uses the 19 tables already deployed in Phase 1 — no schema migration needed!)*
+*(**Required for Phase 3 v1:** adds `syllabus_chunks`, `syllabus_html_files`, `daily_study_tasks`, `target_count`/`target_unit`, `study_scoring_rules`, and `math`/`academic` subject codes — run `npm run db:push` before `npm run dev`!)*
 
 ### 4. Local Pre-Deploy Verification Gate (Run ALL 3 Commands!)
 ```powershell

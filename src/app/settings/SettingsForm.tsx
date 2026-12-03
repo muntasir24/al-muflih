@@ -24,10 +24,15 @@ import {
   type PrayerKey,
 } from "@/lib/ibadah/types";
 import {
+  DEFAULT_STUDY_SCORING_RULES,
+  type StudyScoringRules,
+} from "@/lib/syllabus/types";
+import {
   updateDailyItemsConfigAction,
   updateLockedAnswersAction,
   updateMuminunQuestionsAction,
   updateScoringRulesAction,
+  updateStudyScoringRulesAction,
   updateUserSettingsAction,
   type SettingsActionState,
 } from "./actions";
@@ -48,6 +53,7 @@ interface SettingsFormProps {
   };
   initialQuestions: Record<MuminunAuditKey, string>;
   initialScoringRules: IbadahScoringRules;
+  initialStudyScoringRules: StudyScoringRules;
   initialDailyItems: DailyItemConfig[];
   initialTodayLog: IbadahLogDTO;
 }
@@ -86,6 +92,7 @@ export function SettingsForm({
   initial,
   initialQuestions,
   initialScoringRules,
+  initialStudyScoringRules,
   initialDailyItems,
   initialTodayLog,
 }: SettingsFormProps) {
@@ -101,6 +108,10 @@ export function SettingsForm({
     updateScoringRulesAction,
     initialState
   );
+  const [srState, srFormAction, srIsPending] = useActionState(
+    updateStudyScoringRulesAction,
+    initialState
+  );
   const [dState, dFormAction, dIsPending] = useActionState(
     updateDailyItemsConfigAction,
     initialState
@@ -113,6 +124,7 @@ export function SettingsForm({
   const [questions, setQuestions] =
     useState<Record<MuminunAuditKey, string>>(initialQuestions);
   const [rules, setRules] = useState<IbadahScoringRules>(initialScoringRules);
+  const [studyRules, setStudyRules] = useState<StudyScoringRules>(initialStudyScoringRules);
   const [dailyItems, setDailyItems] =
     useState<DailyItemConfig[]>(initialDailyItems);
   const [sadaqahDate, setSadaqahDate] = useState<string>(
@@ -595,6 +607,203 @@ export function SettingsForm({
               <Save className="w-4 h-4" />
             )}
             {rIsPending ? "Saving Rules..." : "Save Points & Optional Rules"}
+          </button>
+        </form>
+      </section>
+
+
+      {/* SECTION 3B: Study Rating Graph Points & Rules (Phase 3) */}
+      <section
+        id="study-scoring-rules"
+        className="card-crisp overflow-hidden bg-white"
+      >
+        <div className="bg-[#111111] text-white text-[11px] font-mono font-bold px-6 py-2 tracking-wider uppercase flex items-center justify-between">
+          <span>STUDY RATING GRAPH • +PTS / -PTS RULES (PHASE 3)</span>
+          <button
+            type="button"
+            onClick={() => setStudyRules({ ...DEFAULT_STUDY_SCORING_RULES })}
+            className="inline-flex items-center gap-1 text-[#FACC15] hover:underline cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            Reset Defaults
+          </button>
+        </div>
+
+        <form action={srFormAction} className="p-6 sm:p-7 space-y-5">
+          <p className="text-xs text-[#52525B]">
+            Customize how your Codeforces-style Study Rating Graph (starts at 600) awards{" "}
+            <strong className="text-[#15803D]">+pts</strong> for completed Todo tasks, target chunks, and uploaded HTML notes, and applies{" "}
+            <strong className="text-[#B91C1C]">-pts</strong> for missed planned tasks.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1">
+                Todo Completed (+pts)
+              </label>
+              <input
+                type="number"
+                name="study_taskDonePoints"
+                min={0}
+                max={200}
+                value={studyRules.taskDonePoints}
+                onChange={(e) =>
+                  setStudyRules((prev) => ({
+                    ...prev,
+                    taskDonePoints: Number(e.target.value) || 0,
+                  }))
+                }
+                className="input-minimal font-mono font-bold text-[#15803D]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1">
+                Missed Planned Todo (-pts)
+              </label>
+              <input
+                type="number"
+                name="study_taskMissPenalty"
+                min={0}
+                max={200}
+                value={studyRules.taskMissPenalty}
+                onChange={(e) =>
+                  setStudyRules((prev) => ({
+                    ...prev,
+                    taskMissPenalty: Number(e.target.value) || 0,
+                  }))
+                }
+                className="input-minimal font-mono font-bold text-[#B91C1C]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1">
+                Target Chunk Done (+pts)
+              </label>
+              <input
+                type="number"
+                name="study_chunkDonePoints"
+                min={0}
+                max={200}
+                value={studyRules.chunkDonePoints}
+                onChange={(e) =>
+                  setStudyRules((prev) => ({
+                    ...prev,
+                    chunkDonePoints: Number(e.target.value) || 0,
+                  }))
+                }
+                className="input-minimal font-mono font-bold text-[#15803D]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1">
+                HTML Note Upload (+pts)
+              </label>
+              <input
+                type="number"
+                name="study_htmlUploadBonus"
+                min={0}
+                max={200}
+                value={studyRules.htmlUploadBonus}
+                onChange={(e) =>
+                  setStudyRules((prev) => ({
+                    ...prev,
+                    htmlUploadBonus: Number(e.target.value) || 0,
+                  }))
+                }
+                className="input-minimal font-mono font-bold text-[#15803D]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1">
+                Daily Heatmap Goal (actions)
+              </label>
+              <input
+                type="number"
+                name="study_dailyGoalTasks"
+                min={1}
+                max={20}
+                value={studyRules.dailyGoalTasks}
+                onChange={(e) =>
+                  setStudyRules((prev) => ({
+                    ...prev,
+                    dailyGoalTasks: Number(e.target.value) || 1,
+                  }))
+                }
+                className="input-minimal font-mono font-bold"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1">
+                Zero Study Day Penalty (-pts)
+              </label>
+              <div className="flex items-center gap-2">
+                <input
+                  type="number"
+                  name="study_zeroStudyPenalty"
+                  min={0}
+                  max={200}
+                  disabled={studyRules.zeroStudyOptional}
+                  value={studyRules.zeroStudyOptional ? 0 : studyRules.zeroStudyPenalty}
+                  onChange={(e) =>
+                    setStudyRules((prev) => ({
+                      ...prev,
+                      zeroStudyPenalty: Number(e.target.value) || 0,
+                    }))
+                  }
+                  className="input-minimal font-mono font-bold text-[#B91C1C] disabled:opacity-40"
+                />
+                <label className="inline-flex items-center gap-1 text-[11px] font-mono shrink-0 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    name="study_zeroStudyOptional"
+                    checked={studyRules.zeroStudyOptional}
+                    onChange={(e) =>
+                      setStudyRules((prev) => ({
+                        ...prev,
+                        zeroStudyOptional: e.target.checked,
+                      }))
+                    }
+                    className="w-4 h-4 accent-[#16A34A]"
+                  />
+                  <span>Skip 0</span>
+                </label>
+              </div>
+            </div>
+          </div>
+
+          {srState.status !== "idle" && (
+            <div
+              className={`p-3 border text-xs font-semibold flex items-center gap-2 ${
+                srState.status === "saved"
+                  ? "bg-[#ECFDF3] border-[#16A34A] text-[#15803D]"
+                  : "bg-[#FEF2F2] border-[#DC2626] text-[#B91C1C]"
+              }`}
+            >
+              {srState.status === "saved" ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{srState.message}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={srIsPending}
+            className="btn-primary px-6 py-2.5 text-sm disabled:opacity-60"
+          >
+            {srIsPending ? (
+              <AlMuflihSpinner size="xs" invert />
+            ) : (
+              <Save className="w-4 h-4" />
+            )}
+            {srIsPending ? "Saving Study Rules..." : "Save Study Rating Rules"}
           </button>
         </form>
       </section>

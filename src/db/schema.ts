@@ -129,6 +129,8 @@ export const subjectCodeEnum = pgEnum("subject_code", [
   "bangla",
   "english",
   "gk",
+  "math",
+  "academic",
   "departmental",
   "other",
 ]);
@@ -199,6 +201,15 @@ export const userSettings = pgTable("user_settings", {
   ibadahScoringRules: jsonb("ibadah_scoring_rules").$type<
     Record<string, { donePoints: number; missPenalty: number; optional: boolean }>
   >(),
+  studyScoringRules: jsonb("study_scoring_rules").$type<{
+    taskDonePoints: number;
+    taskMissPenalty: number;
+    chunkDonePoints: number;
+    htmlUploadBonus: number;
+    dailyGoalTasks: number;
+    zeroStudyPenalty: number;
+    zeroStudyOptional: boolean;
+  }>(),
   dailyItemsConfig: jsonb("daily_items_config").$type<
     Array<{
       id: string;
@@ -305,13 +316,15 @@ export const syllabusNodes = pgTable(
     sortOrder: integer("sort_order").notNull().default(0),
 
     title: text("title").notNull(),
-    subjectCode: subjectCodeEnum("subject_code").notNull().default("departmental"),
+    subjectCode: subjectCodeEnum("subject_code").notNull().default("academic"),
     nodeType: nodeTypeEnum("node_type").notNull().default("topic"),
 
     // Only leaf nodes store status/leafProgress directly.
     // Parent & Exam percentages are ALWAYS calculated dynamically via Drizzle/SQL.
     status: topicStatusEnum("status").notNull().default("not_started"),
     leafProgress: integer("leaf_progress").notNull().default(0),
+    targetCount: integer("target_count").notNull().default(0),
+    targetUnit: text("target_unit").notNull().default("parts"), // 'parts' | 'sessions' | 'hours' | 'days'
     startDate: text("start_date"),
     deadline: text("deadline"),
     priority: priorityEnum("priority").notNull().default("medium"),
@@ -326,6 +339,82 @@ export const syllabusNodes = pgTable(
     index("syllabus_user_idx").on(table.userId),
     index("syllabus_user_parent_idx").on(table.userId, table.parentId),
     index("syllabus_user_path_idx").on(table.userId, table.path),
+  ]
+);
+
+// Phase 3: Auto-subdivided small target chunks per topic/branch
+export const syllabusChunks = pgTable(
+  "syllabus_chunks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id")
+      .notNull()
+      .references(() => syllabusNodes.id, { onDelete: "cascade" }),
+    chunkIndex: integer("chunk_index").notNull(),
+    title: text("title").notNull(),
+    isCompleted: boolean("is_completed").notNull().default(false),
+    completedDate: text("completed_date"), // YYYY-MM-DD logical date
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("syllabus_chunks_user_node_idx").on(table.userId, table.nodeId),
+    index("syllabus_chunks_user_date_idx").on(table.userId, table.completedDate),
+  ]
+);
+
+// Phase 3: Uploaded study HTML files per topic/branch (stored directly in Neon Postgres, $0 setup)
+export const syllabusHtmlFiles = pgTable(
+  "syllabus_html_files",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id")
+      .notNull()
+      .references(() => syllabusNodes.id, { onDelete: "cascade" }),
+    fileName: text("file_name").notNull(),
+    fileSize: integer("file_size").notNull(),
+    htmlContent: text("html_content").notNull(),
+    uploadedDate: text("uploaded_date").notNull(), // YYYY-MM-DD logical date
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("syllabus_html_user_node_idx").on(table.userId, table.nodeId),
+    index("syllabus_html_user_date_idx").on(table.userId, table.uploadedDate),
+  ]
+);
+
+// Phase 3: Today / Tomorrow Study Task Planner (Todo List)
+export const dailyStudyTasks = pgTable(
+  "daily_study_tasks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    taskDate: text("task_date").notNull(), // YYYY-MM-DD
+    rootNodeId: uuid("root_node_id").references(() => syllabusNodes.id, {
+      onDelete: "set null",
+    }),
+    branchNodeId: uuid("branch_node_id").references(() => syllabusNodes.id, {
+      onDelete: "set null",
+    }),
+    title: text("title").notNull(),
+    isCompleted: boolean("is_completed").notNull().default(false),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("study_tasks_user_date_idx").on(table.userId, table.taskDate),
+    index("study_tasks_user_branch_idx").on(table.userId, table.branchNodeId),
   ]
 );
 

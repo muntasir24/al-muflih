@@ -1,29 +1,19 @@
-import { requireOwner } from "@/lib/auth/owner";
-import { PhasePlaceholder } from "@/components/ui/PhasePlaceholder";
+import { getOwnerWithSettings } from "@/lib/auth/owner";
+import { getLogicalDateString } from "@/lib/utils";
+import { loadSyllabusWorkspace } from "@/lib/syllabus/server";
+import { SyllabusWorkspace } from "@/components/syllabus/SyllabusWorkspace";
 
 export const dynamic = "force-dynamic";
 
 export default async function SyllabusPage() {
-  await requireOwner();
+  const { owner, settings } = await getOwnerWithSettings();
 
-  return (
-    <PhasePlaceholder
-      phaseLabel="PHASE 3 • UPCOMING"
-      title="Hierarchical Syllabus Tree, Pomodoro & FSRS"
-      subtitle="Unlimited nested subjects (Bangla, English, GK, Departmental DLD), topic-linked Pomodoro logging, ts-fsrs Memory Health bars & compressed Mistake Notebook."
-      upcomingItems={[
-        "Unlimited nesting via hybrid parent_id + materialized path (e.g., Departmental -> DLD -> Sequential Circuits / Flip-Flops)",
-        "Markdown + KaTeX LaTeX formula sheets, deadlines, priority & confidence ratings",
-        "Integrated Pomodoro timer writing directly to topic minutes & today's heatmap",
-        "ts-fsrs spaced-repetition queue with Memory Health retrievability bars",
-        "Mistake Notebook with client-side WebP compression uploading to Neon Object Storage",
-      ]}
-      dbTablesReady={[
-        "syllabus_nodes",
-        "pomodoro_sessions",
-        "mistake_entries",
-        "fsrs_cards",
-      ]}
-    />
+  const todayLogical = getLogicalDateString(
+    settings.timezone,
+    settings.dayCutoffHour
   );
+
+  const initialData = await loadSyllabusWorkspace(owner.userId, todayLogical);
+
+  return <SyllabusWorkspace initialData={initialData} />;
 }

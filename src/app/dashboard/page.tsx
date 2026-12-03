@@ -29,7 +29,9 @@ import { db } from "@/db";
 import {
   dailyActivityScores,
   dailyIbadahLogs,
+  dailyStudyTasks,
   exams,
+  syllabusHtmlFiles,
   syllabusNodes,
 } from "@/db/schema";
 import { SeedButton } from "./SeedButton";
@@ -51,7 +53,7 @@ export default async function DashboardPage() {
   );
   const historyStart = subtractDaysIso(todayLogical, 125);
 
-  const [todayIbadahRows, scoreRows, nodeCountRows, examCountRows] =
+  const [todayIbadahRows, scoreRows, nodeCountRows, examCountRows, todayStudyTaskRows, htmlFileCountRows] =
     await Promise.all([
       db
         .select()
@@ -80,10 +82,26 @@ export default async function DashboardPage() {
         .select({ value: count() })
         .from(exams)
         .where(eq(exams.userId, owner.userId)),
+      db
+        .select({ isCompleted: dailyStudyTasks.isCompleted })
+        .from(dailyStudyTasks)
+        .where(
+          and(
+            eq(dailyStudyTasks.userId, owner.userId),
+            eq(dailyStudyTasks.taskDate, todayLogical)
+          )
+        ),
+      db
+        .select({ value: count() })
+        .from(syllabusHtmlFiles)
+        .where(eq(syllabusHtmlFiles.userId, owner.userId)),
     ]);
 
   const nodeCount = Number(nodeCountRows[0]?.value ?? 0);
   const examCount = Number(examCountRows[0]?.value ?? 0);
+  const todayTasksTotal = todayStudyTaskRows.length;
+  const todayTasksDone = todayStudyTaskRows.filter((t) => t.isCompleted).length;
+  const htmlFileCount = Number(htmlFileCountRows[0]?.value ?? 0);
 
   const row = todayIbadahRows[0];
   const todayLog: IbadahLogDTO = row
@@ -158,14 +176,14 @@ export default async function DashboardPage() {
     },
     {
       num: "02",
-      title: "Syllabus & FSRS",
-      metric: String(nodeCount),
-      unit: "/topics",
-      subtitle: "Bangla · English · GK · DLD",
-      desc: "Nested syllabus tree, KaTeX notes, integrated Pomodoro timer, FSRS recall & Mistake Notebook (Phase 3).",
+      title: "Syllabus & Study",
+      metric: String(Math.max(0, nodeCount - 6)),
+      unit: "/branches",
+      subtitle: `${todayTasksDone}/${todayTasksTotal} Todos Today · ${htmlFileCount} HTML Notes`,
+      desc: "6 root subjects, visual tree map, HTML note uploads, auto target chunks, daily todo planner & study rating graph.",
       href: "/syllabus",
       featured: false,
-      badge: null,
+      badge: "✓ LIVE • PHASE 3 v1",
     },
     {
       num: "03",
@@ -203,7 +221,7 @@ export default async function DashboardPage() {
         </h1>
 
         <p className="mt-2 text-sm sm:text-base text-[#52525B]">
-          Phase 2 Daily Ibadah is live — minimal Surah Al-Mu&apos;minun (23:1–11) covenant tracker, Codeforces rating graph &amp; heatmap.
+          Phase 2 Daily Ibadah &amp; Phase 3 Syllabus Tree, HTML Notes, Target Chunks &amp; Study Rating Graph are live.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
