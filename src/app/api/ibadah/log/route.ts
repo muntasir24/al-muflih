@@ -18,6 +18,7 @@ import {
   createEmptyIbadahLog,
   DEFAULT_MUMINUN_AUDIT,
   normalizeMuminunAudit,
+  normalizeScoringRules,
   type IbadahLogDTO,
 } from "@/lib/ibadah/types";
 
@@ -249,9 +250,9 @@ export async function PATCH(request: NextRequest) {
             updatedAt: now,
           })
           .where(eq(userSettings.userId, owner.userId))
-          .returning({ lastSadaqahDate: userSettings.lastSadaqahDate })
+          .returning({ lastSadaqahDate: userSettings.lastSadaqahDate, ibadahScoringRules: userSettings.ibadahScoringRules })
       : db
-          .select({ lastSadaqahDate: userSettings.lastSadaqahDate })
+          .select({ lastSadaqahDate: userSettings.lastSadaqahDate, ibadahScoringRules: userSettings.ibadahScoringRules })
           .from(userSettings)
           .where(eq(userSettings.userId, owner.userId))
           .limit(1),
@@ -264,7 +265,8 @@ export async function PATCH(request: NextRequest) {
     data.logDate
   ).active;
   const hasQuranToday = Number(quranCountRows[0]?.value ?? 0) > 0;
-  const breakdown = computeIbadahScore(savedDto, hasQuranToday, sadaqahActive);
+  const rules = normalizeScoringRules(settingsRows[0]?.ibadahScoringRules);
+  const breakdown = computeIbadahScore(savedDto, hasQuranToday, sadaqahActive, rules);
   const muminunStats = computeMuminunStats(savedDto.muminunAudit, sadaqahActive);
 
   const [activityRow] = await db

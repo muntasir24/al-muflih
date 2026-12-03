@@ -1,20 +1,29 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { CheckCircle2, AlertCircle, Save, RotateCcw } from "lucide-react";
+import { CheckCircle2, AlertCircle, Save, RotateCcw, Lock } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import {
+  DEFAULT_IBADAH_SCORING_RULES,
   DEFAULT_MUMINUN_QUESTIONS,
+  IBADAH_RULE_LABELS,
+  type IbadahLogDTO,
+  type IbadahRuleKey,
+  type IbadahScoringRules,
   type MuminunAuditKey,
+  type PrayerKey,
 } from "@/lib/ibadah/types";
 import {
+  updateLockedAnswersAction,
   updateMuminunQuestionsAction,
+  updateScoringRulesAction,
   updateUserSettingsAction,
   type SettingsActionState,
 } from "./actions";
 
 interface SettingsFormProps {
   email: string;
+  todayLogical: string;
   initial: {
     displayName: string;
     city: string;
@@ -24,8 +33,11 @@ interface SettingsFormProps {
     calculationMethod: number;
     dayCutoffHour: number;
     ramadanMode: boolean;
+    lastSadaqahDate: string;
   };
   initialQuestions: Record<MuminunAuditKey, string>;
+  initialScoringRules: IbadahScoringRules;
+  initialTodayLog: IbadahLogDTO;
 }
 
 const initialState: SettingsActionState = {
@@ -36,16 +48,32 @@ const initialState: SettingsActionState = {
 const QUESTION_FIELDS: Array<{ key: MuminunAuditKey; label: string }> = [
   { key: "khushuSalah", label: "Ayah 23:2 — Khushu in 5 Wakt Salah" },
   { key: "avoidIdleTalk", label: "Ayah 23:3 — Avoiding Idle Talk" },
-  { key: "monthlySadaqah", label: "Ayah 23:4 — Monthly Sadaqah / Zakah (30-day lock)" },
+  {
+    key: "monthlySadaqah",
+    label: "Ayah 23:4 — Monthly Sadaqah / Zakah (30-day lock)",
+  },
   { key: "guardChastity", label: "Ayah 23:5–7 — Guarding Gaze & Chastity" },
   { key: "trustsCovenants", label: "Ayah 23:8 — Trusts & Covenants" },
   { key: "guardPrayers", label: "Ayah 23:9 — Guarding All 5 Prayers" },
 ];
 
+const PRAYER_LIST: Array<{ key: PrayerKey; label: string }> = [
+  { key: "fajr", label: "Fajr" },
+  { key: "dhuhr", label: "Dhuhr" },
+  { key: "asr", label: "Asr" },
+  { key: "maghrib", label: "Maghrib" },
+  { key: "isha", label: "Isha" },
+];
+
+const RULE_KEYS = Object.keys(DEFAULT_IBADAH_SCORING_RULES) as IbadahRuleKey[];
+
 export function SettingsForm({
   email,
+  todayLogical,
   initial,
   initialQuestions,
+  initialScoringRules,
+  initialTodayLog,
 }: SettingsFormProps) {
   const [state, formAction, isPending] = useActionState(
     updateUserSettingsAction,
@@ -55,176 +83,291 @@ export function SettingsForm({
     updateMuminunQuestionsAction,
     initialState
   );
+  const [rState, rFormAction, rIsPending] = useActionState(
+    updateScoringRulesAction,
+    initialState
+  );
+  const [lState, lFormAction, lIsPending] = useActionState(
+    updateLockedAnswersAction,
+    initialState
+  );
 
   const [questions, setQuestions] =
     useState<Record<MuminunAuditKey, string>>(initialQuestions);
+  const [rules, setRules] = useState<IbadahScoringRules>(initialScoringRules);
+  const [sadaqahDate, setSadaqahDate] = useState<string>(
+    initial.lastSadaqahDate
+  );
 
   return (
     <div className="space-y-8">
-      {/* Card 1: General Ibadah & Prayer Preferences */}
-      <div className="card-featured overflow-hidden">
+      {/* SECTION 1: Edit Today's Locked YES/NO Answers & Sadaqah Paid Status */}
+      <section
+        id="locked-answers"
+        className="card-featured overflow-hidden bg-white"
+      >
         <div className="bg-[#16A34A] text-white text-[11px] font-mono font-bold px-6 py-2 tracking-wider uppercase border-b border-[#111111] flex items-center justify-between">
-          <span>★ WORKSPACE PREFERENCES</span>
-          <span>{email}</span>
+          <span className="inline-flex items-center gap-1.5">
+            <Lock className="w-3.5 h-3.5" />
+            EDIT TODAY&apos;S LOCKED YES / NO ANSWERS ({todayLogical})
+          </span>
+          <span>ANTI-ACCIDENTAL CLICK OVERRIDE</span>
         </div>
 
-        <div className="p-6 sm:p-8">
-          <div className="pb-4 mb-6 border-b border-[#E4E4DF]">
-            <h1 className="text-2xl font-extrabold text-[#111111]">
-              Ibadah &amp; Prayer Settings
-            </h1>
-            <p className="text-xs text-[#52525B] mt-1">
-              Changes save directly to your{" "}
-              <code className="font-mono">user_settings</code> table in Neon
-              PostgreSQL 18.
-            </p>
+        <form action={lFormAction} className="p-6 sm:p-7 space-y-5">
+          <input type="hidden" name="logDate" value={todayLogical} />
+          <p className="text-xs text-[#52525B]">
+            Once you mark YES or NO on <code className="font-mono">/ibadah</code>, answers lock to prevent accidental taps. Override any answer, prayer status, or your 30-day Sadaqah/Zakah Paid date here.
+          </p>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {QUESTION_FIELDS.map((f) => (
+              <div key={f.key}>
+                <label className="block text-[11px] font-mono uppercase text-[#52525B] mb-1">
+                  {f.label}
+                </label>
+                <select
+                  name={`ans_${f.key}`}
+                  defaultValue={initialTodayLog.muminunAudit[f.key] ?? ""}
+                  className="input-minimal text-xs font-mono"
+                >
+                  <option value="">Unanswered (Unlocked)</option>
+                  <option value="yes">YES (Locked)</option>
+                  <option value="no">NO (Locked)</option>
+                </select>
+              </div>
+            ))}
           </div>
 
-          <form action={formAction} className="space-y-6">
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
-                  Display Name
-                </label>
-                <input
-                  name="displayName"
-                  defaultValue={initial.displayName}
-                  required
-                  className="input-minimal"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
-                  Timezone
-                </label>
-                <input
-                  name="timezone"
-                  defaultValue={initial.timezone}
-                  required
-                  className="input-minimal font-mono"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
-                  City (for AlAdhan Prayer Times)
-                </label>
-                <input
-                  name="city"
-                  defaultValue={initial.city}
-                  required
-                  className="input-minimal"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
-                  Country
-                </label>
-                <input
-                  name="country"
-                  defaultValue={initial.country}
-                  required
-                  className="input-minimal"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
-                  Asr Juristic Method (Madhab)
-                </label>
-                <select
-                  name="madhab"
-                  defaultValue={initial.madhab}
-                  className="input-minimal"
-                >
-                  <option value="hanafi">Hanafi (Bangladesh Default)</option>
-                  <option value="shafi">Shafi / Standard</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
-                  Prayer Calculation Method
-                </label>
-                <select
-                  name="calculationMethod"
-                  defaultValue={String(initial.calculationMethod)}
-                  className="input-minimal"
-                >
-                  <option value="1">1 — Univ. of Islamic Sciences, Karachi</option>
-                  <option value="3">3 — Muslim World League</option>
-                  <option value="4">4 — Umm Al-Qura, Makkah</option>
-                  <option value="2">2 — ISNA</option>
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
-                  Late-Night Day Cutoff Hour (0–6 AM)
-                </label>
-                <input
-                  type="number"
-                  name="dayCutoffHour"
-                  defaultValue={initial.dayCutoffHour}
-                  min={0}
-                  max={6}
-                  className="input-minimal font-mono"
-                />
-              </div>
-
-              <div className="flex items-end pb-2">
-                <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    name="ramadanMode"
-                    defaultChecked={initial.ramadanMode}
-                    className="w-4 h-4 accent-[#16A34A]"
-                  />
-                  <span className="text-sm font-bold text-[#111111]">
-                    Enable Ramadan Mode
-                  </span>
-                </label>
-              </div>
+          <div className="pt-3 border-t border-[#E4E4DF]">
+            <div className="text-[11px] font-mono uppercase text-[#52525B] mb-2">
+              Today&apos;s 5 Wakt Salah Breakdown
             </div>
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+              {PRAYER_LIST.map((p) => (
+                <div key={p.key}>
+                  <label className="block text-[10px] font-mono font-bold uppercase text-[#111111] mb-1">
+                    {p.label}
+                  </label>
+                  <select
+                    name={`prayer_${p.key}`}
+                    defaultValue={initialTodayLog[p.key]}
+                    className="input-minimal text-xs font-mono py-1.5"
+                  >
+                    <option value="none">Unset</option>
+                    <option value="on_time">Prayed ✓</option>
+                    <option value="masjid">Masjid ★</option>
+                    <option value="qada">Qada</option>
+                    <option value="missed">Missed ✕</option>
+                  </select>
+                </div>
+              ))}
+            </div>
+          </div>
 
-            {state.status !== "idle" && (
-              <div
-                className={`p-3 border text-xs font-semibold flex items-center gap-2 ${
-                  state.status === "saved"
-                    ? "bg-[#ECFDF3] border-[#16A34A] text-[#15803D]"
-                    : "bg-[#FEF2F2] border-[#DC2626] text-[#B91C1C]"
-                }`}
-              >
-                {state.status === "saved" ? (
-                  <CheckCircle2 className="w-4 h-4 shrink-0" />
-                ) : (
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                )}
-                <span>{state.message}</span>
-              </div>
-            )}
-
-            <div className="pt-2">
+          <div className="pt-3 border-t border-[#E4E4DF] flex flex-wrap items-end gap-3">
+            <div className="flex-1 min-w-[200px]">
+              <label className="block text-[11px] font-mono uppercase text-[#52525B] mb-1">
+                Monthly Sadaqah / Zakah Paid Date (Stays &ldquo;Paid&rdquo; for 30 Days)
+              </label>
+              <input
+                type="date"
+                name="lastSadaqahDate"
+                value={sadaqahDate}
+                onChange={(e) => setSadaqahDate(e.target.value)}
+                className="input-minimal font-mono text-xs"
+              />
+            </div>
+            {sadaqahDate && (
               <button
-                type="submit"
-                disabled={isPending}
-                className="btn-primary px-6 py-2.5 text-sm disabled:opacity-60"
+                type="button"
+                onClick={() => setSadaqahDate("")}
+                className="btn-outline-ink px-3 py-2 text-xs"
               >
-                {isPending ? (
-                  <AlMuflihSpinner size="xs" invert />
-                ) : (
-                  <Save className="w-4 h-4" />
-                )}
-                {isPending ? "Saving..." : "Save Preferences"}
+                Clear Paid Status
               </button>
-            </div>
-          </form>
-        </div>
-      </div>
+            )}
+          </div>
 
-      {/* Card 2: Separate Editable Surah Al-Mu'minun Questions Section */}
+          {lState.status !== "idle" && (
+            <div
+              className={`p-3 border text-xs font-semibold flex items-center gap-2 ${
+                lState.status === "saved"
+                  ? "bg-[#ECFDF3] border-[#16A34A] text-[#15803D]"
+                  : "bg-[#FEF2F2] border-[#DC2626] text-[#B91C1C]"
+              }`}
+            >
+              {lState.status === "saved" ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{lState.message}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={lIsPending}
+            className="btn-primary px-6 py-2.5 text-sm disabled:opacity-60"
+          >
+            {lIsPending ? (
+              <AlMuflihSpinner size="xs" invert />
+            ) : (
+              <Save className="w-4 h-4" />
+            )}
+            {lIsPending ? "Updating..." : "Update Locked Answers"}
+          </button>
+        </form>
+      </section>
+
+      {/* SECTION 2: Custom Ibadah Points & Optional / Mandatory Rules */}
+      <section
+        id="scoring-rules"
+        className="card-crisp overflow-hidden bg-white"
+      >
+        <div className="bg-[#111111] text-white text-[11px] font-mono font-bold px-6 py-2 tracking-wider uppercase flex items-center justify-between">
+          <span>IBADAH POINTS &amp; OPTIONAL RULES (CODEFORCES RATING ENGINE)</span>
+          <button
+            type="button"
+            onClick={() => setRules({ ...DEFAULT_IBADAH_SCORING_RULES })}
+            className="inline-flex items-center gap-1 text-[#FACC15] hover:underline cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            Reset Defaults
+          </button>
+        </div>
+
+        <form action={rFormAction} className="p-6 sm:p-7 space-y-5">
+          <p className="text-xs text-[#52525B]">
+            Configure how many points each Ibadah adds when <strong>Done (+pts)</strong> and subtracts when <strong>Not Done (-pts)</strong>. Check <strong>Optional</strong> to make an item award <strong>0</strong> (no negative penalty) when skipped, while still giving bonus points when done!
+          </p>
+
+          <div className="overflow-x-auto border border-[#111111]">
+            <table className="w-full text-xs text-left border-collapse">
+              <thead>
+                <tr className="bg-[#FBFBF8] border-b-2 border-[#111111] font-mono text-[10px] uppercase text-[#52525B]">
+                  <th className="py-2.5 px-3">Ibadah Item</th>
+                  <th className="py-2.5 px-3 w-28">Done (+pts)</th>
+                  <th className="py-2.5 px-3 w-32">Not Done (-pts)</th>
+                  <th className="py-2.5 px-3 w-28 text-center">Optional?</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#E4E4DF]">
+                {RULE_KEYS.map((key) => {
+                  const meta = IBADAH_RULE_LABELS[key];
+                  const rule = rules[key];
+                  return (
+                    <tr key={key} className="hover:bg-[#FBFBF8]">
+                      <td className="py-2 px-3">
+                        <div className="font-bold text-[#111111]">
+                          {meta.label}
+                        </div>
+                        <div className="text-[10px] font-mono text-[#52525B]">
+                          {meta.group}
+                        </div>
+                      </td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="number"
+                          name={`rule_done_${key}`}
+                          min={0}
+                          max={200}
+                          value={rule.donePoints}
+                          onChange={(e) =>
+                            setRules((prev) => ({
+                              ...prev,
+                              [key]: {
+                                ...prev[key],
+                                donePoints: Number(e.target.value) || 0,
+                              },
+                            }))
+                          }
+                          className="input-minimal font-mono text-xs py-1 px-2 text-[#15803D] font-bold"
+                        />
+                      </td>
+                      <td className="py-2 px-3">
+                        <input
+                          type="number"
+                          name={`rule_miss_${key}`}
+                          min={0}
+                          max={200}
+                          value={rule.optional ? 0 : rule.missPenalty}
+                          disabled={rule.optional}
+                          onChange={(e) =>
+                            setRules((prev) => ({
+                              ...prev,
+                              [key]: {
+                                ...prev[key],
+                                missPenalty: Number(e.target.value) || 0,
+                              },
+                            }))
+                          }
+                          className="input-minimal font-mono text-xs py-1 px-2 text-[#B91C1C] font-bold disabled:opacity-40 disabled:bg-[#F1F2EE]"
+                        />
+                      </td>
+                      <td className="py-2 px-3 text-center">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer font-mono text-[11px]">
+                          <input
+                            type="checkbox"
+                            name={`rule_opt_${key}`}
+                            checked={rule.optional}
+                            onChange={(e) =>
+                              setRules((prev) => ({
+                                ...prev,
+                                [key]: {
+                                  ...prev[key],
+                                  optional: e.target.checked,
+                                },
+                              }))
+                            }
+                            className="w-4 h-4 accent-[#16A34A]"
+                          />
+                          <span className="text-[#52525B]">
+                            {rule.optional ? "0 skip" : "Req"}
+                          </span>
+                        </label>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+
+          {rState.status !== "idle" && (
+            <div
+              className={`p-3 border text-xs font-semibold flex items-center gap-2 ${
+                rState.status === "saved"
+                  ? "bg-[#ECFDF3] border-[#16A34A] text-[#15803D]"
+                  : "bg-[#FEF2F2] border-[#DC2626] text-[#B91C1C]"
+              }`}
+            >
+              {rState.status === "saved" ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{rState.message}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={rIsPending}
+            className="btn-primary px-6 py-2.5 text-sm disabled:opacity-60"
+          >
+            {rIsPending ? (
+              <AlMuflihSpinner size="xs" invert />
+            ) : (
+              <Save className="w-4 h-4" />
+            )}
+            {rIsPending ? "Saving Rules..." : "Save Points & Optional Rules"}
+          </button>
+        </form>
+      </section>
+
+      {/* SECTION 3: Editable Surah Al-Mu'minun Questions */}
       <section
         id="muminun-questions"
         className="card-crisp overflow-hidden bg-white"
@@ -241,11 +384,7 @@ export function SettingsForm({
           </button>
         </div>
 
-        <form action={qFormAction} className="p-6 sm:p-8 space-y-5">
-          <p className="text-xs text-[#52525B]">
-            Customize the exact self-accountability questions shown under each Ayah of Surah Al-Mu&apos;minun on your Daily Ibadah dashboard (English or Bangla).
-          </p>
-
+        <form action={qFormAction} className="p-6 sm:p-7 space-y-5">
           <div className="space-y-4">
             {QUESTION_FIELDS.map((field) => (
               <div key={field.key}>
@@ -287,20 +426,166 @@ export function SettingsForm({
             </div>
           )}
 
-          <div className="pt-1">
-            <button
-              type="submit"
-              disabled={qIsPending}
-              className="btn-primary px-6 py-2.5 text-sm disabled:opacity-60"
-            >
-              {qIsPending ? (
-                <AlMuflihSpinner size="xs" invert />
-              ) : (
-                <Save className="w-4 h-4" />
-              )}
-              {qIsPending ? "Saving Questions..." : "Save Audit Questions"}
-            </button>
+          <button
+            type="submit"
+            disabled={qIsPending}
+            className="btn-primary px-6 py-2.5 text-sm disabled:opacity-60"
+          >
+            {qIsPending ? (
+              <AlMuflihSpinner size="xs" invert />
+            ) : (
+              <Save className="w-4 h-4" />
+            )}
+            {qIsPending ? "Saving Questions..." : "Save Audit Questions"}
+          </button>
+        </form>
+      </section>
+
+      {/* SECTION 4: General Prayer & Location Preferences */}
+      <section className="card-crisp overflow-hidden bg-white">
+        <div className="bg-[#FBFBF8] text-[#111111] text-[11px] font-mono font-bold px-6 py-2 tracking-wider uppercase border-b border-[#111111] flex items-center justify-between">
+          <span>GENERAL PRAYER &amp; LOCATION PREFERENCES</span>
+          <span>{email}</span>
+        </div>
+
+        <form action={formAction} className="p-6 sm:p-7 space-y-6">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
+                Display Name
+              </label>
+              <input
+                name="displayName"
+                defaultValue={initial.displayName}
+                required
+                className="input-minimal"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
+                Timezone
+              </label>
+              <input
+                name="timezone"
+                defaultValue={initial.timezone}
+                required
+                className="input-minimal font-mono"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
+                City (for AlAdhan Prayer Times)
+              </label>
+              <input
+                name="city"
+                defaultValue={initial.city}
+                required
+                className="input-minimal"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
+                Country
+              </label>
+              <input
+                name="country"
+                defaultValue={initial.country}
+                required
+                className="input-minimal"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
+                Asr Juristic Method (Madhab)
+              </label>
+              <select
+                name="madhab"
+                defaultValue={initial.madhab}
+                className="input-minimal"
+              >
+                <option value="hanafi">Hanafi (Bangladesh Default)</option>
+                <option value="shafi">Shafi / Standard</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
+                Prayer Calculation Method
+              </label>
+              <select
+                name="calculationMethod"
+                defaultValue={String(initial.calculationMethod)}
+                className="input-minimal"
+              >
+                <option value="1">1 — Univ. of Islamic Sciences, Karachi</option>
+                <option value="3">3 — Muslim World League</option>
+                <option value="4">4 — Umm Al-Qura, Makkah</option>
+                <option value="2">2 — ISNA</option>
+              </select>
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
+                Late-Night Day Cutoff Hour (0–6 AM)
+              </label>
+              <input
+                type="number"
+                name="dayCutoffHour"
+                defaultValue={initial.dayCutoffHour}
+                min={0}
+                max={6}
+                className="input-minimal font-mono"
+              />
+            </div>
+
+            <div className="flex items-end pb-2">
+              <label className="inline-flex items-center gap-2.5 cursor-pointer select-none">
+                <input
+                  type="checkbox"
+                  name="ramadanMode"
+                  defaultChecked={initial.ramadanMode}
+                  className="w-4 h-4 accent-[#16A34A]"
+                />
+                <span className="text-sm font-bold text-[#111111]">
+                  Enable Ramadan Mode
+                </span>
+              </label>
+            </div>
           </div>
+
+          {state.status !== "idle" && (
+            <div
+              className={`p-3 border text-xs font-semibold flex items-center gap-2 ${
+                state.status === "saved"
+                  ? "bg-[#ECFDF3] border-[#16A34A] text-[#15803D]"
+                  : "bg-[#FEF2F2] border-[#DC2626] text-[#B91C1C]"
+              }`}
+            >
+              {state.status === "saved" ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{state.message}</span>
+            </div>
+          )}
+
+          <button
+            type="submit"
+            disabled={isPending}
+            className="btn-primary px-6 py-2.5 text-sm disabled:opacity-60"
+          >
+            {isPending ? (
+              <AlMuflihSpinner size="xs" invert />
+            ) : (
+              <Save className="w-4 h-4" />
+            )}
+            {isPending ? "Saving..." : "Save Preferences"}
+          </button>
         </form>
       </section>
     </div>

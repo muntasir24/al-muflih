@@ -20,6 +20,7 @@ import {
 import {
   createEmptyIbadahLog,
   normalizeMuminunAudit,
+  normalizeScoringRules,
   type IbadahLogDTO,
 } from "@/lib/ibadah/types";
 import { db } from "@/db";
@@ -121,7 +122,7 @@ export default async function DashboardPage() {
     settings.lastSadaqahDate,
     todayLogical
   ).active;
-  const ibadahBreakdown = computeIbadahScore(todayLog, false, sadaqahActive);
+  const ibadahBreakdown = computeIbadahScore(todayLog, false, sadaqahActive, normalizeScoringRules(settings.ibadahScoringRules));
 
   const streak = computeForgivingStreak(
     scoreRows.map((s) => ({

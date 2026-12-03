@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
 import {
   Check,
@@ -8,6 +9,7 @@ import {
   Flame,
   Settings2,
   ShieldCheck,
+  Lock,
 } from "lucide-react";
 import {
   computeMuminunStats,
@@ -33,7 +35,6 @@ interface SurahMuminunAuditProps {
   muminunStreak: number;
   onSetAnswer: (key: MuminunAuditKey, val: AuditAnswer) => void;
   onTogglePrayer: (prayer: PrayerKey, prayed: boolean) => void;
-  onMarkAllYes: () => void;
 }
 
 interface AyahItem {
@@ -128,9 +129,12 @@ export function SurahMuminunAudit({
   muminunStreak,
   onSetAnswer,
   onTogglePrayer,
-  onMarkAllYes,
 }: SurahMuminunAuditProps) {
   const { lang } = useUiLanguage();
+  // Local state so after pressing NO on Ayah 2, user can pick which prayers were done, then lock it!
+  const [salahPickerOpenForDate, setSalahPickerOpenForDate] = useState<
+    string | null
+  >(null);
 
   const sadaqahWindow = getSadaqahWindowInfo(lastSadaqahDate, log.logDate);
   const stats = computeMuminunStats(log.muminunAudit, sadaqahWindow.active);
@@ -161,25 +165,18 @@ export function SurahMuminunAudit({
           <span className="px-2.5 py-1 bg-white text-[#111111] border-2 border-[#111111] font-mono text-xs font-extrabold">
             {stats.yesCount}/{MUMINUN_TOTAL} YES · {fardCount}/5 WAKT
           </span>
-          <button
-            type="button"
-            onClick={onMarkAllYes}
-            className="px-2.5 py-1 bg-[#FACC15] text-[#111111] border-2 border-[#111111] text-xs font-bold cursor-pointer hover:brightness-95 transition-all"
-          >
-            All 6 Yes ✓
-          </button>
           <Link
-            href="/settings#muminun-questions"
+            href="/settings#locked-answers"
             className="inline-flex items-center gap-1 px-2.5 py-1 bg-[#111111] text-white border border-white/30 text-[11px] font-mono font-bold hover:bg-black/80"
-            title="Edit audit questions in Settings"
+            title="Edit locked answers, points, or questions in Settings"
           >
             <Settings2 className="w-3 h-3" />
-            <span>Edit Qs</span>
+            <span>Edit in Settings</span>
           </Link>
         </div>
       </div>
 
-      {/* Compact 6-Segment Codeforces-Style Daily Progress Strip */}
+      {/* Compact 6-Segment Daily Progress Strip */}
       <div className="px-4 sm:px-5 py-2.5 bg-[#FBFBF8] border-b border-[#E4E4DF]">
         <div className="grid grid-cols-6 gap-1.5">
           {AYAH_ITEMS.map((item) => {
@@ -212,15 +209,21 @@ export function SurahMuminunAudit({
           const isAutoSadaqah =
             Boolean(item.isMonthly) && rawVal !== "no" && sadaqahWindow.active;
           const effVal: AuditAnswer = isAutoSadaqah ? "yes" : rawVal;
+          const isLocked = effVal !== null;
 
           const questionText =
             customQuestions?.[item.key]?.trim() ||
             DEFAULT_MUMINUN_QUESTIONS[item.key];
 
+          const showSalahPicker =
+            item.isSalahAudit &&
+            effVal === "no" &&
+            salahPickerOpenForDate === log.logDate;
+
           return (
             <div
               key={item.key}
-              className={`p-3.5 border-2 transition-colors flex flex-col justify-between gap-2.5 ${
+              className={`p-4 border-2 transition-colors flex flex-col justify-between gap-3 ${
                 effVal === "yes"
                   ? "bg-[#ECFDF3] border-[#16A34A]"
                   : effVal === "no"
@@ -228,26 +231,24 @@ export function SurahMuminunAudit({
                   : "bg-white border-[#E4E4DF] hover:border-[#111111]"
               }`}
             >
-              {/* Compact Verse Block: Big English + Smaller Arabic + Bangla Uchharon */}
+              {/* Verse Block: Big English + Smaller Arabic + Bangla Uchharon */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
                   <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#FBFBF8] border border-[#111111] text-[#111111]">
-                    {item.ayahRef}
+                    AYAH {item.ayahRef}
                   </span>
                   {item.isMonthly && sadaqahWindow.active && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono font-bold bg-[#FACC15] border border-[#111111] text-[#111111]">
                       <ShieldCheck className="w-3 h-3" />
-                      30d Active ({sadaqahWindow.daysRemaining}d left)
+                      30d Paid ({sadaqahWindow.daysRemaining}d left)
                     </span>
                   )}
                 </div>
 
-                {/* Big Bold English */}
                 <p className="text-sm sm:text-base font-extrabold text-[#111111] leading-snug">
                   {item.english}
                 </p>
 
-                {/* Smaller Crisp Arabic */}
                 <p
                   dir="rtl"
                   className="font-arabic text-base sm:text-lg leading-[1.85] text-right text-[#111111]"
@@ -255,7 +256,6 @@ export function SurahMuminunAudit({
                   {item.arabic}
                 </p>
 
-                {/* Bangla Uchharon */}
                 <p className="font-bangla text-[11px] text-[#52525B]">
                   উচ্চারণ: {item.uchharonBn}
                 </p>
@@ -287,82 +287,131 @@ export function SurahMuminunAudit({
                 )}
               </div>
 
-              {/* Editable Question + Explicit YES / NO Buttons */}
-              <div className="pt-2 border-t border-[#E4E4DF]/80 space-y-2">
-                <p className="text-xs font-bold text-[#111111] font-bangla leading-snug">
+              {/* Big Question Font + Lock-on-Click YES/NO */}
+              <div className="pt-2.5 border-t border-[#E4E4DF]/90 space-y-2.5">
+                <p className="text-sm sm:text-base font-extrabold text-[#111111] font-bangla leading-snug">
                   {questionText}
                 </p>
 
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSetAnswer(item.key, effVal === "yes" ? null : "yes")
-                    }
-                    className={`py-1.5 px-3 text-xs font-mono font-extrabold border-2 flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                      effVal === "yes"
-                        ? "bg-[#16A34A] text-white border-[#111111] shadow-[2px_2px_0px_#111111]"
-                        : "bg-white text-[#111111] border-[#111111] hover:bg-[#ECFDF3]"
-                    }`}
-                  >
-                    <Check className="w-3.5 h-3.5" />
-                    <span>YES</span>
-                  </button>
+                {!isLocked ? (
+                  <div className="grid grid-cols-2 gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onSetAnswer(item.key, "yes")}
+                      className="py-2 px-3 text-xs font-mono font-extrabold border-2 bg-white text-[#111111] border-[#111111] hover:bg-[#16A34A] hover:text-white flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <Check className="w-4 h-4" />
+                      <span>YES</span>
+                    </button>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onSetAnswer(item.key, effVal === "no" ? null : "no")
-                    }
-                    className={`py-1.5 px-3 text-xs font-mono font-extrabold border-2 flex items-center justify-center gap-1.5 cursor-pointer transition-all ${
-                      effVal === "no"
-                        ? "bg-[#DC2626] text-white border-[#111111] shadow-[2px_2px_0px_#111111]"
-                        : "bg-white text-[#111111] border-[#111111] hover:bg-[#FEF2F2]"
-                    }`}
-                  >
-                    <X className="w-3.5 h-3.5" />
-                    <span>NO</span>
-                  </button>
-                </div>
-
-                {/* Ayah 2 Smart Follow-Up: When NO is pressed, ask which Salah was prayed & which was missed */}
-                {item.isSalahAudit && effVal === "no" && (
-                  <div className="mt-2 p-2.5 bg-white border-2 border-[#111111] space-y-2">
-                    <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#111111]">
-                      <span>
-                        {lang === "en"
-                          ? "Which Salah did you pray today?"
-                          : "কোন কোন ওয়াক্ত নামাজ পড়েছেন?"}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onSetAnswer(item.key, "no");
+                        if (item.isSalahAudit) {
+                          setSalahPickerOpenForDate(log.logDate);
+                        }
+                      }}
+                      className="py-2 px-3 text-xs font-mono font-extrabold border-2 bg-white text-[#111111] border-[#111111] hover:bg-[#DC2626] hover:text-white flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+                    >
+                      <X className="w-4 h-4" />
+                      <span>NO</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="space-y-2">
+                    <div
+                      className={`px-3 py-2 border-2 border-[#111111] flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold ${
+                        effVal === "yes"
+                          ? "bg-[#16A34A] text-white"
+                          : "bg-[#DC2626] text-white"
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Lock className="w-3.5 h-3.5" />
+                        {item.isMonthly && effVal === "yes"
+                          ? `YOU PAID! (${sadaqahWindow.daysRemaining || 30}d active)`
+                          : effVal === "yes"
+                          ? "MARKED YES · LOCKED"
+                          : `MARKED NO${
+                              item.isSalahAudit ? ` (${fardCount}/5 WAKT)` : ""
+                            } · LOCKED`}
                       </span>
-                      <span className="text-[#16A34A]">{fardCount}/5</span>
+                      <Link
+                        href="/settings#locked-answers"
+                        className="underline text-[11px] hover:opacity-85"
+                      >
+                        Edit in Settings
+                      </Link>
                     </div>
-                    <div className="grid grid-cols-5 gap-1">
-                      {PRAYER_KEYS.map((pk) => {
-                        const prayed = isPrayerCompleted(log[pk]);
-                        return (
-                          <button
-                            key={pk}
-                            type="button"
-                            onClick={() => onTogglePrayer(pk, !prayed)}
-                            className={`py-1.5 px-1 text-[10px] font-mono font-bold border text-center cursor-pointer transition-colors ${
-                              prayed
-                                ? "bg-[#16A34A] text-white border-[#111111]"
-                                : "bg-[#FEF2F2] text-[#B91C1C] border-[#DC2626]"
-                            }`}
-                            title={
-                              prayed
-                                ? `${PRAYER_SHORT[pk].en}: Prayed (click to mark missed)`
-                                : `${PRAYER_SHORT[pk].en}: Missed (click to mark prayed)`
-                            }
-                          >
-                            <div>{lang === "en" ? PRAYER_SHORT[pk].en : PRAYER_SHORT[pk].bn}</div>
-                            <div className="text-[9px] opacity-90">
-                              {prayed ? "✓" : "✕"}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
+
+                    {/* Ayah 2 NO -> Pick which Salah prayed/missed, then confirm & lock */}
+                    {showSalahPicker && (
+                      <div className="p-2.5 bg-white border-2 border-[#111111] space-y-2">
+                        <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#111111]">
+                          <span>
+                            {lang === "en"
+                              ? "Tap the Salahs you prayed today:"
+                              : "যে ওয়াক্তগুলো পড়েছেন সেগুলোতে ট্যাপ করুন:"}
+                          </span>
+                          <span className="text-[#16A34A]">{fardCount}/5</span>
+                        </div>
+                        <div className="grid grid-cols-5 gap-1">
+                          {PRAYER_KEYS.map((pk) => {
+                            const prayed = isPrayerCompleted(log[pk]);
+                            return (
+                              <button
+                                key={pk}
+                                type="button"
+                                onClick={() => onTogglePrayer(pk, !prayed)}
+                                className={`py-1.5 px-1 text-[10px] font-mono font-bold border text-center cursor-pointer transition-colors ${
+                                  prayed
+                                    ? "bg-[#16A34A] text-white border-[#111111]"
+                                    : "bg-[#FEF2F2] text-[#B91C1C] border-[#DC2626]"
+                                }`}
+                              >
+                                <div>
+                                  {lang === "en"
+                                    ? PRAYER_SHORT[pk].en
+                                    : PRAYER_SHORT[pk].bn}
+                                </div>
+                                <div className="text-[9px] opacity-90">
+                                  {prayed ? "✓" : "✕"}
+                                </div>
+                              </button>
+                            );
+                          })}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setSalahPickerOpenForDate(null)}
+                          className="w-full py-1.5 text-[11px] font-mono font-bold bg-[#111111] text-white cursor-pointer hover:bg-black/85"
+                        >
+                          Done &amp; Lock Salah ({fardCount}/5)
+                        </button>
+                      </div>
+                    )}
+
+                    {/* Compact summary pills when Ayah 2 is locked NO */}
+                    {item.isSalahAudit && effVal === "no" && !showSalahPicker && (
+                      <div className="flex flex-wrap items-center gap-1 text-[10px] font-mono">
+                        {PRAYER_KEYS.map((pk) => {
+                          const prayed = isPrayerCompleted(log[pk]);
+                          return (
+                            <span
+                              key={pk}
+                              className={`px-1.5 py-0.5 border ${
+                                prayed
+                                  ? "bg-white border-[#16A34A] text-[#15803D]"
+                                  : "bg-white border-[#DC2626] text-[#B91C1C]"
+                              }`}
+                            >
+                              {PRAYER_SHORT[pk].en} {prayed ? "✓" : "✕"}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>

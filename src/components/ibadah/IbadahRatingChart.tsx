@@ -1,17 +1,27 @@
 "use client";
 
-import { useMemo } from "react";
-import { TrendingUp, TrendingDown, Minus } from "lucide-react";
+import { useMemo, useState } from "react";
+import Link from "next/link";
+import {
+  TrendingUp,
+  TrendingDown,
+  Minus,
+  ExternalLink,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import {
   computeCodeforcesRatingHistory,
   getCodeforcesRank,
 } from "@/lib/ibadah/scoring";
-import type { ActivityScoreDTO, MuminunHistoryPoint } from "@/lib/ibadah/types";
+import type { IbadahLogDTO, IbadahScoringRules } from "@/lib/ibadah/types";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 
 interface IbadahRatingChartProps {
-  scoresMap: Record<string, ActivityScoreDTO>;
-  muminunMap: Record<string, MuminunHistoryPoint>;
+  logsByDate: Record<string, IbadahLogDTO>;
+  quranDates: Set<string>;
+  lastSadaqahDate: string | null;
+  scoringRules: IbadahScoringRules;
   todayLogical: string;
   selectedDate: string;
   onSelectDate: (iso: string) => void;
@@ -28,17 +38,29 @@ const CF_BANDS = [
 ];
 
 export function IbadahRatingChart({
-  scoresMap,
-  muminunMap,
+  logsByDate,
+  quranDates,
+  lastSadaqahDate,
+  scoringRules,
   todayLogical,
   selectedDate,
   onSelectDate,
 }: IbadahRatingChartProps) {
   const { lang } = useUiLanguage();
+  const [inspectedDate, setInspectedDate] = useState<string>(selectedDate);
+  const [showBreakdown, setShowBreakdown] = useState<boolean>(false);
 
   const points = useMemo(
-    () => computeCodeforcesRatingHistory(scoresMap, muminunMap, todayLogical, 30),
-    [scoresMap, muminunMap, todayLogical]
+    () =>
+      computeCodeforcesRatingHistory(
+        logsByDate,
+        quranDates,
+        lastSadaqahDate,
+        scoringRules,
+        todayLogical,
+        30
+      ),
+    [logsByDate, quranDates, lastSadaqahDate, scoringRules, todayLogical]
   );
 
   const latest = points[points.length - 1];
@@ -47,7 +69,12 @@ export function IbadahRatingChart({
   const maxRating = Math.max(...points.map((p) => p.rating), 600);
   const rank = getCodeforcesRank(currentRating);
 
-  // Dynamic Y axis centered nicely around 600+ so early jumps and drops are vividly visible!
+  const activePoint =
+    points.find((p) => p.logDate === inspectedDate) ??
+    points.find((p) => p.logDate === selectedDate) ??
+    latest;
+  const activeRank = getCodeforcesRank(activePoint?.rating ?? 600);
+
   const minVal = Math.min(...points.map((p) => p.rating), 520);
   const maxVal = Math.max(...points.map((p) => p.rating), 1250);
   const yMin = Math.max(300, Math.floor((minVal - 80) / 100) * 100);
@@ -72,10 +99,6 @@ export function IbadahRatingChart({
     .map((pt, idx) => `${toX(idx).toFixed(1)},${toY(pt.rating).toFixed(1)}`)
     .join(" ");
 
-  const activePoint =
-    points.find((p) => p.logDate === selectedDate) ?? latest;
-
-  // Grid ticks every 200 rating points
   const ticks: number[] = [];
   for (let v = Math.ceil(yMin / 200) * 200; v <= yMax; v += 200) {
     ticks.push(v);
@@ -124,22 +147,151 @@ export function IbadahRatingChart({
           </div>
         </div>
 
-        <div className="text-right font-mono text-xs text-[#52525B]">
+        <div className="flex flex-col items-end gap-1.5 font-mono text-xs text-[#52525B]">
           <div>
             MAX RATING: <strong className="text-[#111111]">{maxRating}</strong>
           </div>
-          {activePoint && (
-            <div className="mt-0.5">
-              {activePoint.logDate}:{" "}
+          <Link
+            href="/settings#scoring-rules"
+            className="inline-flex items-center gap-1 text-[11px] font-bold text-[#16A34A] hover:underline"
+          >
+            <SlidersHorizontal className="w-3 h-3" />
+            Customize Points &amp; Optional Rules
+          </Link>
+        </div>
+      </div>
+
+      {/* Codeforces-Style Round Popover Card (matches CF tooltip!) */}
+      {activePoint && (
+        <div
+          className={`p-3.5 border-2 border-[#111111] flex flex-wrap items-center justify-between gap-3 ${
+            activePoint.delta < 0 ? "bg-[#FEF2F2]" : "bg-[#FFFDF0]"
+          }`}
+        >
+          <div className="space-y-0.5 font-mono text-xs">
+            <div className="font-extrabold text-[#111111] text-sm">
+              = {activePoint.rating}{" "}
+              <span
+                className={
+                  activePoint.delta > 0
+                    ? "text-[#16A34A]"
+                    : activePoint.delta < 0
+                    ? "text-[#DC2626]"
+                    : "text-[#52525B]"
+                }
+              >
+                (
+                {activePoint.delta >= 0
+                  ? `+${activePoint.delta}`
+                  : activePoint.delta}
+                )
+              </span>
+              ,{" "}
+              <span style={{ color: activeRank.color }}>{activeRank.title}</span>
+            </div>
+            <div className="text-[#52525B]">
+              Net Score:{" "}
               <strong className="text-[#111111]">
-                {activePoint.rating} (
-                {activePoint.delta >= 0 ? `+${activePoint.delta}` : activePoint.delta}
-                ) · {activePoint.muminunYes}✓ / {activePoint.muminunNo}✕
-              </strong>
+                {activePoint.netPoints >= 0
+                  ? `+${activePoint.netPoints}`
+                  : activePoint.netPoints}{" "}
+                pts
+              </strong>{" "}
+              (
+              <span className="text-[#15803D]">
+                +{activePoint.positivePoints}
+              </span>{" "}
+              /{" "}
+              <span className="text-[#DC2626]">
+                -{activePoint.penaltyPoints}
+              </span>
+              ) · {activePoint.logDate}
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setShowBreakdown((p) => !p)}
+            className="inline-flex items-center gap-1.5 text-xs font-mono font-bold text-[#1D4ED8] underline hover:text-[#1E40AF] cursor-pointer"
+          >
+            <span>
+              {showBreakdown
+                ? "Hide Daily Point Breakdown"
+                : `Daily Ibadah Round (${activePoint.logDate}) — View Point Breakdown`}
+            </span>
+            <ExternalLink className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
+
+      {/* Expandable Item-by-Item Point Breakdown (What gave +pts vs -pts vs Optional 0) */}
+      {showBreakdown && activePoint && (
+        <div className="border-2 border-[#111111] bg-[#FBFBF8] p-4 space-y-3">
+          <div className="flex items-center justify-between pb-2 border-b border-[#E4E4DF]">
+            <span className="text-xs font-mono font-extrabold text-[#111111]">
+              POINT BREAKDOWN FOR {activePoint.logDate}
+            </span>
+            <button
+              type="button"
+              onClick={() => setShowBreakdown(false)}
+              className="p-1 text-[#52525B] hover:text-[#111111] cursor-pointer"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+
+          {activePoint.items.length === 0 ? (
+            <p className="text-xs text-[#52525B]">
+              No Ibadah activity was logged on {activePoint.logDate}.
+              {activePoint.penaltyPoints > 0 &&
+                ` Missed mandatory items penalty: -${activePoint.penaltyPoints} pts.`}
+            </p>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {activePoint.items.map((item) => (
+                <div
+                  key={item.key}
+                  className={`px-3 py-2 border flex items-center justify-between gap-2 text-xs ${
+                    item.status === "done"
+                      ? "bg-[#ECFDF3] border-[#16A34A]"
+                      : item.status === "missed"
+                      ? "bg-[#FEF2F2] border-[#DC2626]"
+                      : "bg-white border-[#E4E4DF]"
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <div className="font-bold text-[#111111] truncate">
+                      {item.label}
+                    </div>
+                    <div className="text-[10px] font-mono text-[#52525B]">
+                      {item.status === "done"
+                        ? item.optional
+                          ? "Optional · Done"
+                          : "Mandatory · Done"
+                        : item.status === "missed"
+                        ? "Mandatory · Missed"
+                        : item.status === "optional_skip"
+                        ? "Optional · Skipped"
+                        : "Pending today"}
+                    </div>
+                  </div>
+                  <span
+                    className={`font-mono font-extrabold shrink-0 ${
+                      item.points > 0
+                        ? "text-[#15803D]"
+                        : item.points < 0
+                        ? "text-[#DC2626]"
+                        : "text-[#52525B]"
+                    }`}
+                  >
+                    {item.points > 0 ? `+${item.points}` : item.points}
+                  </span>
+                </div>
+              ))}
             </div>
           )}
         </div>
-      </div>
+      )}
 
       {/* Responsive Codeforces-Style SVG Rating Graph */}
       <div className="w-full overflow-x-auto">
@@ -149,7 +301,6 @@ export function IbadahRatingChart({
           role="img"
           aria-label="30-day Codeforces-style Al-Muflih Rating Graph"
         >
-          {/* Codeforces Rank Color Bands */}
           {CF_BANDS.map((band) => {
             const top = Math.min(yMax, band.max);
             const bot = Math.max(yMin, band.min);
@@ -168,7 +319,6 @@ export function IbadahRatingChart({
             );
           })}
 
-          {/* Horizontal Rating Grid Lines */}
           {ticks.map((val) => {
             const y = toY(val);
             return (
@@ -196,46 +346,53 @@ export function IbadahRatingChart({
             );
           })}
 
-          {/* Rating Trajectory Line */}
           <polyline
             fill="none"
-            stroke="#111111"
+            stroke="#EAB308"
             strokeWidth="2.5"
             strokeLinejoin="round"
             points={polylinePoints}
           />
 
-          {/* Clickable Day Nodes */}
           {points.map((pt, idx) => {
             const cx = toX(idx);
             const cy = toY(pt.rating);
-            const isSel = pt.logDate === selectedDate;
+            const isInspected = pt.logDate === activePoint?.logDate;
             return (
               <g
                 key={pt.logDate}
-                onClick={() => onSelectDate(pt.logDate)}
+                onClick={() => {
+                  setInspectedDate(pt.logDate);
+                  onSelectDate(pt.logDate);
+                }}
                 className="cursor-pointer"
               >
                 <circle
                   cx={cx}
                   cy={cy}
-                  r={isSel ? 5.5 : pt.participated ? 3.8 : 2.4}
+                  r={isInspected ? 5.5 : pt.participated ? 3.8 : 2.5}
                   fill={
-                    isSel
+                    isInspected
                       ? "#FACC15"
                       : pt.delta > 0
+                      ? "#FFFFFF"
+                      : pt.delta < 0
+                      ? "#FEE2E2"
+                      : "#FFFFFF"
+                  }
+                  stroke={
+                    pt.delta > 0
                       ? "#16A34A"
                       : pt.delta < 0
                       ? "#DC2626"
-                      : "#FFFFFF"
+                      : "#EAB308"
                   }
-                  stroke="#111111"
-                  strokeWidth={isSel ? 2 : 1.5}
+                  strokeWidth={isInspected ? 2.5 : 1.8}
                 >
                   <title>
-                    {`${pt.logDate} • Rating ${pt.rating} (${
+                    {`${pt.logDate} • = ${pt.rating} (${
                       pt.delta >= 0 ? "+" : ""
-                    }${pt.delta}) • ${pt.muminunYes} YES / ${pt.muminunNo} NO`}
+                    }${pt.delta}) • Click to view point breakdown`}
                   </title>
                 </circle>
 

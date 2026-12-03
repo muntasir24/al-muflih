@@ -32,6 +32,96 @@ export const DEFAULT_MUMINUN_QUESTIONS: Record<MuminunAuditKey, string> = {
   guardPrayers: "Will I maintain Khushu & guard all 5 Wakt Salah on time?",
 };
 
+export type IbadahRuleKey =
+  | "fajr"
+  | "dhuhr"
+  | "asr"
+  | "maghrib"
+  | "isha"
+  | "avoidIdleTalk"
+  | "monthlySadaqah"
+  | "guardChastity"
+  | "trustsCovenants"
+  | "guardPrayers"
+  | "tahajjud"
+  | "surahMulk"
+  | "surahMuminun"
+  | "baqarahLast2"
+  | "quranReading";
+
+export interface IbadahScoringRule {
+  donePoints: number;
+  missPenalty: number;
+  optional: boolean;
+}
+
+export type IbadahScoringRules = Record<IbadahRuleKey, IbadahScoringRule>;
+
+export const DEFAULT_IBADAH_SCORING_RULES: IbadahScoringRules = {
+  fajr: { donePoints: 15, missPenalty: 20, optional: false },
+  dhuhr: { donePoints: 15, missPenalty: 15, optional: false },
+  asr: { donePoints: 15, missPenalty: 15, optional: false },
+  maghrib: { donePoints: 15, missPenalty: 15, optional: false },
+  isha: { donePoints: 15, missPenalty: 15, optional: false },
+  avoidIdleTalk: { donePoints: 10, missPenalty: 10, optional: false },
+  monthlySadaqah: { donePoints: 15, missPenalty: 10, optional: false },
+  guardChastity: { donePoints: 15, missPenalty: 20, optional: false },
+  trustsCovenants: { donePoints: 10, missPenalty: 10, optional: false },
+  guardPrayers: { donePoints: 10, missPenalty: 10, optional: false },
+  tahajjud: { donePoints: 20, missPenalty: 0, optional: true },
+  surahMulk: { donePoints: 10, missPenalty: 0, optional: true },
+  surahMuminun: { donePoints: 10, missPenalty: 0, optional: true },
+  baqarahLast2: { donePoints: 8, missPenalty: 0, optional: true },
+  quranReading: { donePoints: 15, missPenalty: 0, optional: true },
+};
+
+export const IBADAH_RULE_LABELS: Record<
+  IbadahRuleKey,
+  { label: string; group: "5 Wakt Salah" | "Surah Al-Mu'minun" | "Optional / Bonus" }
+> = {
+  fajr: { label: "Fajr Salah", group: "5 Wakt Salah" },
+  dhuhr: { label: "Dhuhr Salah", group: "5 Wakt Salah" },
+  asr: { label: "Asr Salah", group: "5 Wakt Salah" },
+  maghrib: { label: "Maghrib Salah", group: "5 Wakt Salah" },
+  isha: { label: "Isha Salah", group: "5 Wakt Salah" },
+  avoidIdleTalk: { label: "Ayah 23:3 — Avoid Idle Talk", group: "Surah Al-Mu'minun" },
+  monthlySadaqah: { label: "Ayah 23:4 — Monthly Sadaqah / Zakah", group: "Surah Al-Mu'minun" },
+  guardChastity: { label: "Ayah 23:5–7 — Guard Gaze & Chastity", group: "Surah Al-Mu'minun" },
+  trustsCovenants: { label: "Ayah 23:8 — Trusts & Covenants", group: "Surah Al-Mu'minun" },
+  guardPrayers: { label: "Ayah 23:9 — Guard 5 Wakt Khushu", group: "Surah Al-Mu'minun" },
+  tahajjud: { label: "Tahajjud (Last Third)", group: "Optional / Bonus" },
+  surahMulk: { label: "Surah Al-Mulk (67)", group: "Optional / Bonus" },
+  surahMuminun: { label: "Surah Al-Mu'minun (23)", group: "Optional / Bonus" },
+  baqarahLast2: { label: "Al-Baqarah Last 2 Ayahs", group: "Optional / Bonus" },
+  quranReading: { label: "Daily Quran Reading & Reflection", group: "Optional / Bonus" },
+};
+
+export function normalizeScoringRules(raw: unknown): IbadahScoringRules {
+  const obj = (raw && typeof raw === "object" ? raw : {}) as Record<
+    string,
+    Partial<IbadahScoringRule> | undefined
+  >;
+  const out = { ...DEFAULT_IBADAH_SCORING_RULES };
+  for (const key of Object.keys(DEFAULT_IBADAH_SCORING_RULES) as IbadahRuleKey[]) {
+    const def = DEFAULT_IBADAH_SCORING_RULES[key];
+    const r = obj[key];
+    if (r && typeof r === "object") {
+      out[key] = {
+        donePoints:
+          typeof r.donePoints === "number" && Number.isFinite(r.donePoints)
+            ? Math.max(0, Math.min(200, Math.round(r.donePoints)))
+            : def.donePoints,
+        missPenalty:
+          typeof r.missPenalty === "number" && Number.isFinite(r.missPenalty)
+            ? Math.max(0, Math.min(200, Math.round(r.missPenalty)))
+            : def.missPenalty,
+        optional: typeof r.optional === "boolean" ? r.optional : def.optional,
+      };
+    }
+  }
+  return out;
+}
+
 export interface JumuahChecklist {
   ghusl?: boolean;
   surahKahf?: boolean;
@@ -154,6 +244,7 @@ export interface IbadahSettingsSnapshot {
   dayCutoffHour: number;
   lastSadaqahDate: string | null;
   muminunQuestions: MuminunCustomQuestions | null;
+  ibadahScoringRules: IbadahScoringRules;
   quranTranslationBnId: number;
   quranTranslationEnId: number;
   quranBookmarkSurah: number;
@@ -170,9 +261,6 @@ export const DEFAULT_MUMINUN_AUDIT: MuminunAudit = {
   guardPrayers: null,
 };
 
-/**
- * Safely normalizes both legacy boolean values and tri-state ("yes" | "no" | null) JSONB values.
- */
 export function normalizeMuminunAudit(raw: unknown): MuminunAudit {
   const obj = (raw && typeof raw === "object" ? raw : {}) as Record<
     string,

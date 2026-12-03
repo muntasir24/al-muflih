@@ -1,11 +1,31 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq } from "drizzle-orm";
+import { and, count, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { requireOwner } from "@/lib/auth/owner";
 import { db } from "@/db";
-import { userSettings } from "@/db/schema";
+import {
+  dailyActivityScores,
+  dailyIbadahLogs,
+  quranLogs,
+  userSettings,
+} from "@/db/schema";
+import {
+  computeIbadahScore,
+  getSadaqahWindowInfo,
+  PRAYER_KEYS,
+} from "@/lib/ibadah/scoring";
+import {
+  DEFAULT_IBADAH_SCORING_RULES,
+  normalizeMuminunAudit,
+  normalizeScoringRules,
+  type AuditAnswer,
+  type IbadahLogDTO,
+  type IbadahRuleKey,
+  type IbadahScoringRules,
+  type PrayerStatus,
+} from "@/lib/ibadah/types";
 
 const settingsSchema = z.object({
   displayName: z.string().trim().min(1).max(60),
@@ -123,6 +143,223 @@ export async function updateMuminunQuestionsAction(
     return {
       status: "error",
       message: err instanceof Error ? err.message : "Failed to save questions.",
+    };
+  }
+}
+
+export async function updateScoringRulesAction(
+  _prevState: SettingsActionState,
+  formData: FormData
+): Promise<SettingsActionState> {
+  try {
+    const owner = await requireOwner();
+    const rules = { ...DEFAULT_IBADAH_SCORING_RULES } as IbadahScoringRules;
+
+    for (const key of Object.keys(
+      DEFAULT_IBADAH_SCORING_RULES
+    ) as IbadahRuleKey[]) {
+      const doneRaw = Number(formData.get(`rule_done_${key}`));
+      const missRaw = Number(formData.get(`rule_miss_${key}`));
+      const optional = formData.get(`rule_opt_${key}`) === "on";
+      rules[key] = {
+        donePoints: Number.isFinite(doneRaw)
+          ? Math.max(0, Math.min(200, Math.round(doneRaw)))
+          : DEFAULT_IBADAH_SCORING_RULES[key].donePoints,
+        missPenalty: Number.isFinite(missRaw)
+          ? Math.max(0, Math.min(200, Math.round(missRaw)))
+          : DEFAULT_IBADAH_SCORING_RULES[key].missPenalty,
+        optional,
+      };
+    }
+
+    await db
+      .update(userSettings)
+      .set({
+        ibadahScoringRules: rules,
+        updatedAt: new Date(),
+      })
+      .where(eq(userSettings.userId, owner.userId));
+
+    revalidatePath("/settings");
+    revalidatePath("/ibadah");
+    revalidatePath("/dashboard");
+
+    return {
+      status: "saved",
+      message: "Custom Ibadah points & optional rules saved to Neon Postgres 18!",
+    };
+  } catch (err) {
+    return {
+      status: "error",
+      message: err instanceof Error ? err.message : "Failed to save scoring rules.",
+    };
+  }
+}
+
+export async function updateLockedAnswersAction(
+  _prevState: SettingsActionState,
+  formData: FormData
+): Promise<SettingsActionState> {
+  try {
+    const owner = await requireOwner();
+    const logDate = String(formData.get("logDate") || "").trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(logDate)) {
+      return { status: "error", message: "Invalid log date." };
+    }
+
+    const parseAns = (val: FormDataEntryValue | null): AuditAnswer => {
+      if (val === "yes") return "yes";
+      if (val === "no") return "no";
+      return null;
+    };
+
+    const parsePrayer = (val: FormDataEntryValue | null): PrayerStatus => {
+      if (val === "on_time" || val === "masjid" || val === "qada" || val === "missed") {
+        return val;
+      }
+      return "none";
+    };
+
+    const muminunAudit = {
+      khushuSalah: parseAns(formData.get("ans_khushuSalah")),
+      avoidIdleTalk: parseAns(formData.get("ans_avoidIdleTalk")),
+      monthlySadaqah: parseAns(formData.get("ans_monthlySadaqah")),
+      guardChastity: parseAns(formData.get("ans_guardChastity")),
+      trustsCovenants: parseAns(formData.get("ans_trustsCovenants")),
+      guardPrayers: parseAns(formData.get("ans_guardPrayers")),
+    };
+
+    const fajr = parsePrayer(formData.get("prayer_fajr"));
+    const dhuhr = parsePrayer(formData.get("prayer_dhuhr"));
+    const asr = parsePrayer(formData.get("prayer_asr"));
+    const maghrib = parsePrayer(formData.get("prayer_maghrib"));
+    const isha = parsePrayer(formData.get("prayer_isha"));
+
+    const rawSadaqahDate = String(formData.get("lastSadaqahDate") || "").trim();
+    const lastSadaqahDate = /^\d{4}-\d{2}-\d{2}$/.test(rawSadaqahDate)
+      ? rawSadaqahDate
+      : null;
+
+    const now = new Date();
+
+    const [upsertedRows, settingsRows, quranCountRows] = await Promise.all([
+      db
+        .insert(dailyIbadahLogs)
+        .values({
+          userId: owner.userId,
+          logDate,
+          fajr,
+          dhuhr,
+          asr,
+          maghrib,
+          isha,
+          muminunAudit,
+          updatedAt: now,
+        })
+        .onConflictDoUpdate({
+          target: [dailyIbadahLogs.userId, dailyIbadahLogs.logDate],
+          set: {
+            fajr,
+            dhuhr,
+            asr,
+            maghrib,
+            isha,
+            muminunAudit,
+            updatedAt: now,
+          },
+        })
+        .returning(),
+      db
+        .update(userSettings)
+        .set({
+          lastSadaqahDate,
+          updatedAt: now,
+        })
+        .where(eq(userSettings.userId, owner.userId))
+        .returning({
+          ibadahScoringRules: userSettings.ibadahScoringRules,
+          lastSadaqahDate: userSettings.lastSadaqahDate,
+        }),
+      db
+        .select({ value: count() })
+        .from(quranLogs)
+        .where(
+          and(
+            eq(quranLogs.userId, owner.userId),
+            eq(quranLogs.logDate, logDate)
+          )
+        ),
+    ]);
+
+    const savedRow = upsertedRows[0];
+    const dto: IbadahLogDTO = {
+      logDate: savedRow.logDate,
+      hijriDate: savedRow.hijriDate ?? null,
+      dayMode: savedRow.dayMode,
+      fajr: savedRow.fajr,
+      dhuhr: savedRow.dhuhr,
+      asr: savedRow.asr,
+      maghrib: savedRow.maghrib,
+      isha: savedRow.isha,
+      tahajjudDone: savedRow.tahajjudDone,
+      surahMulk: savedRow.surahMulk,
+      surahMuminun: savedRow.surahMuminun,
+      baqarahLast2: savedRow.baqarahLast2,
+      muminunAudit: normalizeMuminunAudit(savedRow.muminunAudit),
+      fastingType: savedRow.fastingType,
+      jumuahChecklist: savedRow.jumuahChecklist ?? null,
+      bedtime: savedRow.bedtime ?? null,
+      wakeupTime: savedRow.wakeupTime ?? null,
+      zeroDayTag: savedRow.zeroDayTag ?? null,
+    };
+
+    const rules = normalizeScoringRules(settingsRows[0]?.ibadahScoringRules);
+    const sActive = getSadaqahWindowInfo(
+      settingsRows[0]?.lastSadaqahDate,
+      logDate
+    ).active;
+    const hasQuran = Number(quranCountRows[0]?.value ?? 0) > 0;
+    const breakdown = computeIbadahScore(dto, hasQuran, sActive, rules);
+
+    await db
+      .insert(dailyActivityScores)
+      .values({
+        userId: owner.userId,
+        logDate,
+        ibadahPoints: breakdown.ibadahPoints,
+        studyPoints: 0,
+        bonusPoints: breakdown.bonusPoints,
+        totalPoints: breakdown.ibadahPoints + breakdown.bonusPoints,
+        tierAchieved: breakdown.tierAchieved,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [dailyActivityScores.userId, dailyActivityScores.logDate],
+        set: {
+          ibadahPoints: breakdown.ibadahPoints,
+          bonusPoints: breakdown.bonusPoints,
+          totalPoints: sql`${breakdown.ibadahPoints} + ${dailyActivityScores.studyPoints} + ${breakdown.bonusPoints}`,
+          tierAchieved: breakdown.tierAchieved,
+          updatedAt: now,
+        },
+      });
+
+    // Reference PRAYER_KEYS to keep import clean
+    void PRAYER_KEYS;
+
+    revalidatePath("/settings");
+    revalidatePath("/ibadah");
+    revalidatePath("/dashboard");
+
+    return {
+      status: "saved",
+      message: `Updated locked answers & Sadaqah status for ${logDate} in Neon Postgres 18!`,
+    };
+  } catch (err) {
+    return {
+      status: "error",
+      message:
+        err instanceof Error ? err.message : "Failed to update locked answers.",
     };
   }
 }

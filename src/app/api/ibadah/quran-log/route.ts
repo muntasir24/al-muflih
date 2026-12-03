@@ -13,6 +13,7 @@ import { computeIbadahScore, getSadaqahWindowInfo } from "@/lib/ibadah/scoring";
 import {
   createEmptyIbadahLog,
   normalizeMuminunAudit,
+  normalizeScoringRules,
   type IbadahLogDTO,
 } from "@/lib/ibadah/types";
 
@@ -81,7 +82,7 @@ export async function POST(request: NextRequest) {
       )
       .limit(1),
     db
-      .select({ lastSadaqahDate: userSettings.lastSadaqahDate })
+      .select({ lastSadaqahDate: userSettings.lastSadaqahDate, ibadahScoringRules: userSettings.ibadahScoringRules })
       .from(userSettings)
       .where(eq(userSettings.userId, owner.userId))
       .limit(1),
@@ -126,7 +127,8 @@ export async function POST(request: NextRequest) {
     settingsRows[0]?.lastSadaqahDate,
     d.logDate
   ).active;
-  const breakdown = computeIbadahScore(dto, true, sadaqahActive);
+  const rules = normalizeScoringRules(settingsRows[0]?.ibadahScoringRules);
+  const breakdown = computeIbadahScore(dto, true, sadaqahActive, rules);
 
   const [activityRow] = await db
     .insert(dailyActivityScores)

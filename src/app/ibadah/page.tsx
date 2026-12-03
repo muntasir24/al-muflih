@@ -16,6 +16,7 @@ import {
 import {
   createEmptyIbadahLog,
   normalizeMuminunAudit,
+  normalizeScoringRules,
   type ActivityScoreDTO,
   type AlAdhanDayData,
   type DuaDTO,
@@ -33,6 +34,29 @@ function subtractDaysIso(iso: string, days: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+function rowToDto(row: typeof dailyIbadahLogs.$inferSelect): IbadahLogDTO {
+  return {
+    logDate: row.logDate,
+    hijriDate: row.hijriDate ?? null,
+    dayMode: row.dayMode,
+    fajr: row.fajr,
+    dhuhr: row.dhuhr,
+    asr: row.asr,
+    maghrib: row.maghrib,
+    isha: row.isha,
+    tahajjudDone: row.tahajjudDone,
+    surahMulk: row.surahMulk,
+    surahMuminun: row.surahMuminun,
+    baqarahLast2: row.baqarahLast2,
+    muminunAudit: normalizeMuminunAudit(row.muminunAudit),
+    fastingType: row.fastingType,
+    jumuahChecklist: row.jumuahChecklist ?? null,
+    bedtime: row.bedtime ?? null,
+    wakeupTime: row.wakeupTime ?? null,
+    zeroDayTag: row.zeroDayTag ?? null,
+  };
+}
+
 export default async function IbadahPage() {
   const { owner, settings } = await getOwnerWithSettings();
 
@@ -41,94 +65,61 @@ export default async function IbadahPage() {
     settings.dayCutoffHour
   );
   const historyStart = subtractDaysIso(todayLogical, 125);
+  const chartStart = subtractDaysIso(todayLogical, 35);
   const [yearStr, monthStr] = todayLogical.split("-");
 
-  const [
-    todayLogRows,
-    muminunRows,
-    scoreRows,
-    recentQuranRows,
-    duaRows,
-    calendarDays,
-  ] = await Promise.all([
-    db
-      .select()
-      .from(dailyIbadahLogs)
-      .where(
-        and(
-          eq(dailyIbadahLogs.userId, owner.userId),
-          eq(dailyIbadahLogs.logDate, todayLogical)
-        )
-      )
-      .limit(1),
-    db
-      .select({
-        logDate: dailyIbadahLogs.logDate,
-        muminunAudit: dailyIbadahLogs.muminunAudit,
-      })
-      .from(dailyIbadahLogs)
-      .where(
-        and(
-          eq(dailyIbadahLogs.userId, owner.userId),
-          gte(dailyIbadahLogs.logDate, historyStart)
-        )
-      ),
-    db
-      .select()
-      .from(dailyActivityScores)
-      .where(
-        and(
-          eq(dailyActivityScores.userId, owner.userId),
-          gte(dailyActivityScores.logDate, historyStart)
-        )
-      ),
-    db
-      .select()
-      .from(quranLogs)
-      .where(eq(quranLogs.userId, owner.userId))
-      .orderBy(desc(quranLogs.createdAt))
-      .limit(20),
-    db
-      .select()
-      .from(duaVault)
-      .where(eq(duaVault.userId, owner.userId))
-      .orderBy(desc(duaVault.isPinned), desc(duaVault.createdAt)),
-    fetchMonthlyPrayerCalendar({
-      city: settings.city,
-      country: settings.country,
-      method: settings.calculationMethod,
-      madhab: settings.madhab,
-      year: Number(yearStr),
-      month: Number(monthStr),
-      timeoutMs: 2500,
-    }).catch((): Record<string, AlAdhanDayData> | null => null),
-  ]);
+  const [allRecentRows, scoreRows, recentQuranRows, duaRows, calendarDays] =
+    await Promise.all([
+      db
+        .select()
+        .from(dailyIbadahLogs)
+        .where(
+          and(
+            eq(dailyIbadahLogs.userId, owner.userId),
+            gte(dailyIbadahLogs.logDate, historyStart)
+          )
+        ),
+      db
+        .select()
+        .from(dailyActivityScores)
+        .where(
+          and(
+            eq(dailyActivityScores.userId, owner.userId),
+            gte(dailyActivityScores.logDate, historyStart)
+          )
+        ),
+      db
+        .select()
+        .from(quranLogs)
+        .where(eq(quranLogs.userId, owner.userId))
+        .orderBy(desc(quranLogs.createdAt))
+        .limit(40),
+      db
+        .select()
+        .from(duaVault)
+        .where(eq(duaVault.userId, owner.userId))
+        .orderBy(desc(duaVault.isPinned), desc(duaVault.createdAt)),
+      fetchMonthlyPrayerCalendar({
+        city: settings.city,
+        country: settings.country,
+        method: settings.calculationMethod,
+        madhab: settings.madhab,
+        year: Number(yearStr),
+        month: Number(monthStr),
+        timeoutMs: 2500,
+      }).catch((): Record<string, AlAdhanDayData> | null => null),
+    ]);
 
-  const row = todayLogRows[0];
-  const initialLog: IbadahLogDTO = row
-    ? {
-        logDate: row.logDate,
-        hijriDate: row.hijriDate ?? null,
-        dayMode: row.dayMode,
-        fajr: row.fajr,
-        dhuhr: row.dhuhr,
-        asr: row.asr,
-        maghrib: row.maghrib,
-        isha: row.isha,
-        tahajjudDone: row.tahajjudDone,
-        surahMulk: row.surahMulk,
-        surahMuminun: row.surahMuminun,
-        baqarahLast2: row.baqarahLast2,
-        muminunAudit: normalizeMuminunAudit(row.muminunAudit),
-        fastingType: row.fastingType,
-        jumuahChecklist: row.jumuahChecklist ?? null,
-        bedtime: row.bedtime ?? null,
-        wakeupTime: row.wakeupTime ?? null,
-        zeroDayTag: row.zeroDayTag ?? null,
-      }
+  const todayRow = allRecentRows.find((r) => r.logDate === todayLogical);
+  const initialLog: IbadahLogDTO = todayRow
+    ? rowToDto(todayRow)
     : createEmptyIbadahLog(todayLogical);
 
-  const initialMuminunHistory: MuminunHistoryPoint[] = muminunRows.map((r) => {
+  const initialRecentLogs: IbadahLogDTO[] = allRecentRows
+    .filter((r) => r.logDate >= chartStart)
+    .map(rowToDto);
+
+  const initialMuminunHistory: MuminunHistoryPoint[] = allRecentRows.map((r) => {
     const normalized = normalizeMuminunAudit(r.muminunAudit);
     const sActive = getSadaqahWindowInfo(
       settings.lastSadaqahDate,
@@ -175,6 +166,8 @@ export default async function IbadahPage() {
     createdAt: d.createdAt.toISOString(),
   }));
 
+  const scoringRules = normalizeScoringRules(settings.ibadahScoringRules);
+
   return (
     <IbadahWorkspace
       todayLogical={todayLogical}
@@ -188,6 +181,7 @@ export default async function IbadahPage() {
         dayCutoffHour: settings.dayCutoffHour,
         lastSadaqahDate: settings.lastSadaqahDate ?? null,
         muminunQuestions: settings.muminunQuestions ?? null,
+        ibadahScoringRules: scoringRules,
         quranTranslationBnId: settings.quranTranslationBnId,
         quranTranslationEnId: settings.quranTranslationEnId,
         quranBookmarkSurah: settings.quranBookmarkSurah,
@@ -197,6 +191,7 @@ export default async function IbadahPage() {
       initialLog={initialLog}
       initialScores={initialScores}
       initialMuminunHistory={initialMuminunHistory}
+      initialRecentLogs={initialRecentLogs}
       initialQuranLogs={initialQuranLogs}
       initialDuas={initialDuas}
       initialCalendarDays={calendarDays}

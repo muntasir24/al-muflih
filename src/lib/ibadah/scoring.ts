@@ -1,11 +1,15 @@
-import type {
-  ActivityScoreDTO,
-  HeatmapTier,
-  IbadahLogDTO,
-  MuminunAudit,
-  MuminunHistoryPoint,
-  PrayerKey,
-  PrayerStatus,
+import {
+  DEFAULT_IBADAH_SCORING_RULES,
+  IBADAH_RULE_LABELS,
+  type ActivityScoreDTO,
+  type HeatmapTier,
+  type IbadahLogDTO,
+  type IbadahRuleKey,
+  type IbadahScoringRules,
+  type MuminunAudit,
+  type MuminunHistoryPoint,
+  type PrayerKey,
+  type PrayerStatus,
 } from "./types";
 
 export const PRAYER_KEYS: PrayerKey[] = [
@@ -22,10 +26,6 @@ export function isPrayerCompleted(status: PrayerStatus): boolean {
   return status === "masjid" || status === "on_time" || status === "qada";
 }
 
-/**
- * Checks whether `targetDate` falls within the 30-day window starting at `lastSadaqahDate`
- * (inclusive: day 0 through day 29).
- */
 export function getSadaqahWindowInfo(
   lastSadaqahDate: string | null | undefined,
   targetDate: string
@@ -71,9 +71,20 @@ export function computeMuminunStats(
   return { yesCount, noCount, answeredCount: yesCount + noCount };
 }
 
+export interface PointBreakdownItem {
+  key: IbadahRuleKey;
+  label: string;
+  group: string;
+  status: "done" | "missed" | "optional_skip" | "pending";
+  points: number;
+  optional: boolean;
+}
+
 export interface IbadahScoreBreakdown {
   ibadahPoints: number;
   bonusPoints: number;
+  penaltyPoints: number;
+  netPoints: number;
   tierAchieved: HeatmapTier;
   fardCompletedCount: number;
   allFiveDone: boolean;
@@ -82,55 +93,139 @@ export interface IbadahScoreBreakdown {
   muminunNoCount: number;
   baseMet: boolean;
   bonusMet: boolean;
+  items: PointBreakdownItem[];
 }
 
+/**
+ * Evaluates a daily log against the user's custom Ibadah scoring rules:
+ * - Done -> +donePoints
+ * - Not done & optional === true -> 0 pts
+ * - Not done & optional === false (mandatory) -> -missPenalty (only applied once the user interacts/fails or day passed)
+ */
 export function computeIbadahScore(
   log: IbadahLogDTO,
   hasQuranToday = false,
-  sadaqahWindowActive = false
+  sadaqahWindowActive = false,
+  rules: IbadahScoringRules = DEFAULT_IBADAH_SCORING_RULES,
+  isPastDay = false
 ): IbadahScoreBreakdown {
-  let ibadahPoints = 0;
+  const items: PointBreakdownItem[] = [];
+  let positiveBase = 0;
   let bonusPoints = 0;
+  let penaltyPoints = 0;
   let fardCompletedCount = 0;
 
-  for (const key of PRAYER_KEYS) {
-    const st = log[key];
-    if (st === "masjid") {
-      ibadahPoints += 10;
-      bonusPoints += 3;
+  const evaluate = (
+    key: IbadahRuleKey,
+    state: "done" | "missed" | "pending"
+  ) => {
+    const rule = rules[key] ?? DEFAULT_IBADAH_SCORING_RULES[key];
+    const meta = IBADAH_RULE_LABELS[key];
+
+    if (state === "done") {
+      if (rule.optional) {
+        bonusPoints += rule.donePoints;
+      } else {
+        positiveBase += rule.donePoints;
+      }
+      items.push({
+        key,
+        label: meta.label,
+        group: meta.group,
+        status: "done",
+        points: rule.donePoints,
+        optional: rule.optional,
+      });
+      return;
+    }
+
+    if (rule.optional) {
+      items.push({
+        key,
+        label: meta.label,
+        group: meta.group,
+        status: "optional_skip",
+        points: 0,
+        optional: true,
+      });
+      return;
+    }
+
+    // Mandatory item not done
+    if (state === "missed" || isPastDay) {
+      penaltyPoints += rule.missPenalty;
+      items.push({
+        key,
+        label: meta.label,
+        group: meta.group,
+        status: "missed",
+        points: -rule.missPenalty,
+        optional: false,
+      });
+    } else {
+      items.push({
+        key,
+        label: meta.label,
+        group: meta.group,
+        status: "pending",
+        points: 0,
+        optional: false,
+      });
+    }
+  };
+
+  // 1. 5 Wakt Salah (5 separate configurable items)
+  for (const pk of PRAYER_KEYS) {
+    const st = log[pk];
+    if (isPrayerCompleted(st)) {
       fardCompletedCount += 1;
-    } else if (st === "on_time") {
-      ibadahPoints += 10;
-      fardCompletedCount += 1;
-    } else if (st === "qada") {
-      ibadahPoints += 6;
-      fardCompletedCount += 1;
+      evaluate(pk, "done");
+    } else if (st === "missed" || log.muminunAudit.khushuSalah === "no") {
+      evaluate(pk, "missed");
+    } else {
+      evaluate(pk, "pending");
     }
   }
 
-  if (log.tahajjudDone) bonusPoints += 15;
+  // 2. Surah Al-Mu'minun qualities (non-Salah)
+  const audit = log.muminunAudit;
+  const effSadaqah =
+    audit.monthlySadaqah === "yes" ||
+    (audit.monthlySadaqah !== "no" && sadaqahWindowActive)
+      ? "yes"
+      : audit.monthlySadaqah;
 
-  const surahCount =
-    (log.surahMulk ? 1 : 0) +
-    (log.surahMuminun ? 1 : 0) +
-    (log.baqarahLast2 ? 1 : 0);
-  if (log.surahMulk) ibadahPoints += 6;
-  if (log.surahMuminun) ibadahPoints += 6;
-  if (log.baqarahLast2) ibadahPoints += 4;
+  const evalAudit = (key: IbadahRuleKey, ans: "yes" | "no" | null) => {
+    if (ans === "yes") evaluate(key, "done");
+    else if (ans === "no") evaluate(key, "missed");
+    else evaluate(key, "pending");
+  };
 
-  const mStats = computeMuminunStats(log.muminunAudit, sadaqahWindowActive);
-  ibadahPoints += mStats.yesCount * 6;
-  if (mStats.yesCount === MUMINUN_TOTAL) {
-    bonusPoints += 12;
-  }
+  evalAudit("avoidIdleTalk", audit.avoidIdleTalk);
+  evalAudit("monthlySadaqah", effSadaqah);
+  evalAudit("guardChastity", audit.guardChastity);
+  evalAudit("trustsCovenants", audit.trustsCovenants);
+  evalAudit("guardPrayers", audit.guardPrayers);
+
+  // 3. Optional / Bonus Ibadah (Tahajjud default optional = true -> 0 if not done, +pts if done!)
+  evaluate("tahajjud", log.tahajjudDone ? "done" : isPastDay ? "missed" : "pending");
+  evaluate("surahMulk", log.surahMulk ? "done" : isPastDay ? "missed" : "pending");
+  evaluate("surahMuminun", log.surahMuminun ? "done" : isPastDay ? "missed" : "pending");
+  evaluate("baqarahLast2", log.baqarahLast2 ? "done" : isPastDay ? "missed" : "pending");
+  evaluate("quranReading", hasQuranToday ? "done" : isPastDay ? "missed" : "pending");
 
   if (log.fastingType && log.fastingType !== "none") {
     bonusPoints += 15;
   }
 
-  if (hasQuranToday) {
-    bonusPoints += 10;
-  }
+  const surahCount =
+    (log.surahMulk ? 1 : 0) +
+    (log.surahMuminun ? 1 : 0) +
+    (log.baqarahLast2 ? 1 : 0);
+
+  const mStats = computeMuminunStats(audit, sadaqahWindowActive);
+  const netPoints = positiveBase + bonusPoints - penaltyPoints;
+  const ibadahPoints = Math.max(0, positiveBase - penaltyPoints);
 
   const allFiveDone = fardCompletedCount === 5;
   const hasAnySpiritualAnchor = surahCount > 0 || mStats.yesCount >= 2;
@@ -151,6 +246,8 @@ export function computeIbadahScore(
   return {
     ibadahPoints,
     bonusPoints,
+    penaltyPoints,
+    netPoints,
     tierAchieved,
     fardCompletedCount,
     allFiveDone,
@@ -159,6 +256,7 @@ export function computeIbadahScore(
     muminunNoCount: mStats.noCount,
     baseMet,
     bonusMet,
+    items,
   };
 }
 
@@ -166,9 +264,9 @@ export function getHeatmapLevel(score?: ActivityScoreDTO | null): 0 | 1 | 2 | 3 
   if (!score) return 0;
   const pts = score.ibadahPoints + score.bonusPoints;
   if (pts <= 0 && score.tierAchieved === "none") return 0;
-  if (score.tierAchieved === "bonus" && pts >= 95) return 4;
-  if (score.tierAchieved === "bonus" || pts >= 75) return 3;
-  if (score.tierAchieved === "base" || pts >= 45) return 2;
+  if (score.tierAchieved === "bonus" && pts >= 110) return 4;
+  if (score.tierAchieved === "bonus" || pts >= 85) return 3;
+  if (score.tierAchieved === "base" || pts >= 50) return 2;
   return 1;
 }
 
@@ -261,7 +359,7 @@ export function computeForgivingStreak(
     if (
       s.tierAchieved === "base" ||
       s.tierAchieved === "bonus" ||
-      s.ibadahPoints >= 45
+      s.ibadahPoints >= 50
     ) {
       activeDates.add(s.logDate);
     }
@@ -286,10 +384,13 @@ export interface CodeforcesRatingPoint {
   logDate: string;
   rating: number;
   delta: number;
-  ibadahPts: number;
+  netPoints: number;
+  positivePoints: number;
+  penaltyPoints: number;
   muminunYes: number;
   muminunNo: number;
   participated: boolean;
+  items: PointBreakdownItem[];
 }
 
 export interface CodeforcesRankInfo {
@@ -298,9 +399,6 @@ export interface CodeforcesRankInfo {
   bgTint: string;
 }
 
-/**
- * Authentic Codeforces rating tiers starting from 600 (Newbie -> Grandmaster).
- */
 export function getCodeforcesRank(rating: number): CodeforcesRankInfo {
   if (rating >= 2400) {
     return { title: "Al-Firdaws Grandmaster", color: "#DC2626", bgTint: "#FEF2F2" };
@@ -320,20 +418,18 @@ export function getCodeforcesRank(rating: number): CodeforcesRankInfo {
   if (rating >= 1200) {
     return { title: "Consistent Pupil", color: "#16A34A", bgTint: "#ECFDF3" };
   }
-  return { title: "Newbie (Seeker)", color: "#52525B", bgTint: "#F4F4F5" };
+  return { title: "newbie", color: "#52525B", bgTint: "#F4F4F5" };
 }
 
 /**
- * Real Codeforces-style daily Elo simulation starting at 600:
- * - Each day acts like a Codeforces round!
- * - Daily performance score maps to a target "performance rating" (400..2600).
- * - Delta = clamp(round((perfRating - currentRating) * K), -90, +110) with K = 0.22 early, tapering smoothly like Codeforces.
- * - Failing a day (NO answers or missed day after starting) drops your rating (-15 to -70).
- * - Strong consistent days climb smoothly from 600 -> Pupil (1200) -> Specialist (1400) -> Expert (1600) -> Master (2100)!
+ * Real Codeforces-style 30-day rating trajectory starting at 600,
+ * driven directly by the user's custom Ibadah scoring rules & per-day logs!
  */
 export function computeCodeforcesRatingHistory(
-  scoresMap: Record<string, ActivityScoreDTO>,
-  muminunMap: Record<string, MuminunHistoryPoint>,
+  logsByDate: Record<string, IbadahLogDTO>,
+  quranDates: Set<string>,
+  lastSadaqahDate: string | null,
+  rules: IbadahScoringRules,
   todayLogical: string,
   days = 30
 ): CodeforcesRatingPoint[] {
@@ -343,52 +439,64 @@ export function computeCodeforcesRatingHistory(
 
   for (let i = days - 1; i >= 0; i--) {
     const d = addDaysUtc(todayLogical, -i);
-    const sc = scoresMap[d];
-    const mm = muminunMap[d];
-    const ibadahPts = sc ? sc.ibadahPoints + sc.bonusPoints : 0;
-    const muminunYes = mm?.yesCount ?? 0;
-    const muminunNo = mm?.noCount ?? 0;
-    const answered = mm?.answeredCount ?? 0;
-    const participated = ibadahPts > 0 || answered > 0;
+    const dayLog = logsByDate[d];
+    const hasQuran = quranDates.has(d);
+    const sActive = getSadaqahWindowInfo(lastSadaqahDate, d).active;
+    const isPastDay = d < todayLogical;
+
+    const participated = Boolean(
+      dayLog &&
+        (PRAYER_KEYS.some((pk) => dayLog[pk] !== "none") ||
+          dayLog.tahajjudDone ||
+          dayLog.surahMulk ||
+          dayLog.surahMuminun ||
+          dayLog.baqarahLast2 ||
+          hasQuran ||
+          Object.values(dayLog.muminunAudit).some((v) => v !== null))
+    );
 
     if (participated) {
       started = true;
     }
 
     let delta = 0;
+    let netPoints = 0;
+    let positivePoints = 0;
+    let penaltyPoints = 0;
+    let muminunYes = 0;
+    let muminunNo = 0;
+    let items: PointBreakdownItem[] = [];
+
+    if (dayLog) {
+      const bd = computeIbadahScore(dayLog, hasQuran, sActive, rules, isPastDay);
+      netPoints = bd.netPoints;
+      positivePoints = bd.ibadahPoints + bd.bonusPoints + bd.penaltyPoints;
+      penaltyPoints = bd.penaltyPoints;
+      muminunYes = bd.muminunYesCount;
+      muminunNo = bd.muminunNoCount;
+      items = bd.items;
+    }
+
     if (started) {
       if (!participated) {
-        // Past unlogged day = missed round -> drop rating (never penalize today while in progress)
-        if (d !== todayLogical) {
-          delta = -Math.min(48, Math.max(18, Math.round((rating - 350) * 0.08)));
+        if (isPastDay) {
+          // Missed round: sum mandatory penalties (capped like a CF drop)
+          let missedPenalty = 0;
+          for (const key of Object.keys(rules) as IbadahRuleKey[]) {
+            if (!rules[key].optional) {
+              missedPenalty += rules[key].missPenalty;
+            }
+          }
+          delta = -Math.min(75, Math.max(18, Math.round(missedPenalty * 0.45)));
+          penaltyPoints = missedPenalty;
+          netPoints = -missedPenalty;
         }
       } else {
-        // Compute today's performance rating (450 to 2550) from Ibadah pts & Al-Mu'minun YES/NO ratio
-        const netQuality = muminunYes * 180 - muminunNo * 130;
-        const ptsPerf = ibadahPts * 11;
-        const tierBonus =
-          sc?.tierAchieved === "bonus"
-            ? 240
-            : sc?.tierAchieved === "base"
-            ? 100
-            : -120;
-        const perfRating = Math.max(
-          350,
-          Math.min(2550, 620 + netQuality + ptsPerf + tierBonus)
-        );
-
-        // Codeforces-like K-factor: faster early climb from 600, steadier at high rating
-        const k = rating < 1200 ? 0.24 : rating < 1600 ? 0.18 : 0.14;
-        const rawDelta = Math.round((perfRating - rating) * k);
-
-        // Ensure explicit NO-heavy days produce a visible drop, and strong days produce a visible gain
-        if (muminunNo >= 3 && muminunYes <= 2) {
-          delta = Math.min(-15, Math.max(-75, rawDelta));
-        } else {
-          delta = Math.max(-75, Math.min(115, rawDelta));
-        }
+        // Real Codeforces Elo feel driven directly by netPoints from custom rules:
+        // Positive netPoints -> climb; Negative netPoints -> drop!
+        const scale = rating < 1200 ? 0.72 : rating < 1600 ? 0.55 : 0.4;
+        delta = Math.max(-95, Math.min(115, Math.round(netPoints * scale)));
       }
-
       rating = Math.max(300, rating + delta);
     }
 
@@ -396,10 +504,13 @@ export function computeCodeforcesRatingHistory(
       logDate: d,
       rating,
       delta,
-      ibadahPts,
+      netPoints,
+      positivePoints,
+      penaltyPoints,
       muminunYes,
       muminunNo,
       participated,
+      items,
     });
   }
 

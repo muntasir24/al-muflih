@@ -49,6 +49,7 @@ interface IbadahWorkspaceProps {
   initialLog: IbadahLogDTO;
   initialScores: ActivityScoreDTO[];
   initialMuminunHistory: MuminunHistoryPoint[];
+  initialRecentLogs: IbadahLogDTO[];
   initialQuranLogs: QuranLogDTO[];
   initialDuas: DuaDTO[];
   initialCalendarDays: Record<string, AlAdhanDayData> | null;
@@ -66,6 +67,7 @@ export function IbadahWorkspace({
   initialLog,
   initialScores,
   initialMuminunHistory,
+  initialRecentLogs,
   initialQuranLogs,
   initialDuas,
   initialCalendarDays,
@@ -268,9 +270,51 @@ export function IbadahWorkspace({
     [lastSadaqahDate, selectedDate]
   );
 
+  const [recentLogsMap, setRecentLogsMap] = useState<
+    Record<string, IbadahLogDTO>
+  >(() => {
+    const m: Record<string, IbadahLogDTO> = {};
+    for (const r of initialRecentLogs) {
+      m[r.logDate] = r;
+    }
+    return m;
+  });
+
+  const effectiveLogsByDate = useMemo(
+    () => ({
+      ...recentLogsMap,
+      [selectedDate]: log,
+    }),
+    [recentLogsMap, selectedDate, log]
+  );
+
+  const quranDatesSet = useMemo(() => {
+    const s = new Set<string>();
+    if (resetGeneration === 0) {
+      for (const q of initialQuranLogs) {
+        s.add(q.logDate);
+      }
+    }
+    return s;
+  }, [initialQuranLogs, resetGeneration]);
+
   const scoreBreakdown = useMemo(
-    () => computeIbadahScore(log, hasQuranToday, sadaqahActive),
-    [log, hasQuranToday, sadaqahActive]
+    () =>
+      computeIbadahScore(
+        log,
+        hasQuranToday,
+        sadaqahActive,
+        settings.ibadahScoringRules,
+        selectedDate < todayLogical
+      ),
+    [
+      log,
+      hasQuranToday,
+      sadaqahActive,
+      settings.ibadahScoringRules,
+      selectedDate,
+      todayLogical,
+    ]
   );
 
   // Live optimistic muminunMap for instant 60fps chart, heatmap & streak updates
@@ -390,25 +434,6 @@ export function IbadahWorkspace({
     );
   }
 
-  function handleMarkAllMuminunYes() {
-    setLastSadaqahDate(selectedDate);
-    queuePatch(
-      {
-        markAllFiveStatus: "on_time",
-        muminunAudit: {
-          khushuSalah: "yes",
-          avoidIdleTalk: "yes",
-          monthlySadaqah: "yes",
-          guardChastity: "yes",
-          trustsCovenants: "yes",
-          guardPrayers: "yes",
-        },
-        hijriDate: activeDayPrayerData?.hijriFormatted ?? log.hijriDate,
-      },
-      120
-    );
-  }
-
   async function handleResetDb(scope: "day" | "all") {
     setResettingScope(scope);
     setResetFeedback(null);
@@ -440,6 +465,11 @@ export function IbadahWorkspace({
           delete next[selectedDate];
           return next;
         });
+        setRecentLogsMap((prev) => {
+          const next = { ...prev };
+          delete next[selectedDate];
+          return next;
+        });
         if (lastSadaqahDate === selectedDate) {
           setLastSadaqahDate(null);
         }
@@ -449,6 +479,7 @@ export function IbadahWorkspace({
         replaceActiveLog(createEmptyIbadahLog(todayLogical));
         setScoresMap({});
         setMuminunMap({});
+        setRecentLogsMap({});
         setLastSadaqahDate(null);
         setQuranSurah(1);
         setQuranPage(1);
@@ -655,7 +686,6 @@ export function IbadahWorkspace({
         muminunStreak={muminunStreakInfo.currentStreak}
         onSetAnswer={handleSetMuminunAnswer}
         onTogglePrayer={handleTogglePrayerFromAyah2}
-        onMarkAllYes={handleMarkAllMuminunYes}
       />
 
       {/* Compact Must-Do Daily Surahs + Daily Scoreboard Row */}
@@ -772,10 +802,12 @@ export function IbadahWorkspace({
         </div>
       </section>
 
-      {/* Codeforces-Style 30-Day Rating Graph (Starts at 600) */}
+      {/* Codeforces-Style 30-Day Rating Graph (Starts at 600 + Clickable Point Breakdown) */}
       <IbadahRatingChart
-        scoresMap={effectiveScoresMap}
-        muminunMap={effectiveMuminunMap}
+        logsByDate={effectiveLogsByDate}
+        quranDates={quranDatesSet}
+        lastSadaqahDate={lastSadaqahDate}
+        scoringRules={settings.ibadahScoringRules}
         todayLogical={todayLogical}
         selectedDate={selectedDate}
         onSelectDate={(d) => void handleSelectDate(d)}

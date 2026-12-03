@@ -28,16 +28,21 @@ export function PrayerTimesBanner({
   onToggleTahajjud,
 }: PrayerTimesBannerProps) {
   const { lang } = useUiLanguage();
-  const [live, setLive] = useState<LivePrayerStatus | null>(() =>
-    todayData ? computeLivePrayerStatus(todayData, settings.timezone) : null
-  );
+
+  // Start null during SSR so server & initial client HTML match 100% (zero hydration mismatch!)
+  const [live, setLive] = useState<LivePrayerStatus | null>(null);
 
   useEffect(() => {
     if (!todayData) return;
-    const id = setInterval(() => {
+    const tick = () => {
       setLive(computeLivePrayerStatus(todayData, settings.timezone, new Date()));
-    }, 1000);
-    return () => clearInterval(id);
+    };
+    const initialTimer = setTimeout(tick, 0);
+    const intervalId = setInterval(tick, 1000);
+    return () => {
+      clearTimeout(initialTimer);
+      clearInterval(intervalId);
+    };
   }, [todayData, settings.timezone]);
 
   if (loadingTimes && !todayData) {
@@ -55,19 +60,19 @@ export function PrayerTimesBanner({
     );
   }
 
-  const activeLive = live ?? (todayData ? computeLivePrayerStatus(todayData, settings.timezone) : null);
-
-  if (!todayData || !activeLive) {
+  if (!todayData) {
     return (
       <div className="card-crisp p-4 text-xs text-[#52525B] flex items-center justify-between">
         <span>
           {lang === "en"
-            ? `Prayer times for ${settings.city} are temporarily unavailable. Your Ibadah logging still works 100% offline-safe.`
+            ? `Prayer times for ${settings.city} are temporarily unavailable. Your Ibadah logging still works normally.`
             : `${settings.city}-এর নামাজের সময়সূচী সাময়িকভাবে পাওয়া যায়নি। ইবাদাহ ট্র্যাকিং স্বাভাবিকভাবে কাজ করবে।`}
         </span>
       </div>
     );
   }
+
+  const tahajjudRule = settings.ibadahScoringRules.tahajjud;
 
   const prayerStrip = [
     { key: "Fajr", bn: "ফজর", time: todayData.timings.Fajr },
@@ -95,23 +100,32 @@ export function PrayerTimesBanner({
             <div>
               <p className="text-[11px] font-mono uppercase tracking-wider text-[#52525B]">
                 {lang === "en"
-                  ? `NEXT SALAH & FOCUS WINDOW (${activeLive.currentWindowLabel})`
-                  : `পরবর্তী সালাত ও ফোকাস উইন্ডো (${activeLive.currentWindowLabel})`}
+                  ? `NEXT SALAH & FOCUS WINDOW${
+                      live ? ` (${live.currentWindowLabel})` : ""
+                    }`
+                  : `পরবর্তী সালাত ও ফোকাস উইন্ডো${
+                      live ? ` (${live.currentWindowLabel})` : ""
+                    }`}
               </p>
               <div className="mt-1 flex items-baseline gap-2.5">
                 <h2 className="text-2xl sm:text-3xl font-extrabold text-[#111111] tracking-tight">
-                  {activeLive.nextPrayerName}
+                  {live ? live.nextPrayerName : "Syncing..."}
                 </h2>
-                <span className="font-mono text-sm font-bold text-[#16A34A]">
-                  {format12Hour(activeLive.nextPrayerTime)}
-                </span>
+                {live && (
+                  <span className="font-mono text-sm font-bold text-[#16A34A]">
+                    {format12Hour(live.nextPrayerTime)}
+                  </span>
+                )}
               </div>
             </div>
 
             <div className="text-right">
-              <span className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FBFBF8] border-2 border-[#111111] font-mono text-lg font-extrabold text-[#111111]">
+              <span
+                suppressHydrationWarning
+                className="inline-flex items-center gap-1.5 px-3 py-1 bg-[#FBFBF8] border-2 border-[#111111] font-mono text-lg font-extrabold text-[#111111]"
+              >
                 <Clock className="w-4 h-4 text-[#16A34A]" />
-                {formatCountdown(activeLive.secondsUntilNext)}
+                {live ? formatCountdown(live.secondsUntilNext) : "--:--:--"}
               </span>
               <p className="text-[10px] font-mono text-[#52525B] mt-1">
                 {lang === "en" ? "REMAINING IN WINDOW" : "বাকি সময়"}
@@ -119,20 +133,18 @@ export function PrayerTimesBanner({
             </div>
           </div>
 
-          {/* Window Progress Bar */}
           <div className="mt-4">
             <div className="h-2.5 w-full bg-[#F1F2EE] border border-[#111111] overflow-hidden">
               <div
                 className="h-full bg-[#16A34A] transition-all duration-700"
-                style={{ width: `${activeLive.windowProgressPct}%` }}
+                style={{ width: `${live?.windowProgressPct ?? 0}%` }}
               />
             </div>
           </div>
 
-          {/* 5 Prayer Times Strip */}
           <div className="mt-4 grid grid-cols-3 sm:grid-cols-6 gap-2">
             {prayerStrip.map((p) => {
-              const isNext = p.key === activeLive.nextPrayerName;
+              const isNext = live?.nextPrayerName === p.key;
               return (
                 <div
                   key={p.key}
@@ -157,7 +169,7 @@ export function PrayerTimesBanner({
         </div>
       </div>
 
-      {/* Right: Last Third of the Night — Tahajjud Countdown + Bonus Toggle */}
+      {/* Right: Last Third of the Night — Tahajjud Countdown (Optional by default) */}
       <div className="lg:col-span-5 card-ink p-5 flex flex-col justify-between bg-white">
         <div>
           <div className="flex items-center justify-between gap-2">
@@ -165,24 +177,31 @@ export function PrayerTimesBanner({
               <MoonStar className="w-4 h-4 text-[#16A34A]" />
               {lang === "en" ? "LAST THIRD • TAHAJJUD" : "রাতের শেষ তৃতীয়াংশ • তাহাজ্জুদ"}
             </span>
-            {activeLive.isInTahajjudWindow ? (
+            {live?.isInTahajjudWindow ? (
               <span className="badge-yellow text-[10px] font-mono px-2 py-0.5 border border-[#111111]">
                 ★ LIVE NOW
               </span>
             ) : (
               <span className="text-[10px] font-mono font-bold text-[#52525B] px-2 py-0.5 bg-[#FBFBF8] border border-[#E4E4DF]">
-                +15 BONUS PTS
+                {tahajjudRule.optional
+                  ? `OPTIONAL · +${tahajjudRule.donePoints} PTS`
+                  : `+${tahajjudRule.donePoints} / -${tahajjudRule.missPenalty} PTS`}
               </span>
             )}
           </div>
 
           <div className="mt-4 flex items-baseline justify-between gap-2">
             <div>
-              <div className="text-3xl font-extrabold font-mono text-[#111111] tracking-tight">
-                {formatCountdown(activeLive.tahajjudCountdownSeconds)}
+              <div
+                suppressHydrationWarning
+                className="text-3xl font-extrabold font-mono text-[#111111] tracking-tight"
+              >
+                {live
+                  ? formatCountdown(live.tahajjudCountdownSeconds)
+                  : "--:--:--"}
               </div>
               <p className="text-xs text-[#52525B] mt-1">
-                {activeLive.isInTahajjudWindow
+                {live?.isInTahajjudWindow
                   ? lang === "en"
                     ? "Time left until Fajr Adhan"
                     : "ফজরের আযান পর্যন্ত বাকি"
@@ -194,10 +213,10 @@ export function PrayerTimesBanner({
             <div className="text-right font-mono text-xs">
               <div className="text-[#52525B]">WINDOW</div>
               <div className="font-bold text-[#111111] mt-0.5">
-                {format12Hour(activeLive.tahajjudStart)}
+                {format12Hour(todayData.timings.Lastthird)}
               </div>
               <div className="text-[#52525B]">
-                to {format12Hour(activeLive.tahajjudEnd)}
+                to {format12Hour(todayData.timings.Fajr)}
               </div>
             </div>
           </div>
@@ -218,8 +237,8 @@ export function PrayerTimesBanner({
                 <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
                 <span>
                   {lang === "en"
-                    ? "Tahajjud Logged (+15 Bonus)"
-                    : "তাহাজ্জুদ সম্পন্ন (+১৫ বোনাস)"}
+                    ? `Tahajjud Logged (+${tahajjudRule.donePoints} Bonus)`
+                    : `তাহাজ্জুদ সম্পন্ন (+${tahajjudRule.donePoints} বোনাস)`}
                 </span>
               </>
             ) : (
@@ -227,8 +246,8 @@ export function PrayerTimesBanner({
                 <Sparkles className="w-4 h-4 text-[#16A34A]" />
                 <span>
                   {lang === "en"
-                    ? "Mark Tahajjud Done"
-                    : "তাহাজ্জুদ আদায় হয়েছে"}
+                    ? "Mark Tahajjud Done (Optional)"
+                    : "তাহাজ্জুদ আদায় হয়েছে (ঐচ্ছিক)"}
                 </span>
               </>
             )}

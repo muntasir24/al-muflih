@@ -195,6 +195,9 @@ export const userSettings = pgTable("user_settings", {
     trustsCovenants?: string;
     guardPrayers?: string;
   }>(),
+  ibadahScoringRules: jsonb("ibadah_scoring_rules").$type<
+    Record<string, { donePoints: number; missPenalty: number; optional: boolean }>
+  >(),
   quranTranslationBnId: integer("quran_translation_bn_id").notNull().default(161), // Taisirul Quran
   quranTranslationEnId: integer("quran_translation_en_id").notNull().default(20),  // Saheeh Intl
   quranBookmarkSurah: integer("quran_bookmark_surah").notNull().default(1),
