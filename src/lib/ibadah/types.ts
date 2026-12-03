@@ -16,6 +16,17 @@ export interface SunnahRawatib {
   ishaPost: boolean;
 }
 
+export interface MuminunAudit {
+  khushuSalah: boolean;
+  avoidIdleTalk: boolean;
+  monthlySadaqah: boolean;
+  guardChastity: boolean;
+  trustsCovenants: boolean;
+  guardPrayers: boolean;
+}
+
+export type MuminunAuditKey = keyof MuminunAudit;
+
 export interface JumuahChecklist {
   ghusl?: boolean;
   surahKahf?: boolean;
@@ -40,8 +51,7 @@ export interface IbadahLogDTO {
   surahMulk: boolean;
   surahMuminun: boolean;
   baqarahLast2: boolean;
-  istighfarCount: number;
-  duroodCount: number;
+  muminunAudit: MuminunAudit;
   fastingType: FastingType;
   jumuahChecklist: JumuahChecklist | null;
   bedtime: string | null;
@@ -51,7 +61,6 @@ export interface IbadahLogDTO {
 
 /**
  * Partial patch payload for rapid-click-safe atomic updates.
- * Supports both absolute values and SQL-level atomic deltas for rapid tap counters.
  */
 export interface IbadahPatchPayload {
   logDate: string;
@@ -72,10 +81,7 @@ export interface IbadahPatchPayload {
   surahMulk?: boolean;
   surahMuminun?: boolean;
   baqarahLast2?: boolean;
-  istighfarCount?: number;
-  istighfarDelta?: number;
-  duroodCount?: number;
-  duroodDelta?: number;
+  muminunAudit?: Partial<MuminunAudit>;
   fastingType?: FastingType;
   jumuahChecklist?: Partial<JumuahChecklist>;
   bedtime?: string | null;
@@ -90,6 +96,12 @@ export interface ActivityScoreDTO {
   bonusPoints: number;
   totalPoints: number;
   tierAchieved: HeatmapTier;
+}
+
+export interface MuminunHistoryPoint {
+  logDate: string;
+  completedCount: number;
+  monthlySadaqah: boolean;
 }
 
 export interface QuranLogDTO {
@@ -116,7 +128,7 @@ export interface DuaDTO {
 }
 
 export interface AlAdhanDayData {
-  gregorianDate: string; // YYYY-MM-DD
+  gregorianDate: string;
   weekdayEn: string;
   hijriDay: number;
   hijriMonth: number;
@@ -146,8 +158,6 @@ export interface IbadahSettingsSnapshot {
   madhab: string;
   calculationMethod: number;
   dayCutoffHour: number;
-  istighfarTarget: number;
-  duroodTarget: number;
   quranTranslationBnId: number;
   quranTranslationEnId: number;
   quranBookmarkSurah: number;
@@ -161,6 +171,15 @@ export const DEFAULT_SUNNAH_RAWATIB: SunnahRawatib = {
   dhuhrPost: false,
   maghribPost: false,
   ishaPost: false,
+};
+
+export const DEFAULT_MUMINUN_AUDIT: MuminunAudit = {
+  khushuSalah: false,
+  avoidIdleTalk: false,
+  monthlySadaqah: false,
+  guardChastity: false,
+  trustsCovenants: false,
+  guardPrayers: false,
 };
 
 export function createEmptyIbadahLog(logDate: string): IbadahLogDTO {
@@ -181,8 +200,7 @@ export function createEmptyIbadahLog(logDate: string): IbadahLogDTO {
     surahMulk: false,
     surahMuminun: false,
     baqarahLast2: false,
-    istighfarCount: 0,
-    duroodCount: 0,
+    muminunAudit: { ...DEFAULT_MUMINUN_AUDIT },
     fastingType: "none",
     jumuahChecklist: null,
     bedtime: null,

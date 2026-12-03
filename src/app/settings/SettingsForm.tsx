@@ -17,8 +17,6 @@ interface SettingsFormProps {
     madhab: string;
     calculationMethod: number;
     dayCutoffHour: number;
-    istighfarTarget: number;
-    duroodTarget: number;
     ramadanMode: boolean;
   };
 }
@@ -113,34 +111,6 @@ export function SettingsForm({ initial }: SettingsFormProps) {
             <option value="4">4 — Umm Al-Qura, Makkah</option>
             <option value="2">2 — ISNA</option>
           </select>
-        </div>
-
-        <div>
-          <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
-            Daily Istighfar Target
-          </label>
-          <input
-            type="number"
-            name="istighfarTarget"
-            defaultValue={initial.istighfarTarget}
-            min={10}
-            max={10000}
-            className="input-minimal font-mono"
-          />
-        </div>
-
-        <div>
-          <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
-            Daily Durood Target
-          </label>
-          <input
-            type="number"
-            name="duroodTarget"
-            defaultValue={initial.duroodTarget}
-            min={10}
-            max={10000}
-            className="input-minimal font-mono"
-          />
         </div>
 
         <div>

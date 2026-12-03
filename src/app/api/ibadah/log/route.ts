@@ -6,12 +6,12 @@ import {
   dailyActivityScores,
   dailyIbadahLogs,
   quranLogs,
-  userSettings,
 } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
 import { computeIbadahScore } from "@/lib/ibadah/scoring";
 import {
   createEmptyIbadahLog,
+  DEFAULT_MUMINUN_AUDIT,
   DEFAULT_SUNNAH_RAWATIB,
   type IbadahLogDTO,
 } from "@/lib/ibadah/types";
@@ -53,10 +53,16 @@ const patchSchema = z.object({
   surahMulk: z.boolean().optional(),
   surahMuminun: z.boolean().optional(),
   baqarahLast2: z.boolean().optional(),
-  istighfarCount: z.number().int().min(0).max(100000).optional(),
-  istighfarDelta: z.number().int().min(-1000).max(1000).optional(),
-  duroodCount: z.number().int().min(0).max(100000).optional(),
-  duroodDelta: z.number().int().min(-1000).max(1000).optional(),
+  muminunAudit: z
+    .object({
+      khushuSalah: z.boolean().optional(),
+      avoidIdleTalk: z.boolean().optional(),
+      monthlySadaqah: z.boolean().optional(),
+      guardChastity: z.boolean().optional(),
+      trustsCovenants: z.boolean().optional(),
+      guardPrayers: z.boolean().optional(),
+    })
+    .optional(),
   fastingType: fastingTypeZ.optional(),
   jumuahChecklist: z
     .object({
@@ -92,8 +98,10 @@ function rowToDto(row: typeof dailyIbadahLogs.$inferSelect): IbadahLogDTO {
     surahMulk: row.surahMulk,
     surahMuminun: row.surahMuminun,
     baqarahLast2: row.baqarahLast2,
-    istighfarCount: row.istighfarCount,
-    duroodCount: row.duroodCount,
+    muminunAudit: {
+      ...DEFAULT_MUMINUN_AUDIT,
+      ...(row.muminunAudit ?? {}),
+    },
     fastingType: row.fastingType,
     jumuahChecklist: row.jumuahChecklist ?? null,
     bedtime: row.bedtime ?? null,
@@ -131,11 +139,6 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ log });
 }
 
-/**
- * Race-condition-safe atomic partial upsert for rapid Ibadah updates.
- * Only touches fields present in the patch; uses SQL-level deltas for counters
- * and JSONB merge (||) for nested objects so concurrent clicks never clobber each other.
- */
 export async function PATCH(request: NextRequest) {
   const owner = await getApiOwner();
   if (!owner) {
@@ -190,11 +193,10 @@ export async function PATCH(request: NextRequest) {
     surahMulk: data.surahMulk ?? false,
     surahMuminun: data.surahMuminun ?? false,
     baqarahLast2: data.baqarahLast2 ?? false,
-    istighfarCount: Math.max(
-      0,
-      data.istighfarCount ?? data.istighfarDelta ?? 0
-    ),
-    duroodCount: Math.max(0, data.duroodCount ?? data.duroodDelta ?? 0),
+    muminunAudit: {
+      ...DEFAULT_MUMINUN_AUDIT,
+      ...(data.muminunAudit ?? {}),
+    },
     fastingType: data.fastingType ?? "none",
     jumuahChecklist: data.jumuahChecklist ?? null,
     bedtime: data.bedtime ?? null,
@@ -203,7 +205,6 @@ export async function PATCH(request: NextRequest) {
     updatedAt: now,
   };
 
-  // Build partial conflict update set — strictly only fields sent in this request!
   const conflictSet: Record<string, unknown> = {
     updatedAt: now,
   };
@@ -238,16 +239,9 @@ export async function PATCH(request: NextRequest) {
   if (data.baqarahLast2 !== undefined)
     conflictSet.baqarahLast2 = data.baqarahLast2;
 
-  if (data.istighfarDelta !== undefined) {
-    conflictSet.istighfarCount = sql`GREATEST(0, ${dailyIbadahLogs.istighfarCount} + ${data.istighfarDelta})`;
-  } else if (data.istighfarCount !== undefined) {
-    conflictSet.istighfarCount = data.istighfarCount;
-  }
-
-  if (data.duroodDelta !== undefined) {
-    conflictSet.duroodCount = sql`GREATEST(0, ${dailyIbadahLogs.duroodCount} + ${data.duroodDelta})`;
-  } else if (data.duroodCount !== undefined) {
-    conflictSet.duroodCount = data.duroodCount;
+  if (data.muminunAudit !== undefined) {
+    const patchJson = JSON.stringify(data.muminunAudit);
+    conflictSet.muminunAudit = sql`COALESCE(${dailyIbadahLogs.muminunAudit}, '{}'::jsonb) || ${patchJson}::jsonb`;
   }
 
   if (data.fastingType !== undefined)
@@ -262,8 +256,7 @@ export async function PATCH(request: NextRequest) {
   if (data.wakeupTime !== undefined) conflictSet.wakeupTime = data.wakeupTime;
   if (data.zeroDayTag !== undefined) conflictSet.zeroDayTag = data.zeroDayTag;
 
-  // Execute atomic upsert + settings/quran check in parallel
-  const [upsertedRows, settingsRows, quranCountRows] = await Promise.all([
+  const [upsertedRows, quranCountRows] = await Promise.all([
     db
       .insert(dailyIbadahLogs)
       .values(insertValues)
@@ -272,14 +265,6 @@ export async function PATCH(request: NextRequest) {
         set: conflictSet,
       })
       .returning(),
-    db
-      .select({
-        istighfarTarget: userSettings.istighfarTarget,
-        duroodTarget: userSettings.duroodTarget,
-      })
-      .from(userSettings)
-      .where(eq(userSettings.userId, owner.userId))
-      .limit(1),
     db
       .select({ value: count() })
       .from(quranLogs)
@@ -291,17 +276,10 @@ export async function PATCH(request: NextRequest) {
       ),
   ]);
 
-  const savedRow = upsertedRows[0];
-  const savedDto = rowToDto(savedRow);
-  const targets = {
-    istighfarTarget: settingsRows[0]?.istighfarTarget ?? 100,
-    duroodTarget: settingsRows[0]?.duroodTarget ?? 100,
-  };
+  const savedDto = rowToDto(upsertedRows[0]);
   const hasQuranToday = Number(quranCountRows[0]?.value ?? 0) > 0;
+  const breakdown = computeIbadahScore(savedDto, hasQuranToday);
 
-  const breakdown = computeIbadahScore(savedDto, targets, hasQuranToday);
-
-  // Atomic heatmap ledger upsert preserving existing studyPoints & subjectMinutes
   const [activityRow] = await db
     .insert(dailyActivityScores)
     .values({

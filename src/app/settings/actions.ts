@@ -15,8 +15,6 @@ const settingsSchema = z.object({
   madhab: z.enum(["hanafi", "shafi"]),
   calculationMethod: z.coerce.number().int().min(0).max(23),
   dayCutoffHour: z.coerce.number().int().min(0).max(6),
-  istighfarTarget: z.coerce.number().int().min(10).max(10000),
-  duroodTarget: z.coerce.number().int().min(10).max(10000),
   ramadanMode: z.boolean(),
 });
 
@@ -40,8 +38,6 @@ export async function updateUserSettingsAction(
       madhab: formData.get("madhab"),
       calculationMethod: formData.get("calculationMethod"),
       dayCutoffHour: formData.get("dayCutoffHour"),
-      istighfarTarget: formData.get("istighfarTarget"),
-      duroodTarget: formData.get("duroodTarget"),
       ramadanMode: formData.get("ramadanMode") === "on",
     });
 
@@ -62,6 +58,7 @@ export async function updateUserSettingsAction(
 
     revalidatePath("/settings");
     revalidatePath("/dashboard");
+    revalidatePath("/ibadah");
 
     return {
       status: "saved",

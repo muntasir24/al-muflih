@@ -11,7 +11,11 @@ export type SyncStatus = "idle" | "pending" | "saving" | "saved" | "error";
 
 interface UseIbadahSyncOptions {
   initialLog: IbadahLogDTO;
-  onScoreUpdated?: (score: ActivityScoreDTO) => void;
+  onScoreUpdated?: (
+    score: ActivityScoreDTO,
+    muminunCount: number,
+    monthlySadaqah: boolean
+  ) => void;
 }
 
 function applyOptimisticPatch(
@@ -59,16 +63,11 @@ function applyOptimisticPatch(
   if (patch.surahMuminun !== undefined) next.surahMuminun = patch.surahMuminun;
   if (patch.baqarahLast2 !== undefined) next.baqarahLast2 = patch.baqarahLast2;
 
-  if (patch.istighfarDelta !== undefined) {
-    next.istighfarCount = Math.max(0, prev.istighfarCount + patch.istighfarDelta);
-  } else if (patch.istighfarCount !== undefined) {
-    next.istighfarCount = Math.max(0, patch.istighfarCount);
-  }
-
-  if (patch.duroodDelta !== undefined) {
-    next.duroodCount = Math.max(0, prev.duroodCount + patch.duroodDelta);
-  } else if (patch.duroodCount !== undefined) {
-    next.duroodCount = Math.max(0, patch.duroodCount);
+  if (patch.muminunAudit) {
+    next.muminunAudit = {
+      ...prev.muminunAudit,
+      ...patch.muminunAudit,
+    };
   }
 
   if (patch.fastingType !== undefined) next.fastingType = patch.fastingType;
@@ -98,36 +97,6 @@ function mergePendingPatch(
     ...incoming,
   };
 
-  // Accumulate deltas safely during rapid taps
-  if (incoming.istighfarDelta !== undefined) {
-    if (existing.istighfarCount !== undefined) {
-      merged.istighfarCount = Math.max(
-        0,
-        existing.istighfarCount + incoming.istighfarDelta
-      );
-      delete merged.istighfarDelta;
-    } else {
-      merged.istighfarDelta =
-        (existing.istighfarDelta ?? 0) + incoming.istighfarDelta;
-    }
-  } else if (incoming.istighfarCount !== undefined) {
-    delete merged.istighfarDelta;
-  }
-
-  if (incoming.duroodDelta !== undefined) {
-    if (existing.duroodCount !== undefined) {
-      merged.duroodCount = Math.max(
-        0,
-        existing.duroodCount + incoming.duroodDelta
-      );
-      delete merged.duroodDelta;
-    } else {
-      merged.duroodDelta = (existing.duroodDelta ?? 0) + incoming.duroodDelta;
-    }
-  } else if (incoming.duroodCount !== undefined) {
-    delete merged.duroodDelta;
-  }
-
   if (incoming.qadaDelta !== undefined) {
     if (existing.qadaCompletedCount !== undefined) {
       merged.qadaCompletedCount = Math.max(
@@ -146,6 +115,13 @@ function mergePendingPatch(
     merged.sunnahRawatib = {
       ...(existing.sunnahRawatib ?? {}),
       ...(incoming.sunnahRawatib ?? {}),
+    };
+  }
+
+  if (existing.muminunAudit || incoming.muminunAudit) {
+    merged.muminunAudit = {
+      ...(existing.muminunAudit ?? {}),
+      ...(incoming.muminunAudit ?? {}),
     };
   }
 
@@ -190,7 +166,6 @@ export function useIbadahSync({
 
     try {
       while (pendingRef.current) {
-        // Claim the current pending patch atomically
         const patch = pendingRef.current;
         pendingRef.current = null;
         const logDate = activeDateRef.current;
@@ -218,20 +193,23 @@ export function useIbadahSync({
           const data = (await res.json()) as {
             log: IbadahLogDTO;
             activityScore: ActivityScoreDTO;
+            breakdown?: { muminunCount: number };
           };
 
-          // Only reconcile server log if no newer local edits are pending for this date
           if (activeDateRef.current === logDate && !pendingRef.current) {
             setLog(data.log);
           }
 
           if (data.activityScore && onScoreUpdatedRef.current) {
-            onScoreUpdatedRef.current(data.activityScore);
+            onScoreUpdatedRef.current(
+              data.activityScore,
+              data.breakdown?.muminunCount ?? 0,
+              Boolean(data.log.muminunAudit?.monthlySadaqah)
+            );
           }
 
           if (useKeepalive) break;
         } catch (err) {
-          // Re-queue failed patch so user clicks are never silently dropped
           pendingRef.current = mergePendingPatch(patch, pendingRef.current ?? {});
           setSyncStatus("error");
           setErrorMessage(
@@ -250,15 +228,11 @@ export function useIbadahSync({
   }, []);
 
   const queuePatch = useCallback(
-    (patch: Omit<IbadahPatchPayload, "logDate">, debounceMs = 220) => {
-      // 1. Instant 60fps optimistic UI update
+    (patch: Omit<IbadahPatchPayload, "logDate">, debounceMs = 200) => {
       setLog((prev) => applyOptimisticPatch(prev, patch));
-
-      // 2. Coalesce into pending queue
       pendingRef.current = mergePendingPatch(pendingRef.current, patch);
       setSyncStatus((prev) => (prev === "saving" ? "saving" : "pending"));
 
-      // 3. Debounce flush
       if (timerRef.current) {
         clearTimeout(timerRef.current);
       }
@@ -269,7 +243,6 @@ export function useIbadahSync({
     [flushNow]
   );
 
-  // Switch active date cleanly (flushes any pending edits for previous date first)
   const replaceActiveLog = useCallback(
     (nextLog: IbadahLogDTO) => {
       if (pendingRef.current) {
@@ -284,7 +257,6 @@ export function useIbadahSync({
     [flushNow]
   );
 
-  // Flush pending rapid clicks if tab hides or user closes page
   useEffect(() => {
     function handleVisibility() {
       if (document.visibilityState === "hidden" && pendingRef.current) {

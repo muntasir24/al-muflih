@@ -2,6 +2,8 @@ import type {
   ActivityScoreDTO,
   HeatmapTier,
   IbadahLogDTO,
+  MuminunAudit,
+  MuminunHistoryPoint,
   PrayerKey,
   PrayerStatus,
 } from "./types";
@@ -14,8 +16,22 @@ export const PRAYER_KEYS: PrayerKey[] = [
   "isha",
 ];
 
+export const MUMINUN_TOTAL = 6;
+
 export function isPrayerCompleted(status: PrayerStatus): boolean {
   return status === "masjid" || status === "on_time" || status === "qada";
+}
+
+export function computeMuminunCount(audit?: Partial<MuminunAudit> | null): number {
+  if (!audit) return 0;
+  return [
+    audit.khushuSalah,
+    audit.avoidIdleTalk,
+    audit.monthlySadaqah,
+    audit.guardChastity,
+    audit.trustsCovenants,
+    audit.guardPrayers,
+  ].filter(Boolean).length;
 }
 
 export interface IbadahScoreBreakdown {
@@ -27,18 +43,16 @@ export interface IbadahScoreBreakdown {
   allFiveDone: boolean;
   sunnahCount: number;
   surahCount: number;
+  muminunCount: number;
   baseMet: boolean;
   bonusMet: boolean;
 }
 
 /**
- * Deterministic Two-Tier Ibadah scoring engine.
- * - Base Tier: All 5 Fard completed (or >= 3 Fard + any Surah/Dhikr in Low-Energy Mode).
- * - Bonus Tier: Base Tier + >= 25 bonus points (Tahajjud, Masjid/Jama'at, Sunnah, Surahs, Adhkar, Fasting, Quran).
+ * Deterministic Two-Tier Ibadah scoring engine (with Surah Al-Mu'minun 23:1-11 Covenant).
  */
 export function computeIbadahScore(
   log: IbadahLogDTO,
-  targets: { istighfarTarget: number; duroodTarget: number },
   hasQuranToday = false
 ): IbadahScoreBreakdown {
   let ibadahPoints = 0;
@@ -86,14 +100,12 @@ export function computeIbadahScore(
   if (log.surahMuminun) ibadahPoints += 6;
   if (log.baqarahLast2) ibadahPoints += 4;
 
-  const istighfarTarget = Math.max(1, targets.istighfarTarget || 100);
-  const duroodTarget = Math.max(1, targets.duroodTarget || 100);
-  const istighfarRatio = Math.min(1, (log.istighfarCount || 0) / istighfarTarget);
-  const duroodRatio = Math.min(1, (log.duroodCount || 0) / duroodTarget);
-
-  ibadahPoints += Math.round(istighfarRatio * 10) + Math.round(duroodRatio * 10);
-  if (istighfarRatio >= 1) bonusPoints += 4;
-  if (duroodRatio >= 1) bonusPoints += 4;
+  // Surah Al-Mu'minun (23:1-11) self-audit: +5 pts per quality (up to 30), +10 bonus if all 6!
+  const muminunCount = computeMuminunCount(log.muminunAudit);
+  ibadahPoints += muminunCount * 5;
+  if (muminunCount === MUMINUN_TOTAL) {
+    bonusPoints += 10;
+  }
 
   if (log.fastingType && log.fastingType !== "none") {
     bonusPoints += 15;
@@ -104,15 +116,14 @@ export function computeIbadahScore(
   }
 
   const allFiveDone = fardCompletedCount === 5;
-  const hasAnySpiritualAnchor =
-    surahCount > 0 || (log.istighfarCount || 0) >= 33 || (log.duroodCount || 0) >= 33;
+  const hasAnySpiritualAnchor = surahCount > 0 || muminunCount >= 2;
 
   const baseMet =
     log.dayMode === "low_energy"
       ? fardCompletedCount >= 5 || (fardCompletedCount >= 3 && hasAnySpiritualAnchor)
       : allFiveDone;
 
-  const bonusMet = baseMet && bonusPoints >= 25;
+  const bonusMet = baseMet && bonusPoints >= 20;
 
   const tierAchieved: HeatmapTier = bonusMet
     ? "bonus"
@@ -129,6 +140,7 @@ export function computeIbadahScore(
     allFiveDone,
     sunnahCount,
     surahCount,
+    muminunCount,
     baseMet,
     bonusMet,
   };
@@ -142,6 +154,14 @@ export function getHeatmapLevel(score?: ActivityScoreDTO | null): 0 | 1 | 2 | 3 
   if (score.tierAchieved === "bonus" || pts >= 75) return 3;
   if (score.tierAchieved === "base" || pts >= 45) return 2;
   return 1;
+}
+
+export function getMuminunHeatmapLevel(count: number): 0 | 1 | 2 | 3 | 4 {
+  if (count <= 0) return 0;
+  if (count === 1 || count === 2) return 1;
+  if (count === 3 || count === 4) return 2;
+  if (count === 5) return 3;
+  return 4;
 }
 
 export interface ForgivingStreakResult {
@@ -158,33 +178,17 @@ function addDaysUtc(isoDate: string, deltaDays: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
-/**
- * Forgiving Streak ("Never Miss Twice"):
- * A single missed day does NOT break the streak if the previous day was active.
- * Two consecutive missed days reset the streak.
- */
-export function computeForgivingStreak(
-  scores: ActivityScoreDTO[],
+function computeStreakFromActiveSet(
+  activeDates: Set<string>,
   todayLogical: string
 ): ForgivingStreakResult {
-  const activeDates = new Set<string>();
-  for (const s of scores) {
-    const active =
-      s.tierAchieved === "base" ||
-      s.tierAchieved === "bonus" ||
-      s.ibadahPoints >= 45;
-    if (active) activeDates.add(s.logDate);
-  }
-
   const todayActive = activeDates.has(todayLogical);
 
-  // Walk backwards from today (or yesterday if today isn't logged yet)
   let currentStreak = 0;
   let graceUsedRecently = false;
   let consecutiveMisses = 0;
 
   let cursor = todayLogical;
-  // If today is not yet active, start checking from yesterday without counting today as a miss
   if (!todayActive) {
     cursor = addDaysUtc(todayLogical, -1);
   }
@@ -195,10 +199,7 @@ export function computeForgivingStreak(
       consecutiveMisses = 0;
     } else {
       consecutiveMisses += 1;
-      if (consecutiveMisses >= 2) {
-        break;
-      }
-      // Allow 1 grace day only if there is an active day before it
+      if (consecutiveMisses >= 2) break;
       const prevDay = addDaysUtc(cursor, -1);
       if (activeDates.has(prevDay)) {
         graceUsedRecently = true;
@@ -209,7 +210,6 @@ export function computeForgivingStreak(
     cursor = addDaysUtc(cursor, -1);
   }
 
-  // Compute best forgiving streak across sorted dates
   const sorted = Array.from(activeDates).sort();
   let bestStreak = currentStreak;
   let run = 0;
@@ -221,11 +221,7 @@ export function computeForgivingStreak(
       const diffMs =
         Date.parse(`${dateStr}T00:00:00Z`) - Date.parse(`${prev}T00:00:00Z`);
       const diffDays = Math.round(diffMs / 86400000);
-      if (diffDays === 1 || diffDays === 2) {
-        run += 1;
-      } else {
-        run = 1;
-      }
+      run = diffDays === 1 || diffDays === 2 ? run + 1 : 1;
     }
     if (run > bestStreak) bestStreak = run;
     prev = dateStr;
@@ -238,4 +234,129 @@ export function computeForgivingStreak(
     todayActive,
     totalActiveDays: activeDates.size,
   };
+}
+
+export function computeForgivingStreak(
+  scores: ActivityScoreDTO[],
+  todayLogical: string
+): ForgivingStreakResult {
+  const activeDates = new Set<string>();
+  for (const s of scores) {
+    if (
+      s.tierAchieved === "base" ||
+      s.tierAchieved === "bonus" ||
+      s.ibadahPoints >= 45
+    ) {
+      activeDates.add(s.logDate);
+    }
+  }
+  return computeStreakFromActiveSet(activeDates, todayLogical);
+}
+
+/**
+ * Forgiving Streak specifically for Surah Al-Mu'minun (23:1-11).
+ * A day counts as active when >= 4 of 6 qualities are fulfilled.
+ */
+export function computeMuminunStreak(
+  history: MuminunHistoryPoint[],
+  todayLogical: string
+): ForgivingStreakResult {
+  const activeDates = new Set<string>();
+  for (const h of history) {
+    if (h.completedCount >= 4) {
+      activeDates.add(h.logDate);
+    }
+  }
+  return computeStreakFromActiveSet(activeDates, todayLogical);
+}
+
+export interface CodeforcesRatingPoint {
+  logDate: string;
+  rating: number;
+  delta: number;
+  ibadahPts: number;
+  muminunCount: number;
+}
+
+export interface CodeforcesRankInfo {
+  title: string;
+  color: string;
+  bgTint: string;
+}
+
+export function getCodeforcesRank(rating: number): CodeforcesRankInfo {
+  if (rating >= 2100) {
+    return { title: "Al-Firdaws Grandmaster", color: "#B91C1C", bgTint: "#FEF2F2" };
+  }
+  if (rating >= 1900) {
+    return { title: "Al-Muflih Master", color: "#D97706", bgTint: "#FFFBEB" };
+  }
+  if (rating >= 1600) {
+    return { title: "Steadfast Expert", color: "#1D4ED8", bgTint: "#EFF6FF" };
+  }
+  if (rating >= 1400) {
+    return { title: "Dedicated Specialist", color: "#0F766E", bgTint: "#F0FDFA" };
+  }
+  if (rating >= 1200) {
+    return { title: "Consistent Pupil", color: "#15803D", bgTint: "#ECFDF3" };
+  }
+  return { title: "Seeker (Newbie)", color: "#52525B", bgTint: "#F4F4F5" };
+}
+
+/**
+ * Builds a Codeforces-style 30-day rating trajectory starting at 1200.
+ * - Strong Ibadah + Al-Mu'minun day -> positive delta (+10 to +45)
+ * - Partial day -> small positive or flat (+2 to +8)
+ * - Missed day (after first logged day) -> gentle negative delta (-12)
+ */
+export function computeCodeforcesRatingHistory(
+  scoresMap: Record<string, ActivityScoreDTO>,
+  muminunMap: Record<string, MuminunHistoryPoint>,
+  todayLogical: string,
+  days = 30
+): CodeforcesRatingPoint[] {
+  const result: CodeforcesRatingPoint[] = [];
+  let rating = 1200;
+  let started = false;
+
+  for (let i = days - 1; i >= 0; i--) {
+    const d = addDaysUtc(todayLogical, -i);
+    const sc = scoresMap[d];
+    const mm = muminunMap[d];
+    const ibadahPts = sc ? sc.ibadahPoints + sc.bonusPoints : 0;
+    const muminunCount = mm?.completedCount ?? 0;
+
+    if (ibadahPts > 0 || muminunCount > 0) {
+      started = true;
+    }
+
+    let delta = 0;
+    if (started) {
+      if (ibadahPts === 0 && muminunCount === 0) {
+        // Only penalize past missed days, never penalize today while still in progress
+        delta = d === todayLogical ? 0 : -12;
+      } else {
+        const baseGain = Math.round(ibadahPts / 4);
+        const muminunGain = muminunCount * 3;
+        const tierBoost =
+          sc?.tierAchieved === "bonus"
+            ? 12
+            : sc?.tierAchieved === "base"
+            ? 5
+            : -4;
+        delta = Math.max(-10, Math.min(48, baseGain + muminunGain + tierBoost - 10));
+      }
+      rating = Math.max(800, rating + delta);
+    }
+
+    result.push({
+      logDate: d,
+      rating,
+      delta,
+      ibadahPts,
+      muminunCount,
+    });
+  }
+
+  return result;
 }

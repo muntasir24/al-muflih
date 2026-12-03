@@ -186,8 +186,6 @@ export const userSettings = pgTable("user_settings", {
   madhab: text("madhab").notNull().default("hanafi"), // 'hanafi' | 'shafi'
   calculationMethod: integer("calculation_method").notNull().default(1), // 1 = Karachi
   dayCutoffHour: integer("day_cutoff_hour").notNull().default(4),
-  istighfarTarget: integer("istighfar_target").notNull().default(100),
-  duroodTarget: integer("durood_target").notNull().default(100),
   quranTranslationBnId: integer("quran_translation_bn_id").notNull().default(161), // Taisirul Quran
   quranTranslationEnId: integer("quran_translation_en_id").notNull().default(20),  // Saheeh Intl
   quranBookmarkSurah: integer("quran_bookmark_surah").notNull().default(1),
@@ -245,8 +243,24 @@ export const dailyIbadahLogs = pgTable(
     surahMulk: boolean("surah_mulk").notNull().default(false),
     surahMuminun: boolean("surah_muminun").notNull().default(false),
     baqarahLast2: boolean("baqarah_last_2").notNull().default(false),
-    istighfarCount: integer("istighfar_count").notNull().default(0),
-    duroodCount: integer("durood_count").notNull().default(0),
+    muminunAudit: jsonb("muminun_audit")
+      .$type<{
+        khushuSalah: boolean;
+        avoidIdleTalk: boolean;
+        monthlySadaqah: boolean;
+        guardChastity: boolean;
+        trustsCovenants: boolean;
+        guardPrayers: boolean;
+      }>()
+      .default({
+        khushuSalah: false,
+        avoidIdleTalk: false,
+        monthlySadaqah: false,
+        guardChastity: false,
+        trustsCovenants: false,
+        guardPrayers: false,
+      })
+      .notNull(),
 
     fastingType: fastingTypeEnum("fasting_type").notNull().default("none"),
     jumuahChecklist: jsonb("jumuah_checklist").$type<{

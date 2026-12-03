@@ -12,6 +12,7 @@ import { getApiOwner } from "@/lib/auth/owner";
 import { computeIbadahScore } from "@/lib/ibadah/scoring";
 import {
   createEmptyIbadahLog,
+  DEFAULT_MUMINUN_AUDIT,
   DEFAULT_SUNNAH_RAWATIB,
   type IbadahLogDTO,
 } from "@/lib/ibadah/types";
@@ -57,7 +58,7 @@ export async function POST(request: NextRequest) {
   const ayahTo = Math.max(d.ayahFrom, d.ayahTo);
   const now = new Date();
 
-  const [insertedRows, existingIbadahRows, settingsRows] = await Promise.all([
+  const [insertedRows, existingIbadahRows] = await Promise.all([
     db
       .insert(quranLogs)
       .values({
@@ -80,14 +81,6 @@ export async function POST(request: NextRequest) {
         )
       )
       .limit(1),
-    db
-      .select({
-        istighfarTarget: userSettings.istighfarTarget,
-        duroodTarget: userSettings.duroodTarget,
-      })
-      .from(userSettings)
-      .where(eq(userSettings.userId, owner.userId))
-      .limit(1),
   ]);
 
   if (d.updateBookmark !== false) {
@@ -101,7 +94,6 @@ export async function POST(request: NextRequest) {
       .where(eq(userSettings.userId, owner.userId));
   }
 
-  // Recalculate daily_activity_scores with hasQuranToday = true
   const existingRow = existingIbadahRows[0];
   const dto: IbadahLogDTO = existingRow
     ? {
@@ -124,8 +116,10 @@ export async function POST(request: NextRequest) {
         surahMulk: existingRow.surahMulk,
         surahMuminun: existingRow.surahMuminun,
         baqarahLast2: existingRow.baqarahLast2,
-        istighfarCount: existingRow.istighfarCount,
-        duroodCount: existingRow.duroodCount,
+        muminunAudit: {
+          ...DEFAULT_MUMINUN_AUDIT,
+          ...(existingRow.muminunAudit ?? {}),
+        },
         fastingType: existingRow.fastingType,
         jumuahChecklist: existingRow.jumuahChecklist ?? null,
         bedtime: existingRow.bedtime ?? null,
@@ -134,14 +128,7 @@ export async function POST(request: NextRequest) {
       }
     : createEmptyIbadahLog(d.logDate);
 
-  const breakdown = computeIbadahScore(
-    dto,
-    {
-      istighfarTarget: settingsRows[0]?.istighfarTarget ?? 100,
-      duroodTarget: settingsRows[0]?.duroodTarget ?? 100,
-    },
-    true
-  );
+  const breakdown = computeIbadahScore(dto, true);
 
   const [activityRow] = await db
     .insert(dailyActivityScores)

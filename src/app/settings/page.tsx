@@ -43,8 +43,6 @@ export default async function SettingsPage() {
               madhab: settings.madhab ?? "hanafi",
               calculationMethod: settings.calculationMethod ?? 1,
               dayCutoffHour: settings.dayCutoffHour ?? 4,
-              istighfarTarget: settings.istighfarTarget ?? 100,
-              duroodTarget: settings.duroodTarget ?? 100,
               ramadanMode: settings.ramadanMode ?? false,
             }}
           />
