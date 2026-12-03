@@ -1,7 +1,9 @@
 import {
+  DEFAULT_DAILY_ITEMS,
   DEFAULT_IBADAH_SCORING_RULES,
   IBADAH_RULE_LABELS,
   type ActivityScoreDTO,
+  type DailyItemConfig,
   type HeatmapTier,
   type IbadahLogDTO,
   type IbadahRuleKey,
@@ -20,7 +22,7 @@ export const PRAYER_KEYS: PrayerKey[] = [
   "isha",
 ];
 
-export const MUMINUN_TOTAL = 6;
+export const MUMINUN_TOTAL = 7;
 
 export function isPrayerCompleted(status: PrayerStatus): boolean {
   return status === "masjid" || status === "on_time" || status === "qada";
@@ -58,6 +60,7 @@ export function computeMuminunStats(
     audit.avoidIdleTalk,
     effectiveMonthly,
     audit.guardChastity,
+    audit.avoidTransgression,
     audit.trustsCovenants,
     audit.guardPrayers,
   ];
@@ -72,7 +75,7 @@ export function computeMuminunStats(
 }
 
 export interface PointBreakdownItem {
-  key: IbadahRuleKey;
+  key: string;
   label: string;
   group: string;
   status: "done" | "missed" | "optional_skip" | "pending";
@@ -88,7 +91,8 @@ export interface IbadahScoreBreakdown {
   tierAchieved: HeatmapTier;
   fardCompletedCount: number;
   allFiveDone: boolean;
-  surahCount: number;
+  dailyItemsDoneCount: number;
+  dailyItemsTotalCount: number;
   muminunYesCount: number;
   muminunNoCount: number;
   baseMet: boolean;
@@ -96,17 +100,12 @@ export interface IbadahScoreBreakdown {
   items: PointBreakdownItem[];
 }
 
-/**
- * Evaluates a daily log against the user's custom Ibadah scoring rules:
- * - Done -> +donePoints
- * - Not done & optional === true -> 0 pts
- * - Not done & optional === false (mandatory) -> -missPenalty (only applied once the user interacts/fails or day passed)
- */
 export function computeIbadahScore(
   log: IbadahLogDTO,
   sadaqahWindowActive = false,
   rules: IbadahScoringRules = DEFAULT_IBADAH_SCORING_RULES,
-  isPastDay = false
+  isPastDay = false,
+  dailyItemsConfig: DailyItemConfig[] = DEFAULT_DAILY_ITEMS
 ): IbadahScoreBreakdown {
   const items: PointBreakdownItem[] = [];
   let positiveBase = 0;
@@ -114,13 +113,13 @@ export function computeIbadahScore(
   let penaltyPoints = 0;
   let fardCompletedCount = 0;
 
-  const evaluate = (
-    key: IbadahRuleKey,
+  const evaluateRule = (
+    key: string,
+    label: string,
+    group: string,
+    rule: { donePoints: number; missPenalty: number; optional: boolean },
     state: "done" | "missed" | "pending"
   ) => {
-    const rule = rules[key] ?? DEFAULT_IBADAH_SCORING_RULES[key];
-    const meta = IBADAH_RULE_LABELS[key];
-
     if (state === "done") {
       if (rule.optional) {
         bonusPoints += rule.donePoints;
@@ -129,8 +128,8 @@ export function computeIbadahScore(
       }
       items.push({
         key,
-        label: meta.label,
-        group: meta.group,
+        label,
+        group,
         status: "done",
         points: rule.donePoints,
         optional: rule.optional,
@@ -141,8 +140,8 @@ export function computeIbadahScore(
     if (rule.optional) {
       items.push({
         key,
-        label: meta.label,
-        group: meta.group,
+        label,
+        group,
         status: "optional_skip",
         points: 0,
         optional: true,
@@ -150,13 +149,12 @@ export function computeIbadahScore(
       return;
     }
 
-    // Mandatory item not done
     if (state === "missed" || isPastDay) {
       penaltyPoints += rule.missPenalty;
       items.push({
         key,
-        label: meta.label,
-        group: meta.group,
+        label,
+        group,
         status: "missed",
         points: -rule.missPenalty,
         optional: false,
@@ -164,8 +162,8 @@ export function computeIbadahScore(
     } else {
       items.push({
         key,
-        label: meta.label,
-        group: meta.group,
+        label,
+        group,
         status: "pending",
         points: 0,
         optional: false,
@@ -173,20 +171,26 @@ export function computeIbadahScore(
     }
   };
 
-  // 1. 5 Wakt Salah (5 separate configurable items)
+  const evalNamed = (key: IbadahRuleKey, state: "done" | "missed" | "pending") => {
+    const rule = rules[key] ?? DEFAULT_IBADAH_SCORING_RULES[key];
+    const meta = IBADAH_RULE_LABELS[key];
+    evaluateRule(key, meta.label, meta.group, rule, state);
+  };
+
+  // 1. 5 Wakt Salah
   for (const pk of PRAYER_KEYS) {
     const st = log[pk];
     if (isPrayerCompleted(st)) {
       fardCompletedCount += 1;
-      evaluate(pk, "done");
+      evalNamed(pk, "done");
     } else if (st === "missed" || log.muminunAudit.khushuSalah === "no") {
-      evaluate(pk, "missed");
+      evalNamed(pk, "missed");
     } else {
-      evaluate(pk, "pending");
+      evalNamed(pk, "pending");
     }
   }
 
-  // 2. Surah Al-Mu'minun qualities (non-Salah)
+  // 2. Surah Al-Mu'minun (6 non-Salah items including Ayah 23:7)
   const audit = log.muminunAudit;
   const effSadaqah =
     audit.monthlySadaqah === "yes" ||
@@ -195,38 +199,49 @@ export function computeIbadahScore(
       : audit.monthlySadaqah;
 
   const evalAudit = (key: IbadahRuleKey, ans: "yes" | "no" | null) => {
-    if (ans === "yes") evaluate(key, "done");
-    else if (ans === "no") evaluate(key, "missed");
-    else evaluate(key, "pending");
+    if (ans === "yes") evalNamed(key, "done");
+    else if (ans === "no") evalNamed(key, "missed");
+    else evalNamed(key, "pending");
   };
 
   evalAudit("avoidIdleTalk", audit.avoidIdleTalk);
   evalAudit("monthlySadaqah", effSadaqah);
   evalAudit("guardChastity", audit.guardChastity);
+  evalAudit("avoidTransgression", audit.avoidTransgression);
   evalAudit("trustsCovenants", audit.trustsCovenants);
   evalAudit("guardPrayers", audit.guardPrayers);
 
-  // 3. Optional / Bonus Ibadah (Tahajjud default optional = true -> 0 if not done, +pts if done!)
-  evaluate("tahajjud", log.tahajjudDone ? "done" : isPastDay ? "missed" : "pending");
-  evaluate("surahMulk", log.surahMulk ? "done" : isPastDay ? "missed" : "pending");
-  evaluate("surahMuminun", log.surahMuminun ? "done" : isPastDay ? "missed" : "pending");
-  evaluate("baqarahLast2", log.baqarahLast2 ? "done" : isPastDay ? "missed" : "pending");
+  // 3. Tahajjud (optional by default)
+  evalNamed("tahajjud", log.tahajjudDone ? "done" : isPastDay ? "missed" : "pending");
+
+  // 4. Dynamic Must-Do Daily Surahs & Duas
+  let dailyItemsDoneCount = 0;
+  for (const item of dailyItemsConfig) {
+    const isDone = Boolean(log.dailyItemsCompleted?.[item.id]);
+    if (isDone) dailyItemsDoneCount += 1;
+    evaluateRule(
+      `daily_${item.id}`,
+      item.title,
+      "Daily Surahs & Duas",
+      {
+        donePoints: item.donePoints,
+        missPenalty: item.missPenalty,
+        optional: item.optional,
+      },
+      isDone ? "done" : isPastDay ? "missed" : "pending"
+    );
+  }
 
   if (log.fastingType && log.fastingType !== "none") {
     bonusPoints += 15;
   }
-
-  const surahCount =
-    (log.surahMulk ? 1 : 0) +
-    (log.surahMuminun ? 1 : 0) +
-    (log.baqarahLast2 ? 1 : 0);
 
   const mStats = computeMuminunStats(audit, sadaqahWindowActive);
   const netPoints = positiveBase + bonusPoints - penaltyPoints;
   const ibadahPoints = Math.max(0, positiveBase - penaltyPoints);
 
   const allFiveDone = fardCompletedCount === 5;
-  const hasAnySpiritualAnchor = surahCount > 0 || mStats.yesCount >= 2;
+  const hasAnySpiritualAnchor = dailyItemsDoneCount > 0 || mStats.yesCount >= 2;
 
   const baseMet =
     log.dayMode === "low_energy"
@@ -249,7 +264,8 @@ export function computeIbadahScore(
     tierAchieved,
     fardCompletedCount,
     allFiveDone,
-    surahCount,
+    dailyItemsDoneCount,
+    dailyItemsTotalCount: dailyItemsConfig.length,
     muminunYesCount: mStats.yesCount,
     muminunNoCount: mStats.noCount,
     baseMet,
@@ -270,9 +286,9 @@ export function getHeatmapLevel(score?: ActivityScoreDTO | null): 0 | 1 | 2 | 3 
 
 export function getMuminunHeatmapLevel(yesCount: number): 0 | 1 | 2 | 3 | 4 {
   if (yesCount <= 0) return 0;
-  if (yesCount === 1 || yesCount === 2) return 1;
-  if (yesCount === 3 || yesCount === 4) return 2;
-  if (yesCount === 5) return 3;
+  if (yesCount <= 2) return 1;
+  if (yesCount <= 4) return 2;
+  if (yesCount <= 6) return 3;
   return 4;
 }
 
@@ -371,7 +387,7 @@ export function computeMuminunStreak(
 ): ForgivingStreakResult {
   const activeDates = new Set<string>();
   for (const h of history) {
-    if (h.yesCount >= 4) {
+    if (h.yesCount >= 5) {
       activeDates.add(h.logDate);
     }
   }
@@ -419,14 +435,11 @@ export function getCodeforcesRank(rating: number): CodeforcesRankInfo {
   return { title: "newbie", color: "#52525B", bgTint: "#F4F4F5" };
 }
 
-/**
- * Real Codeforces-style 30-day rating trajectory starting at 600,
- * driven directly by the user's custom Ibadah scoring rules & per-day logs!
- */
 export function computeCodeforcesRatingHistory(
   logsByDate: Record<string, IbadahLogDTO>,
   lastSadaqahDate: string | null,
   rules: IbadahScoringRules,
+  dailyItemsConfig: DailyItemConfig[],
   todayLogical: string,
   days = 30
 ): CodeforcesRatingPoint[] {
@@ -444,9 +457,7 @@ export function computeCodeforcesRatingHistory(
       dayLog &&
         (PRAYER_KEYS.some((pk) => dayLog[pk] !== "none") ||
           dayLog.tahajjudDone ||
-          dayLog.surahMulk ||
-          dayLog.surahMuminun ||
-          dayLog.baqarahLast2 ||
+          Object.values(dayLog.dailyItemsCompleted ?? {}).some(Boolean) ||
           Object.values(dayLog.muminunAudit).some((v) => v !== null))
     );
 
@@ -463,7 +474,13 @@ export function computeCodeforcesRatingHistory(
     let items: PointBreakdownItem[] = [];
 
     if (dayLog) {
-      const bd = computeIbadahScore(dayLog, sActive, rules, isPastDay);
+      const bd = computeIbadahScore(
+        dayLog,
+        sActive,
+        rules,
+        isPastDay,
+        dailyItemsConfig
+      );
       netPoints = bd.netPoints;
       positivePoints = bd.ibadahPoints + bd.bonusPoints + bd.penaltyPoints;
       penaltyPoints = bd.penaltyPoints;
@@ -475,11 +492,15 @@ export function computeCodeforcesRatingHistory(
     if (started) {
       if (!participated) {
         if (isPastDay) {
-          // Missed round: sum mandatory penalties (capped like a CF drop)
           let missedPenalty = 0;
           for (const key of Object.keys(rules) as IbadahRuleKey[]) {
             if (!rules[key].optional) {
               missedPenalty += rules[key].missPenalty;
+            }
+          }
+          for (const item of dailyItemsConfig) {
+            if (!item.optional) {
+              missedPenalty += item.missPenalty;
             }
           }
           delta = -Math.min(75, Math.max(18, Math.round(missedPenalty * 0.45)));
@@ -487,8 +508,6 @@ export function computeCodeforcesRatingHistory(
           netPoints = -missedPenalty;
         }
       } else {
-        // Real Codeforces Elo feel driven directly by netPoints from custom rules:
-        // Positive netPoints -> climb; Negative netPoints -> drop!
         const scale = rating < 1200 ? 0.72 : rating < 1600 ? 0.55 : 0.4;
         delta = Math.max(-95, Math.min(115, Math.round(netPoints * scale)));
       }

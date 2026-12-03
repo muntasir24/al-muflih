@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   ChevronLeft,
@@ -8,6 +9,7 @@ import {
   RotateCcw,
   AlertCircle,
   Trash2,
+  Settings2,
 } from "lucide-react";
 import {
   computeIbadahScore,
@@ -267,12 +269,14 @@ export function IbadahWorkspace({
         log,
         sadaqahActive,
         settings.ibadahScoringRules,
-        selectedDate < todayLogical
+        selectedDate < todayLogical,
+        settings.dailyItemsConfig
       ),
     [
       log,
       sadaqahActive,
       settings.ibadahScoringRules,
+      settings.dailyItemsConfig,
       selectedDate,
       todayLogical,
     ]
@@ -633,59 +637,59 @@ export function IbadahWorkspace({
       {/* Compact Must-Do Daily Surahs + Daily Scoreboard Row */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
         <div className="lg:col-span-8 card-crisp p-4 sm:p-5 bg-white">
-          <div className="flex items-center justify-between pb-3 border-b border-[#E4E4DF]">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-[#E4E4DF]">
             <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-[#52525B]">
               {lang === "en"
-                ? `MUST-DO DAILY SURAHS (${scoreBreakdown.surahCount}/3)`
-                : `প্রতিদিনের জরুরি সূরা (${scoreBreakdown.surahCount}/৩)`}
+                ? `MUST-DO DAILY SURAHS & DUAS (${scoreBreakdown.dailyItemsDoneCount}/${scoreBreakdown.dailyItemsTotalCount})`
+                : `প্রতিদিনের জরুরি সূরা ও দোয়া (${scoreBreakdown.dailyItemsDoneCount}/${scoreBreakdown.dailyItemsTotalCount})`}
             </span>
+            <Link
+              href="/settings#daily-items"
+              className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-[#16A34A] hover:underline"
+            >
+              <Settings2 className="w-3 h-3" />
+              <span>Edit / Add</span>
+            </Link>
           </div>
 
           <div className="mt-3 grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-            {[
-              {
-                key: "surahMulk" as const,
-                checked: log.surahMulk,
-                title: "Surah Al-Mulk",
-                sub: "Surah 67",
-              },
-              {
-                key: "surahMuminun" as const,
-                checked: log.surahMuminun,
-                title: "Surah Al-Mu'minun",
-                sub: "Surah 23",
-              },
-              {
-                key: "baqarahLast2" as const,
-                checked: log.baqarahLast2,
-                title: "Al-Baqarah Last 2",
-                sub: "2:285–286",
-              },
-            ].map((s) => (
-              <label
-                key={s.key}
-                className={`p-3 border flex items-center gap-2.5 cursor-pointer transition-colors ${
-                  s.checked
-                    ? "bg-[#ECFDF3] border-[#16A34A]"
-                    : "bg-[#FBFBF8] border-[#E4E4DF] hover:border-[#111111]"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={s.checked}
-                  onChange={() => queuePatch({ [s.key]: !s.checked }, 160)}
-                  className="w-4 h-4 accent-[#16A34A] shrink-0"
-                />
-                <div className="truncate">
-                  <div className="text-xs font-extrabold text-[#111111] truncate">
-                    {s.title}
+            {settings.dailyItemsConfig.map((item) => {
+              const checked = Boolean(log.dailyItemsCompleted?.[item.id]);
+              return (
+                <label
+                  key={item.id}
+                  className={`p-3 border flex items-center gap-2.5 cursor-pointer transition-colors ${
+                    checked
+                      ? "bg-[#ECFDF3] border-[#16A34A]"
+                      : "bg-[#FBFBF8] border-[#E4E4DF] hover:border-[#111111]"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={checked}
+                    onChange={() =>
+                      queuePatch(
+                        {
+                          dailyItemsCompleted: { [item.id]: !checked },
+                        },
+                        160
+                      )
+                    }
+                    className="w-4 h-4 accent-[#16A34A] shrink-0"
+                  />
+                  <div className="truncate">
+                    <div className="text-xs font-extrabold text-[#111111] truncate font-bangla">
+                      {item.title}
+                    </div>
+                    {item.subtitle && (
+                      <div className="text-[10px] font-mono text-[#52525B] truncate">
+                        {item.subtitle}
+                      </div>
+                    )}
                   </div>
-                  <div className="text-[10px] font-mono text-[#52525B]">
-                    {s.sub}
-                  </div>
-                </div>
-              </label>
-            ))}
+                </label>
+              );
+            })}
           </div>
         </div>
 
@@ -743,6 +747,7 @@ export function IbadahWorkspace({
         logsByDate={effectiveLogsByDate}
         lastSadaqahDate={lastSadaqahDate}
         scoringRules={settings.ibadahScoringRules}
+        dailyItemsConfig={settings.dailyItemsConfig}
         todayLogical={todayLogical}
         selectedDate={selectedDate}
         onSelectDate={(d) => void handleSelectDate(d)}

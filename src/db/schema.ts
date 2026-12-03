@@ -192,11 +192,22 @@ export const userSettings = pgTable("user_settings", {
     avoidIdleTalk?: string;
     monthlySadaqah?: string;
     guardChastity?: string;
+    avoidTransgression?: string;
     trustsCovenants?: string;
     guardPrayers?: string;
   }>(),
   ibadahScoringRules: jsonb("ibadah_scoring_rules").$type<
     Record<string, { donePoints: number; missPenalty: number; optional: boolean }>
+  >(),
+  dailyItemsConfig: jsonb("daily_items_config").$type<
+    Array<{
+      id: string;
+      title: string;
+      subtitle: string;
+      donePoints: number;
+      missPenalty: number;
+      optional: boolean;
+    }>
   >(),
   ramadanMode: boolean("ramadan_mode").notNull().default(false),
   uiLanguage: text("ui_language").notNull().default("en"),
@@ -232,12 +243,17 @@ export const dailyIbadahLogs = pgTable(
     surahMulk: boolean("surah_mulk").notNull().default(false),
     surahMuminun: boolean("surah_muminun").notNull().default(false),
     baqarahLast2: boolean("baqarah_last_2").notNull().default(false),
+    dailyItemsCompleted: jsonb("daily_items_completed")
+      .$type<Record<string, boolean>>()
+      .default({})
+      .notNull(),
     muminunAudit: jsonb("muminun_audit")
       .$type<{
         khushuSalah: "yes" | "no" | null;
         avoidIdleTalk: "yes" | "no" | null;
         monthlySadaqah: "yes" | "no" | null;
         guardChastity: "yes" | "no" | null;
+        avoidTransgression: "yes" | "no" | null;
         trustsCovenants: "yes" | "no" | null;
         guardPrayers: "yes" | "no" | null;
       }>()
@@ -246,6 +262,7 @@ export const dailyIbadahLogs = pgTable(
         avoidIdleTalk: null,
         monthlySadaqah: null,
         guardChastity: null,
+        avoidTransgression: null,
         trustsCovenants: null,
         guardPrayers: null,
       })

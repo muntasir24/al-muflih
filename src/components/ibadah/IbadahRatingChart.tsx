@@ -13,13 +13,14 @@ import {
   computeCodeforcesRatingHistory,
   getCodeforcesRank,
 } from "@/lib/ibadah/scoring";
-import type { IbadahLogDTO, IbadahScoringRules } from "@/lib/ibadah/types";
+import type { DailyItemConfig, IbadahLogDTO, IbadahScoringRules } from "@/lib/ibadah/types";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 
 interface IbadahRatingChartProps {
   logsByDate: Record<string, IbadahLogDTO>;
   lastSadaqahDate: string | null;
   scoringRules: IbadahScoringRules;
+  dailyItemsConfig: DailyItemConfig[];
   todayLogical: string;
   selectedDate: string;
   onSelectDate: (iso: string) => void;
@@ -39,6 +40,7 @@ export function IbadahRatingChart({
   logsByDate,
   lastSadaqahDate,
   scoringRules,
+  dailyItemsConfig,
   todayLogical,
   selectedDate,
   onSelectDate,
@@ -56,10 +58,11 @@ export function IbadahRatingChart({
         logsByDate,
         lastSadaqahDate,
         scoringRules,
+        dailyItemsConfig,
         todayLogical,
         30
       ),
-    [logsByDate, lastSadaqahDate, scoringRules, todayLogical]
+    [logsByDate, lastSadaqahDate, scoringRules, dailyItemsConfig, todayLogical]
   );
 
   const latest = points[points.length - 1];

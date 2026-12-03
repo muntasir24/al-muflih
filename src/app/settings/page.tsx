@@ -8,6 +8,8 @@ import { getLogicalDateString } from "@/lib/utils";
 import {
   createEmptyIbadahLog,
   DEFAULT_MUMINUN_QUESTIONS,
+  normalizeDailyItemsCompleted,
+  normalizeDailyItemsConfig,
   normalizeMuminunAudit,
   normalizeScoringRules,
   type IbadahLogDTO,
@@ -50,6 +52,14 @@ export default async function SettingsPage() {
         surahMulk: row.surahMulk,
         surahMuminun: row.surahMuminun,
         baqarahLast2: row.baqarahLast2,
+        dailyItemsCompleted: normalizeDailyItemsCompleted(
+          row.dailyItemsCompleted,
+          {
+            surahMulk: row.surahMulk,
+            surahMuminun: row.surahMuminun,
+            baqarahLast2: row.baqarahLast2,
+          }
+        ),
         muminunAudit: normalizeMuminunAudit(row.muminunAudit),
         fastingType: row.fastingType,
         jumuahChecklist: row.jumuahChecklist ?? null,
@@ -61,6 +71,7 @@ export default async function SettingsPage() {
 
   const customQ = settings.muminunQuestions ?? {};
   const scoringRules = normalizeScoringRules(settings.ibadahScoringRules);
+  const dailyItemsConfig = normalizeDailyItemsConfig(settings.dailyItemsConfig);
 
   return (
     <main className="max-w-4xl mx-auto px-4 sm:px-6 py-10 space-y-8">
@@ -75,6 +86,10 @@ export default async function SettingsPage() {
         <div className="flex flex-wrap items-center gap-2 text-[11px] font-mono">
           <a href="#locked-answers" className="underline hover:text-[#16A34A]">
             Locked Answers
+          </a>
+          <span>·</span>
+          <a href="#daily-items" className="underline hover:text-[#16A34A]">
+            Surahs &amp; Duas
           </a>
           <span>·</span>
           <a href="#scoring-rules" className="underline hover:text-[#16A34A]">
@@ -110,6 +125,9 @@ export default async function SettingsPage() {
             customQ.monthlySadaqah ?? DEFAULT_MUMINUN_QUESTIONS.monthlySadaqah,
           guardChastity:
             customQ.guardChastity ?? DEFAULT_MUMINUN_QUESTIONS.guardChastity,
+          avoidTransgression:
+            customQ.avoidTransgression ??
+            DEFAULT_MUMINUN_QUESTIONS.avoidTransgression,
           trustsCovenants:
             customQ.trustsCovenants ??
             DEFAULT_MUMINUN_QUESTIONS.trustsCovenants,
@@ -117,6 +135,7 @@ export default async function SettingsPage() {
             customQ.guardPrayers ?? DEFAULT_MUMINUN_QUESTIONS.guardPrayers,
         }}
         initialScoringRules={scoringRules}
+        initialDailyItems={dailyItemsConfig}
         initialTodayLog={todayLog}
       />
     </main>

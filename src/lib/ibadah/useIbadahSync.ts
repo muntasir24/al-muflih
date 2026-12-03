@@ -45,6 +45,13 @@ function applyOptimisticPatch(
   if (patch.surahMuminun !== undefined) next.surahMuminun = patch.surahMuminun;
   if (patch.baqarahLast2 !== undefined) next.baqarahLast2 = patch.baqarahLast2;
 
+  if (patch.dailyItemsCompleted) {
+    next.dailyItemsCompleted = {
+      ...prev.dailyItemsCompleted,
+      ...patch.dailyItemsCompleted,
+    };
+  }
+
   if (patch.muminunAudit) {
     next.muminunAudit = {
       ...prev.muminunAudit,
@@ -78,6 +85,13 @@ function mergePendingPatch(
     ...existing,
     ...incoming,
   };
+
+  if (existing.dailyItemsCompleted || incoming.dailyItemsCompleted) {
+    merged.dailyItemsCompleted = {
+      ...(existing.dailyItemsCompleted ?? {}),
+      ...(incoming.dailyItemsCompleted ?? {}),
+    };
+  }
 
   if (existing.muminunAudit || incoming.muminunAudit) {
     merged.muminunAudit = {

@@ -78,7 +78,7 @@ const AYAH_ITEMS: AyahItem[] = [
   },
   {
     key: "guardChastity",
-    ayahRef: "23:5–7",
+    ayahRef: "23:5–6",
     arabic: "وَٱلَّذِينَ هُمْ لِفُرُوجِهِمْ حَـٰفِظُونَ ٥",
     uchharonBn: "ওয়াল্লাযীনা হুম লিফুরূজিহিম হাফিযূন",
     english: "Those who guard their chastity,",
@@ -91,12 +91,14 @@ const AYAH_ITEMS: AyahItem[] = [
         english:
           "except with their spouses or those in their possession, for then they are free from blame,",
       },
-      {
-        arabic: "فَمَنِ ٱبْتَغَىٰ وَرَآءَ ذَٰلِكَ فَأُو۟لَـٰٓئِكَ هُمُ ٱلْعَادُونَ ٧",
-        uchharonBn: "ফামানিবতাগা ওয়ারা-আ যালিকা ফা-উলা-ইকা হুমুল 'আদূন",
-        english: "but whoever seeks beyond that are the transgressors;",
-      },
     ],
+  },
+  {
+    key: "avoidTransgression",
+    ayahRef: "23:7",
+    arabic: "فَمَنِ ٱبْتَغَىٰ وَرَآءَ ذَٰلِكَ فَأُو۟لَـٰٓئِكَ هُمُ ٱلْعَادُونَ ٧",
+    uchharonBn: "ফামানিবতাগা ওয়ারা-আ যালিকা ফা-উলা-ইকা হুমুল 'আদূন",
+    english: "But whoever seeks beyond that are the transgressors;",
   },
   {
     key: "trustsCovenants",
@@ -178,7 +180,7 @@ export function SurahMuminunAudit({
 
       {/* Compact 6-Segment Daily Progress Strip */}
       <div className="px-4 sm:px-5 py-2.5 bg-[#FBFBF8] border-b border-[#E4E4DF]">
-        <div className="grid grid-cols-6 gap-1.5">
+        <div className="grid grid-cols-7 gap-1.5">
           {AYAH_ITEMS.map((item) => {
             const rawVal = log.muminunAudit[item.key];
             const effVal: AuditAnswer =
@@ -263,7 +265,7 @@ export function SurahMuminunAudit({
                 {item.extraVerses && (
                   <details className="pt-1 text-[11px] text-[#52525B]">
                     <summary className="cursor-pointer font-mono font-bold text-[#111111] hover:text-[#16A34A]">
-                      Show Ayahs 23:6–7
+                      Show Ayah 23:6
                     </summary>
                     <div className="mt-1.5 space-y-1.5 pl-2 border-l-2 border-[#E4E4DF]">
                       {item.extraVerses.map((ev, idx) => (

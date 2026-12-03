@@ -19,6 +19,8 @@ import {
 } from "@/lib/ibadah/scoring";
 import {
   createEmptyIbadahLog,
+  normalizeDailyItemsCompleted,
+  normalizeDailyItemsConfig,
   normalizeMuminunAudit,
   normalizeScoringRules,
   type IbadahLogDTO,
@@ -98,6 +100,11 @@ export default async function DashboardPage() {
         surahMulk: row.surahMulk,
         surahMuminun: row.surahMuminun,
         baqarahLast2: row.baqarahLast2,
+        dailyItemsCompleted: normalizeDailyItemsCompleted(row.dailyItemsCompleted, {
+          surahMulk: row.surahMulk,
+          surahMuminun: row.surahMuminun,
+          baqarahLast2: row.baqarahLast2,
+        }),
         muminunAudit: normalizeMuminunAudit(row.muminunAudit),
         fastingType: row.fastingType,
         jumuahChecklist: row.jumuahChecklist ?? null,
@@ -111,10 +118,13 @@ export default async function DashboardPage() {
     settings.lastSadaqahDate,
     todayLogical
   ).active;
+  const dailyItemsConfig = normalizeDailyItemsConfig(settings.dailyItemsConfig);
   const ibadahBreakdown = computeIbadahScore(
     todayLog,
     sadaqahActive,
-    normalizeScoringRules(settings.ibadahScoringRules)
+    normalizeScoringRules(settings.ibadahScoringRules),
+    false,
+    dailyItemsConfig
   );
 
   const streak = computeForgivingStreak(
@@ -135,7 +145,7 @@ export default async function DashboardPage() {
       title: "Daily Ibadah",
       metric: `${ibadahBreakdown.muminunYesCount}/${MUMINUN_TOTAL}`,
       unit: "Al-Mu'minun",
-      subtitle: `${ibadahBreakdown.fardCompletedCount}/5 Wakt · ${streak.currentStreak}d Streak · ${ibadahBreakdown.surahCount}/3 Surahs`,
+      subtitle: `${ibadahBreakdown.fardCompletedCount}/5 Wakt · ${streak.currentStreak}d Streak · ${ibadahBreakdown.dailyItemsDoneCount}/${ibadahBreakdown.dailyItemsTotalCount} Surahs/Duas`,
       desc: "Surah Al-Mu'minun (23:1–11) daily audit, Codeforces rating graph (starts at 600), covenant heatmap & Tahajjud window.",
       href: "/ibadah",
       featured: true,

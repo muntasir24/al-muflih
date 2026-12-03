@@ -1,12 +1,22 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { CheckCircle2, AlertCircle, Save, RotateCcw, Lock } from "lucide-react";
+import {
+  CheckCircle2,
+  AlertCircle,
+  Save,
+  RotateCcw,
+  Lock,
+  Plus,
+  Trash2,
+} from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import {
+  DEFAULT_DAILY_ITEMS,
   DEFAULT_IBADAH_SCORING_RULES,
   DEFAULT_MUMINUN_QUESTIONS,
   IBADAH_RULE_LABELS,
+  type DailyItemConfig,
   type IbadahLogDTO,
   type IbadahRuleKey,
   type IbadahScoringRules,
@@ -14,6 +24,7 @@ import {
   type PrayerKey,
 } from "@/lib/ibadah/types";
 import {
+  updateDailyItemsConfigAction,
   updateLockedAnswersAction,
   updateMuminunQuestionsAction,
   updateScoringRulesAction,
@@ -37,6 +48,7 @@ interface SettingsFormProps {
   };
   initialQuestions: Record<MuminunAuditKey, string>;
   initialScoringRules: IbadahScoringRules;
+  initialDailyItems: DailyItemConfig[];
   initialTodayLog: IbadahLogDTO;
 }
 
@@ -52,7 +64,8 @@ const QUESTION_FIELDS: Array<{ key: MuminunAuditKey; label: string }> = [
     key: "monthlySadaqah",
     label: "Ayah 23:4 — Monthly Sadaqah / Zakah (30-day lock)",
   },
-  { key: "guardChastity", label: "Ayah 23:5–7 — Guarding Gaze & Chastity" },
+  { key: "guardChastity", label: "Ayah 23:5–6 — Guarding Gaze & Chastity" },
+  { key: "avoidTransgression", label: "Ayah 23:7 — Avoiding Transgression" },
   { key: "trustsCovenants", label: "Ayah 23:8 — Trusts & Covenants" },
   { key: "guardPrayers", label: "Ayah 23:9 — Guarding All 5 Prayers" },
 ];
@@ -73,6 +86,7 @@ export function SettingsForm({
   initial,
   initialQuestions,
   initialScoringRules,
+  initialDailyItems,
   initialTodayLog,
 }: SettingsFormProps) {
   const [state, formAction, isPending] = useActionState(
@@ -87,6 +101,10 @@ export function SettingsForm({
     updateScoringRulesAction,
     initialState
   );
+  const [dState, dFormAction, dIsPending] = useActionState(
+    updateDailyItemsConfigAction,
+    initialState
+  );
   const [lState, lFormAction, lIsPending] = useActionState(
     updateLockedAnswersAction,
     initialState
@@ -95,9 +113,26 @@ export function SettingsForm({
   const [questions, setQuestions] =
     useState<Record<MuminunAuditKey, string>>(initialQuestions);
   const [rules, setRules] = useState<IbadahScoringRules>(initialScoringRules);
+  const [dailyItems, setDailyItems] =
+    useState<DailyItemConfig[]>(initialDailyItems);
   const [sadaqahDate, setSadaqahDate] = useState<string>(
     initial.lastSadaqahDate
   );
+
+  function addDailyItem() {
+    const newId = `item_${Date.now().toString(36)}`;
+    setDailyItems((prev) => [
+      ...prev,
+      {
+        id: newId,
+        title: "New Surah / Dua",
+        subtitle: "Daily routine",
+        donePoints: 10,
+        missPenalty: 0,
+        optional: true,
+      },
+    ]);
+  }
 
   return (
     <div className="space-y-8">
@@ -221,7 +256,204 @@ export function SettingsForm({
         </form>
       </section>
 
-      {/* SECTION 2: Custom Ibadah Points & Optional / Mandatory Rules */}
+      {/* SECTION 2: Editable Must-Do Daily Surahs & Duas */}
+      <section
+        id="daily-items"
+        className="card-crisp overflow-hidden bg-white"
+      >
+        <div className="bg-[#111111] text-white text-[11px] font-mono font-bold px-6 py-2 tracking-wider uppercase flex flex-wrap items-center justify-between gap-2">
+          <span>MUST-DO DAILY SURAHS &amp; DUAS (ADD / EDIT TITLE, SUBTITLE &amp; POINTS)</span>
+          <button
+            type="button"
+            onClick={() =>
+              setDailyItems(DEFAULT_DAILY_ITEMS.map((item) => ({ ...item })))
+            }
+            className="inline-flex items-center gap-1 text-[#FACC15] hover:underline cursor-pointer"
+          >
+            <RotateCcw className="w-3 h-3" />
+            Reset Defaults
+          </button>
+        </div>
+
+        <form action={dFormAction} className="p-6 sm:p-7 space-y-5">
+          <input
+            type="hidden"
+            name="dailyItemsJson"
+            value={JSON.stringify(dailyItems)}
+          />
+          <p className="text-xs text-[#52525B]">
+            Add as many daily Surahs or Duas as you want, edit both the <strong>Title</strong> and the <strong>grey subtitle</strong> below it, and set their points &amp; optional status.
+          </p>
+
+          <div className="space-y-3">
+            {dailyItems.map((item, idx) => (
+              <div
+                key={item.id}
+                className="p-3.5 bg-[#FBFBF8] border border-[#111111] grid grid-cols-1 sm:grid-cols-12 gap-2.5 items-end"
+              >
+                <div className="sm:col-span-4">
+                  <label className="block text-[10px] font-mono uppercase text-[#52525B] mb-1">
+                    Surah / Dua Name
+                  </label>
+                  <input
+                    value={item.title}
+                    onChange={(e) =>
+                      setDailyItems((prev) =>
+                        prev.map((it, i) =>
+                          i === idx ? { ...it, title: e.target.value } : it
+                        )
+                      )
+                    }
+                    required
+                    placeholder="e.g. Ayat al-Kursi"
+                    className="input-minimal text-xs font-bold font-bangla py-1.5"
+                  />
+                </div>
+
+                <div className="sm:col-span-3">
+                  <label className="block text-[10px] font-mono uppercase text-[#52525B] mb-1">
+                    Grey Subtitle
+                  </label>
+                  <input
+                    value={item.subtitle}
+                    onChange={(e) =>
+                      setDailyItems((prev) =>
+                        prev.map((it, i) =>
+                          i === idx ? { ...it, subtitle: e.target.value } : it
+                        )
+                      )
+                    }
+                    placeholder="e.g. After every Salah"
+                    className="input-minimal text-xs font-mono py-1.5"
+                  />
+                </div>
+
+                <div className="sm:col-span-1">
+                  <label className="block text-[10px] font-mono uppercase text-[#15803D] mb-1">
+                    +Pts
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={200}
+                    value={item.donePoints}
+                    onChange={(e) =>
+                      setDailyItems((prev) =>
+                        prev.map((it, i) =>
+                          i === idx
+                            ? { ...it, donePoints: Number(e.target.value) || 0 }
+                            : it
+                        )
+                      )
+                    }
+                    className="input-minimal text-xs font-mono py-1.5 px-2 text-[#15803D] font-bold"
+                  />
+                </div>
+
+                <div className="sm:col-span-1">
+                  <label className="block text-[10px] font-mono uppercase text-[#B91C1C] mb-1">
+                    -Pts
+                  </label>
+                  <input
+                    type="number"
+                    min={0}
+                    max={200}
+                    disabled={item.optional}
+                    value={item.optional ? 0 : item.missPenalty}
+                    onChange={(e) =>
+                      setDailyItems((prev) =>
+                        prev.map((it, i) =>
+                          i === idx
+                            ? { ...it, missPenalty: Number(e.target.value) || 0 }
+                            : it
+                        )
+                      )
+                    }
+                    className="input-minimal text-xs font-mono py-1.5 px-2 text-[#B91C1C] font-bold disabled:opacity-40"
+                  />
+                </div>
+
+                <div className="sm:col-span-2 pb-1.5">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] font-mono cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={item.optional}
+                      onChange={(e) =>
+                        setDailyItems((prev) =>
+                          prev.map((it, i) =>
+                            i === idx
+                              ? { ...it, optional: e.target.checked }
+                              : it
+                          )
+                        )
+                      }
+                      className="w-4 h-4 accent-[#16A34A]"
+                    />
+                    <span>{item.optional ? "Optional" : "Required"}</span>
+                  </label>
+                </div>
+
+                <div className="sm:col-span-1 flex justify-end pb-1">
+                  <button
+                    type="button"
+                    disabled={dailyItems.length <= 1}
+                    onClick={() =>
+                      setDailyItems((prev) => prev.filter((_, i) => i !== idx))
+                    }
+                    title="Remove item"
+                    className="p-1.5 border border-[#E4E4DF] bg-white text-[#52525B] hover:border-[#DC2626] hover:text-[#DC2626] disabled:opacity-30 cursor-pointer"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={addDailyItem}
+              className="btn-secondary px-4 py-2 text-xs"
+            >
+              <Plus className="w-4 h-4" />
+              Add Surah / Dua
+            </button>
+
+            <button
+              type="submit"
+              disabled={dIsPending}
+              className="btn-primary px-6 py-2.5 text-sm disabled:opacity-60"
+            >
+              {dIsPending ? (
+                <AlMuflihSpinner size="xs" invert />
+              ) : (
+                <Save className="w-4 h-4" />
+              )}
+              {dIsPending ? "Saving..." : "Save Surahs & Duas"}
+            </button>
+          </div>
+
+          {dState.status !== "idle" && (
+            <div
+              className={`p-3 border text-xs font-semibold flex items-center gap-2 ${
+                dState.status === "saved"
+                  ? "bg-[#ECFDF3] border-[#16A34A] text-[#15803D]"
+                  : "bg-[#FEF2F2] border-[#DC2626] text-[#B91C1C]"
+              }`}
+            >
+              {dState.status === "saved" ? (
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+              ) : (
+                <AlertCircle className="w-4 h-4 shrink-0" />
+              )}
+              <span>{dState.message}</span>
+            </div>
+          )}
+        </form>
+      </section>
+
+      {/* SECTION 3: Custom Ibadah Points & Optional / Mandatory Rules */}
       <section
         id="scoring-rules"
         className="card-crisp overflow-hidden bg-white"
@@ -240,7 +472,7 @@ export function SettingsForm({
 
         <form action={rFormAction} className="p-6 sm:p-7 space-y-5">
           <p className="text-xs text-[#52525B]">
-            Configure how many points each Ibadah adds when <strong>Done (+pts)</strong> and subtracts when <strong>Not Done (-pts)</strong>. Check <strong>Optional</strong> to make an item award <strong>0</strong> (no negative penalty) when skipped, while still giving bonus points when done!
+            Configure how many points each Salah, Surah Al-Mu&apos;minun quality, and Tahajjud adds when <strong>Done (+pts)</strong> and subtracts when <strong>Not Done (-pts)</strong>. Check <strong>Optional</strong> to award <strong>0</strong> when skipped.
           </p>
 
           <div className="overflow-x-auto border border-[#111111]">
@@ -367,7 +599,7 @@ export function SettingsForm({
         </form>
       </section>
 
-      {/* SECTION 3: Editable Surah Al-Mu'minun Questions */}
+      {/* SECTION 4: Editable Surah Al-Mu'minun Questions */}
       <section
         id="muminun-questions"
         className="card-crisp overflow-hidden bg-white"
@@ -441,7 +673,7 @@ export function SettingsForm({
         </form>
       </section>
 
-      {/* SECTION 4: General Prayer & Location Preferences */}
+      {/* SECTION 5: General Prayer & Location Preferences */}
       <section className="card-crisp overflow-hidden bg-white">
         <div className="bg-[#FBFBF8] text-[#111111] text-[11px] font-mono font-bold px-6 py-2 tracking-wider uppercase border-b border-[#111111] flex items-center justify-between">
           <span>GENERAL PRAYER &amp; LOCATION PREFERENCES</span>
@@ -476,7 +708,7 @@ export function SettingsForm({
 
             <div>
               <label className="block text-xs font-mono uppercase tracking-wider text-[#52525B] mb-1.5">
-                City (for AlAdhan Prayer Times)
+                City (for Tahajjud Window API)
               </label>
               <input
                 name="city"

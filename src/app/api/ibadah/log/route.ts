@@ -16,6 +16,8 @@ import {
 import {
   createEmptyIbadahLog,
   DEFAULT_MUMINUN_AUDIT,
+  normalizeDailyItemsCompleted,
+  normalizeDailyItemsConfig,
   normalizeMuminunAudit,
   normalizeScoringRules,
   type IbadahLogDTO,
@@ -46,12 +48,14 @@ const patchSchema = z.object({
   surahMulk: z.boolean().optional(),
   surahMuminun: z.boolean().optional(),
   baqarahLast2: z.boolean().optional(),
+  dailyItemsCompleted: z.record(z.string().max(60), z.boolean()).optional(),
   muminunAudit: z
     .object({
       khushuSalah: auditAnswerZ.optional(),
       avoidIdleTalk: auditAnswerZ.optional(),
       monthlySadaqah: auditAnswerZ.optional(),
       guardChastity: auditAnswerZ.optional(),
+      avoidTransgression: auditAnswerZ.optional(),
       trustsCovenants: auditAnswerZ.optional(),
       guardPrayers: auditAnswerZ.optional(),
     })
@@ -84,6 +88,11 @@ function rowToDto(row: typeof dailyIbadahLogs.$inferSelect): IbadahLogDTO {
     surahMulk: row.surahMulk,
     surahMuminun: row.surahMuminun,
     baqarahLast2: row.baqarahLast2,
+    dailyItemsCompleted: normalizeDailyItemsCompleted(row.dailyItemsCompleted, {
+      surahMulk: row.surahMulk,
+      surahMuminun: row.surahMuminun,
+      baqarahLast2: row.baqarahLast2,
+    }),
     muminunAudit: normalizeMuminunAudit(row.muminunAudit),
     fastingType: row.fastingType,
     jumuahChecklist: row.jumuahChecklist ?? null,
@@ -163,9 +172,12 @@ export async function PATCH(request: NextRequest) {
     maghrib: maghribVal ?? "none",
     isha: ishaVal ?? "none",
     tahajjudDone: data.tahajjudDone ?? false,
-    surahMulk: data.surahMulk ?? false,
-    surahMuminun: data.surahMuminun ?? false,
-    baqarahLast2: data.baqarahLast2 ?? false,
+    surahMulk: data.dailyItemsCompleted?.surah_mulk ?? data.surahMulk ?? false,
+    surahMuminun:
+      data.dailyItemsCompleted?.surah_muminun ?? data.surahMuminun ?? false,
+    baqarahLast2:
+      data.dailyItemsCompleted?.baqarah_last_2 ?? data.baqarahLast2 ?? false,
+    dailyItemsCompleted: data.dailyItemsCompleted ?? {},
     muminunAudit: {
       ...DEFAULT_MUMINUN_AUDIT,
       ...(data.muminunAudit ?? {}),
@@ -198,6 +210,20 @@ export async function PATCH(request: NextRequest) {
   if (data.baqarahLast2 !== undefined)
     conflictSet.baqarahLast2 = data.baqarahLast2;
 
+  if (data.dailyItemsCompleted !== undefined) {
+    const patchJson = JSON.stringify(data.dailyItemsCompleted);
+    conflictSet.dailyItemsCompleted = sql`COALESCE(${dailyIbadahLogs.dailyItemsCompleted}, '{}'::jsonb) || ${patchJson}::jsonb`;
+    if (data.dailyItemsCompleted.surah_mulk !== undefined) {
+      conflictSet.surahMulk = data.dailyItemsCompleted.surah_mulk;
+    }
+    if (data.dailyItemsCompleted.surah_muminun !== undefined) {
+      conflictSet.surahMuminun = data.dailyItemsCompleted.surah_muminun;
+    }
+    if (data.dailyItemsCompleted.baqarah_last_2 !== undefined) {
+      conflictSet.baqarahLast2 = data.dailyItemsCompleted.baqarah_last_2;
+    }
+  }
+
   if (data.muminunAudit !== undefined) {
     const patchJson = JSON.stringify(data.muminunAudit);
     conflictSet.muminunAudit = sql`COALESCE(${dailyIbadahLogs.muminunAudit}, '{}'::jsonb) || ${patchJson}::jsonb`;
@@ -215,7 +241,6 @@ export async function PATCH(request: NextRequest) {
   if (data.wakeupTime !== undefined) conflictSet.wakeupTime = data.wakeupTime;
   if (data.zeroDayTag !== undefined) conflictSet.zeroDayTag = data.zeroDayTag;
 
-  // Update 30-day rolling monthly Sadaqah anchor date in user_settings if user toggled monthlySadaqah
   let updatedLastSadaqahDate: string | null | undefined = undefined;
   if (data.muminunAudit?.monthlySadaqah === "yes") {
     updatedLastSadaqahDate = data.logDate;
@@ -240,9 +265,17 @@ export async function PATCH(request: NextRequest) {
             updatedAt: now,
           })
           .where(eq(userSettings.userId, owner.userId))
-          .returning({ lastSadaqahDate: userSettings.lastSadaqahDate, ibadahScoringRules: userSettings.ibadahScoringRules })
+          .returning({
+            lastSadaqahDate: userSettings.lastSadaqahDate,
+            ibadahScoringRules: userSettings.ibadahScoringRules,
+            dailyItemsConfig: userSettings.dailyItemsConfig,
+          })
       : db
-          .select({ lastSadaqahDate: userSettings.lastSadaqahDate, ibadahScoringRules: userSettings.ibadahScoringRules })
+          .select({
+            lastSadaqahDate: userSettings.lastSadaqahDate,
+            ibadahScoringRules: userSettings.ibadahScoringRules,
+            dailyItemsConfig: userSettings.dailyItemsConfig,
+          })
           .from(userSettings)
           .where(eq(userSettings.userId, owner.userId))
           .limit(1),
@@ -255,7 +288,16 @@ export async function PATCH(request: NextRequest) {
     data.logDate
   ).active;
   const rules = normalizeScoringRules(settingsRows[0]?.ibadahScoringRules);
-  const breakdown = computeIbadahScore(savedDto, sadaqahActive, rules);
+  const dailyItems = normalizeDailyItemsConfig(
+    settingsRows[0]?.dailyItemsConfig
+  );
+  const breakdown = computeIbadahScore(
+    savedDto,
+    sadaqahActive,
+    rules,
+    false,
+    dailyItems
+  );
   const muminunStats = computeMuminunStats(savedDto.muminunAudit, sadaqahActive);
 
   const [activityRow] = await db

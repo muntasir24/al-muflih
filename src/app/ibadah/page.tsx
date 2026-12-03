@@ -10,6 +10,8 @@ import {
 } from "@/lib/ibadah/scoring";
 import {
   createEmptyIbadahLog,
+  normalizeDailyItemsCompleted,
+  normalizeDailyItemsConfig,
   normalizeMuminunAudit,
   normalizeScoringRules,
   type ActivityScoreDTO,
@@ -41,6 +43,11 @@ function rowToDto(row: typeof dailyIbadahLogs.$inferSelect): IbadahLogDTO {
     surahMulk: row.surahMulk,
     surahMuminun: row.surahMuminun,
     baqarahLast2: row.baqarahLast2,
+    dailyItemsCompleted: normalizeDailyItemsCompleted(row.dailyItemsCompleted, {
+      surahMulk: row.surahMulk,
+      surahMuminun: row.surahMuminun,
+      baqarahLast2: row.baqarahLast2,
+    }),
     muminunAudit: normalizeMuminunAudit(row.muminunAudit),
     fastingType: row.fastingType,
     jumuahChecklist: row.jumuahChecklist ?? null,
@@ -125,6 +132,7 @@ export default async function IbadahPage() {
   }));
 
   const scoringRules = normalizeScoringRules(settings.ibadahScoringRules);
+  const dailyItemsConfig = normalizeDailyItemsConfig(settings.dailyItemsConfig);
 
   return (
     <IbadahWorkspace
@@ -140,6 +148,7 @@ export default async function IbadahPage() {
         lastSadaqahDate: settings.lastSadaqahDate ?? null,
         muminunQuestions: settings.muminunQuestions ?? null,
         ibadahScoringRules: scoringRules,
+        dailyItemsConfig,
         ramadanMode: settings.ramadanMode,
       }}
       initialLog={initialLog}

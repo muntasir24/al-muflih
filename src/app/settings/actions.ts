@@ -17,6 +17,8 @@ import {
 } from "@/lib/ibadah/scoring";
 import {
   DEFAULT_IBADAH_SCORING_RULES,
+  normalizeDailyItemsCompleted,
+  normalizeDailyItemsConfig,
   normalizeMuminunAudit,
   normalizeScoringRules,
   type AuditAnswer,
@@ -42,6 +44,7 @@ const questionsSchema = z.object({
   avoidIdleTalk: z.string().trim().min(3).max(200),
   monthlySadaqah: z.string().trim().min(3).max(200),
   guardChastity: z.string().trim().min(3).max(200),
+  avoidTransgression: z.string().trim().min(3).max(200),
   trustsCovenants: z.string().trim().min(3).max(200),
   guardPrayers: z.string().trim().min(3).max(200),
 });
@@ -112,6 +115,7 @@ export async function updateMuminunQuestionsAction(
       avoidIdleTalk: formData.get("q_avoidIdleTalk"),
       monthlySadaqah: formData.get("q_monthlySadaqah"),
       guardChastity: formData.get("q_guardChastity"),
+      avoidTransgression: formData.get("q_avoidTransgression"),
       trustsCovenants: formData.get("q_trustsCovenants"),
       guardPrayers: formData.get("q_guardPrayers"),
     });
@@ -195,6 +199,47 @@ export async function updateScoringRulesAction(
   }
 }
 
+export async function updateDailyItemsConfigAction(
+  _prevState: SettingsActionState,
+  formData: FormData
+): Promise<SettingsActionState> {
+  try {
+    const owner = await requireOwner();
+    const rawJson = String(formData.get("dailyItemsJson") || "[]");
+    let parsedRaw: unknown;
+    try {
+      parsedRaw = JSON.parse(rawJson);
+    } catch {
+      return { status: "error", message: "Invalid Surah/Dua list payload." };
+    }
+
+    const cleaned = normalizeDailyItemsConfig(parsedRaw);
+
+    await db
+      .update(userSettings)
+      .set({
+        dailyItemsConfig: cleaned,
+        updatedAt: new Date(),
+      })
+      .where(eq(userSettings.userId, owner.userId));
+
+    revalidatePath("/settings");
+    revalidatePath("/ibadah");
+    revalidatePath("/dashboard");
+
+    return {
+      status: "saved",
+      message: `Saved ${cleaned.length} daily Surah/Dua items to Neon PostgreSQL 18!`,
+    };
+  } catch (err) {
+    return {
+      status: "error",
+      message:
+        err instanceof Error ? err.message : "Failed to save Surahs & Duas.",
+    };
+  }
+}
+
 export async function updateLockedAnswersAction(
   _prevState: SettingsActionState,
   formData: FormData
@@ -213,7 +258,12 @@ export async function updateLockedAnswersAction(
     };
 
     const parsePrayer = (val: FormDataEntryValue | null): PrayerStatus => {
-      if (val === "on_time" || val === "masjid" || val === "qada" || val === "missed") {
+      if (
+        val === "on_time" ||
+        val === "masjid" ||
+        val === "qada" ||
+        val === "missed"
+      ) {
         return val;
       }
       return "none";
@@ -224,6 +274,7 @@ export async function updateLockedAnswersAction(
       avoidIdleTalk: parseAns(formData.get("ans_avoidIdleTalk")),
       monthlySadaqah: parseAns(formData.get("ans_monthlySadaqah")),
       guardChastity: parseAns(formData.get("ans_guardChastity")),
+      avoidTransgression: parseAns(formData.get("ans_avoidTransgression")),
       trustsCovenants: parseAns(formData.get("ans_trustsCovenants")),
       guardPrayers: parseAns(formData.get("ans_guardPrayers")),
     };
@@ -278,6 +329,7 @@ export async function updateLockedAnswersAction(
         .returning({
           ibadahScoringRules: userSettings.ibadahScoringRules,
           lastSadaqahDate: userSettings.lastSadaqahDate,
+          dailyItemsConfig: userSettings.dailyItemsConfig,
         }),
     ]);
 
@@ -295,6 +347,14 @@ export async function updateLockedAnswersAction(
       surahMulk: savedRow.surahMulk,
       surahMuminun: savedRow.surahMuminun,
       baqarahLast2: savedRow.baqarahLast2,
+      dailyItemsCompleted: normalizeDailyItemsCompleted(
+        savedRow.dailyItemsCompleted,
+        {
+          surahMulk: savedRow.surahMulk,
+          surahMuminun: savedRow.surahMuminun,
+          baqarahLast2: savedRow.baqarahLast2,
+        }
+      ),
       muminunAudit: normalizeMuminunAudit(savedRow.muminunAudit),
       fastingType: savedRow.fastingType,
       jumuahChecklist: savedRow.jumuahChecklist ?? null,
@@ -304,11 +364,14 @@ export async function updateLockedAnswersAction(
     };
 
     const rules = normalizeScoringRules(settingsRows[0]?.ibadahScoringRules);
+    const dailyItems = normalizeDailyItemsConfig(
+      settingsRows[0]?.dailyItemsConfig
+    );
     const sActive = getSadaqahWindowInfo(
       settingsRows[0]?.lastSadaqahDate,
       logDate
     ).active;
-    const breakdown = computeIbadahScore(dto, sActive, rules);
+    const breakdown = computeIbadahScore(dto, sActive, rules, false, dailyItems);
 
     await db
       .insert(dailyActivityScores)
@@ -333,7 +396,6 @@ export async function updateLockedAnswersAction(
         },
       });
 
-    // Reference PRAYER_KEYS to keep import clean
     void PRAYER_KEYS;
 
     revalidatePath("/settings");
