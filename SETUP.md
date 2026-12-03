@@ -147,3 +147,69 @@ git push origin main
 If you ever update an Environment Variable in Vercel (e.g., `BETTER_AUTH_URL`) and want to redeploy immediately:
 1. Go to **Vercel -> Project -> Deployments**.
 2. Click the **`...`** menu on the latest deployment -> **Redeploy** (leave "Use existing Build Cache" unchecked if you changed env vars or icons).
+
+---
+
+## Step 8: Set Up & Work on Another PC (Switch Machines Anytime)
+
+Because your code lives on **GitHub** and your live database lives on **Neon PostgreSQL 18**, you can work on Al-Muflih from any other PC in ~3 minutes:
+
+### 1. Install Prerequisites on the New PC
+- **Node.js 26 LTS** (`node -v` should show `v26.x`) — https://nodejs.org
+- **Git** (`git --version`) — https://git-scm.com
+- **VS Code** — https://code.visualstudio.com
+
+### 2. Clone the Repository & Install Dependencies
+Open PowerShell on the new PC and run:
+
+```powershell
+git clone https://github.com/muntasir24/al-muflih.git
+cd al-muflih
+npm install
+```
+
+*(If npm 12 prompts for `esbuild`, run `npm install-scripts approve esbuild`.)*
+
+### 3. Recreate `.env.local` on the New PC
+`.env.local` is intentionally ignored by Git so your secrets never leak to GitHub. Create it on the new PC from `.env.example`:
+
+```powershell
+Copy-Item .env.example .env.local
+```
+
+Open `.env.local` in VS Code and paste your **exact existing values** from **Vercel Dashboard -> Project -> Settings -> Environment Variables** (or your password manager):
+
+```env
+DATABASE_URL="postgresql://neondb_owner:...@ep-...-pooler.ap-southeast-1.aws.neon.tech/neondb?sslmode=require"
+BETTER_AUTH_SECRET="your-exact-existing-secret-from-vercel"
+OWNER_EMAIL="your-email@gmail.com"
+BETTER_AUTH_URL="http://localhost:3000"
+```
+
+> **Important Notes:**
+> - **Reuse the exact same `BETTER_AUTH_SECRET`** (do not generate a new one).
+> - **Always set `BETTER_AUTH_URL="http://localhost:3000"`** in `.env.local` on every dev PC (keep your production `https://...vercel.app` URL only in Vercel Environment Variables).
+> - **You do NOT need to run `npm run db:push` or `npm run db:seed` again** — all 19 tables and your live data are already in Neon PostgreSQL 18!
+
+### 4. Start Developing Immediately
+```powershell
+npm run dev
+```
+Open **http://localhost:3000** and sign in with your existing `OWNER_EMAIL` and password.
+
+### 5. Daily Multi-PC Sync Rule (Avoid Merge Conflicts)
+- **Before starting work on ANY PC**, always pull the latest code first:
+  ```powershell
+  git pull origin main
+  ```
+  *(If `package.json` changed since your last pull, run `npm install`.)*
+- **When finished working**, verify and push so your other PC and Vercel stay in sync:
+  ```powershell
+  npm run typecheck
+  npm run lint
+  npm run build
+  git status
+  git add .
+  git commit -m "Describe your change"
+  git push origin main
+  ```

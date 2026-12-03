@@ -16,12 +16,14 @@ import {
   AlertCircle,
   Moon,
   Sun,
+  Trash2,
 } from "lucide-react";
 import { computeIbadahScore, PRAYER_KEYS } from "@/lib/ibadah/scoring";
 import { detectHijriPrompts } from "@/lib/ibadah/aladhan";
 import { useIbadahSync } from "@/lib/ibadah/useIbadahSync";
-import type {
-  ActivityScoreDTO,
+import {
+  createEmptyIbadahLog,
+  type ActivityScoreDTO,
   AlAdhanDayData,
   DuaDTO,
   FastingType,
@@ -146,6 +148,63 @@ export function IbadahWorkspace({
     Math.max(1, Math.ceil((settings.quranBookmarkAyah || 1) / 10))
   );
   const bottomSectionRef = useRef<HTMLDivElement | null>(null);
+  const [resetPanelOpen, setResetPanelOpen] = useState(false);
+  const [includeDuasInReset, setIncludeDuasInReset] = useState(false);
+  const [resettingScope, setResettingScope] = useState<"day" | "all" | null>(
+    null
+  );
+  const [resetFeedback, setResetFeedback] = useState<string | null>(null);
+  const [resetGeneration, setResetGeneration] = useState(0);
+
+  async function handleResetDb(scope: "day" | "all") {
+    setResettingScope(scope);
+    setResetFeedback(null);
+    try {
+      const payload =
+        scope === "day"
+          ? { scope: "day", logDate: selectedDate }
+          : { scope: "all", includeDuas: includeDuasInReset };
+
+      const res = await fetch("/api/ibadah/reset", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+
+      if (!res.ok) {
+        throw new Error("Could not reset Ibadah data.");
+      }
+
+      if (scope === "day") {
+        replaceActiveLog(createEmptyIbadahLog(selectedDate));
+        setScoresMap((prev) => {
+          const next = { ...prev };
+          delete next[selectedDate];
+          return next;
+        });
+        setResetFeedback(`Cleared ${selectedDate} from Neon PostgreSQL.`);
+      } else {
+        setSelectedDate(todayLogical);
+        replaceActiveLog(createEmptyIbadahLog(todayLogical));
+        setScoresMap({});
+        setQuranSurah(1);
+        setQuranPage(1);
+        setResetGeneration((g) => g + 1);
+        setResetPanelOpen(false);
+        setResetFeedback(
+          includeDuasInReset
+            ? "All Ibadah logs, heatmap scores, Quran logs & Duas wiped from Neon DB."
+            : "All Ibadah logs, heatmap scores & Quran logs wiped from Neon DB."
+        );
+      }
+    } catch (err) {
+      setResetFeedback(
+        err instanceof Error ? err.message : "Reset failed."
+      );
+    } finally {
+      setResettingScope(null);
+    }
+  }
 
   // AlAdhan monthly calendar state (with localStorage cache for 0ms repeat loads)
   const [calendarDays, setCalendarDays] = useState<
@@ -1026,9 +1085,10 @@ export function IbadahWorkspace({
 
         {bottomTab === "quran" ? (
           <QuranReaderSection
+            key={`quran-${resetGeneration}`}
             settings={settings}
             activeDate={selectedDate}
-            initialLogs={initialQuranLogs}
+            initialLogs={resetGeneration > 0 ? [] : initialQuranLogs}
             surah={quranSurah}
             page={quranPage}
             onChangeSurahPage={(s, p) => {
@@ -1038,7 +1098,98 @@ export function IbadahWorkspace({
             onScoreUpdated={handleScoreUpdated}
           />
         ) : (
-          <DuaVaultSection initialDuas={initialDuas} />
+          <DuaVaultSection
+            key={`duas-${resetGeneration}`}
+            initialDuas={resetGeneration > 0 && includeDuasInReset ? [] : initialDuas}
+          />
+        )}
+      </section>
+
+      {/* Testing & Database Reset Controls */}
+      <section className="card-crisp p-4 sm:p-5 bg-[#FBFBF8]">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[#52525B]">
+              DATABASE RESET • TESTING CONTROLS
+            </span>
+            <p className="text-xs text-[#52525B] mt-0.5">
+              Clear today&apos;s entries or wipe all Ibadah test data directly from Neon PostgreSQL 18.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={resettingScope !== null}
+              onClick={() => void handleResetDb("day")}
+              className="btn-outline-ink px-3 py-1.5 text-xs disabled:opacity-50"
+            >
+              {resettingScope === "day" ? (
+                <AlMuflihSpinner size="xs" />
+              ) : (
+                <RotateCcw className="w-3.5 h-3.5" />
+              )}
+              <span>Reset {selectedDate}</span>
+            </button>
+
+            <button
+              type="button"
+              disabled={resettingScope !== null}
+              onClick={() => setResetPanelOpen((p) => !p)}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border-2 border-[#DC2626] bg-white text-[#B91C1C] hover:bg-[#FEF2F2] cursor-pointer disabled:opacity-50"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+              <span>Reset All Ibadah (DB)</span>
+            </button>
+          </div>
+        </div>
+
+        {resetPanelOpen && (
+          <div className="mt-4 pt-4 border-t border-[#E4E4DF] flex flex-wrap items-center justify-between gap-3 bg-[#FEF2F2] p-3.5 border border-[#DC2626]">
+            <div className="space-y-1.5">
+              <p className="text-xs font-bold text-[#B91C1C]">
+                This permanently deletes all daily_ibadah_logs, quran_logs, and Ibadah heatmap scores in Neon Postgres.
+              </p>
+              <label className="inline-flex items-center gap-2 text-xs text-[#111111] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={includeDuasInReset}
+                  onChange={(e) => setIncludeDuasInReset(e.target.checked)}
+                  className="accent-[#DC2626]"
+                />
+                <span>Also delete all saved Duas in dua_vault</span>
+              </label>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setResetPanelOpen(false)}
+                className="btn-outline-ink px-3 py-1.5 text-xs"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={resettingScope !== null}
+                onClick={() => void handleResetDb("all")}
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 text-xs font-bold bg-[#DC2626] text-white border-2 border-[#111111] shadow-[2px_2px_0px_#111111] cursor-pointer disabled:opacity-60"
+              >
+                {resettingScope === "all" ? (
+                  <AlMuflihSpinner size="xs" invert />
+                ) : (
+                  <Trash2 className="w-3.5 h-3.5" />
+                )}
+                <span>Confirm Wipe DB</span>
+              </button>
+            </div>
+          </div>
+        )}
+
+        {resetFeedback && (
+          <p className="mt-3 text-xs font-mono font-bold text-[#15803D]">
+            ✓ {resetFeedback}
+          </p>
         )}
       </section>
     </main>
