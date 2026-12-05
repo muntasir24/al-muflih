@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { quranPlaylists, quranPlaylistVideos } from "@/db/schema";
 import {
@@ -95,8 +95,8 @@ export async function loadUserPlaylists(
 }
 
 /**
- * Fetches all videos for an existing playlist from YouTube and upserts them into Neon Postgres
- * without losing any already-checked completion state.
+ * Fetches all videos for an existing playlist from YouTube and upserts them into Neon Postgres,
+ * updating titles/positions/durations while preserving any already-checked completion state.
  */
 export async function syncPlaylistFromYoutube(
   userId: string,
@@ -115,7 +115,6 @@ export async function syncPlaylistFromYoutube(
   const fetched = await fetchYoutubePlaylist(playlist.youtubePlaylistId);
   const now = new Date();
 
-  // Update title/channel if we got better metadata from YouTube
   if (
     fetched.title &&
     !fetched.title.startsWith("YouTube Playlist (") &&
@@ -132,7 +131,6 @@ export async function syncPlaylistFromYoutube(
   }
 
   if (fetched.videos.length > 0) {
-    // Batch upsert videos while preserving isCompleted & completedAt
     const chunkSize = 50;
     for (let i = 0; i < fetched.videos.length; i += chunkSize) {
       const batch = fetched.videos.slice(i, i + chunkSize);
@@ -149,11 +147,17 @@ export async function syncPlaylistFromYoutube(
             isCompleted: false,
           }))
         )
-        .onConflictDoNothing({
+        .onConflictDoUpdate({
           target: [
             quranPlaylistVideos.playlistId,
             quranPlaylistVideos.youtubeVideoId,
           ],
+          set: {
+            title: sql`excluded.title`,
+            durationText: sql`excluded.duration_text`,
+            position: sql`excluded.position`,
+            updatedAt: now,
+          },
         });
     }
   }

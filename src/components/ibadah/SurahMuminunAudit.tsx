@@ -183,13 +183,18 @@ export function SurahMuminunAudit({
     string | null
   >(null);
 
-  // Info popover state (supports both hover on desktop and tap/click on mobile)
-  const [hoveredInfoKey, setHoveredInfoKey] = useState<MuminunAuditKey | null>(
+  // Big Tafseer popup state (opens ONLY on click, closes on X or backdrop click)
+  const [activeInfoKey, setActiveInfoKey] = useState<MuminunAuditKey | null>(
     null
   );
-  const [pinnedInfoKey, setPinnedInfoKey] = useState<MuminunAuditKey | null>(
-    null
-  );
+
+  function closeInfoNow() {
+    setActiveInfoKey(null);
+  }
+
+  const activeInfoItem = activeInfoKey
+    ? AYAH_ITEMS.find((a) => a.key === activeInfoKey) ?? null
+    : null;
 
   const sadaqahWindow = getSadaqahWindowInfo(lastSadaqahDate, log.logDate);
   const stats = computeMuminunStats(log.muminunAudit, sadaqahWindow.active);
@@ -275,8 +280,7 @@ export function SurahMuminunAudit({
             effVal === "no" &&
             salahPickerOpenForDate === log.logDate;
 
-          const isInfoOpen =
-            pinnedInfoKey === item.key || hoveredInfoKey === item.key;
+          const isInfoOpen = activeInfoKey === item.key;
 
           return (
             <div
@@ -297,73 +301,23 @@ export function SurahMuminunAudit({
                       AYAH {item.ayahRef}
                     </span>
 
-                    {/* Tafseer Info ("i") Icon — Hover or Click */}
-                    <div
-                      className="relative inline-flex"
-                      onMouseEnter={() => setHoveredInfoKey(item.key)}
-                      onMouseLeave={() =>
-                        setHoveredInfoKey((prev) =>
-                          prev === item.key ? null : prev
+                    {/* Tafseer Info ("i") Icon — Click to Open Big Popup */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setActiveInfoKey((prev) =>
+                          prev === item.key ? null : item.key
                         )
                       }
+                      aria-label={`Tafseer for Ayah ${item.ayahRef}`}
+                      className={`w-5 h-5 inline-flex items-center justify-center rounded-full border text-[11px] font-bold cursor-pointer transition-colors ${
+                        isInfoOpen
+                          ? "bg-[#111111] text-[#FACC15] border-[#111111]"
+                          : "bg-white text-[#111111] border-[#111111] hover:bg-[#16A34A] hover:text-white"
+                      }`}
                     >
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setPinnedInfoKey((prev) =>
-                            prev === item.key ? null : item.key
-                          )
-                        }
-                        aria-label={`Tafseer for Ayah ${item.ayahRef}`}
-                        title="Hover or click for Tafseer (Bangla & English)"
-                        className={`w-5 h-5 inline-flex items-center justify-center rounded-full border text-[11px] font-bold cursor-pointer transition-colors ${
-                          isInfoOpen
-                            ? "bg-[#111111] text-[#FACC15] border-[#111111]"
-                            : "bg-white text-[#111111] border-[#111111] hover:bg-[#16A34A] hover:text-white"
-                        }`}
-                      >
-                        <Info className="w-3 h-3" />
-                      </button>
-
-                      {isInfoOpen && (
-                        <div className="absolute left-0 top-6 z-40 w-[290px] sm:w-[370px] max-h-[340px] overflow-y-auto bg-white border-2 border-[#111111] shadow-[5px_5px_0px_#111111] p-3.5 text-left space-y-2.5">
-                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E4E4DF]">
-                            <span className="text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#16A34A]">
-                              TAFSEER • AYAH {item.ayahRef}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setPinnedInfoKey(null);
-                                setHoveredInfoKey(null);
-                              }}
-                              className="text-[#52525B] hover:text-[#111111] cursor-pointer"
-                              aria-label="Close Tafseer"
-                            >
-                              <X className="w-3.5 h-3.5" />
-                            </button>
-                          </div>
-
-                          <div className="space-y-1">
-                            <div className="text-[10px] font-mono font-bold uppercase text-[#52525B]">
-                              English
-                            </div>
-                            <p className="text-xs text-[#111111] leading-relaxed whitespace-pre-line">
-                              {item.tafsirEn}
-                            </p>
-                          </div>
-
-                          <div className="pt-2 border-t border-[#E4E4DF] space-y-1">
-                            <div className="text-[10px] font-mono font-bold uppercase text-[#15803D]">
-                              বাংলা তাফসীর
-                            </div>
-                            <p className="font-bangla text-xs text-[#111111] leading-relaxed whitespace-pre-line">
-                              {item.tafsirBn}
-                            </p>
-                          </div>
-                        </div>
-                      )}
-                    </div>
+                      <Info className="w-3 h-3" />
+                    </button>
                   </div>
 
                   {item.isMonthly && sadaqahWindow.active && (
@@ -580,6 +534,74 @@ export function SurahMuminunAudit({
           — you&apos;ll be awarded Al-Firdaws, In sha Allah, and you&apos;ll be there forever, In sha Allah.
         </div>
       </div>
+
+      {/* Big Spacious Tafseer Popup (Opens on Hover or Click of "i") */}
+      {activeInfoItem && (
+        <div
+          className="fixed inset-0 z-50 bg-black/45 flex items-center justify-center p-4 sm:p-6"
+          onClick={closeInfoNow}
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-2xl max-h-[85vh] overflow-y-auto bg-white border-2 border-[#111111] shadow-[8px_8px_0px_#16A34A] flex flex-col"
+          >
+            <div className="sticky top-0 z-10 bg-[#111111] text-white px-5 py-3.5 flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Info className="w-4 h-4 text-[#FACC15] shrink-0" />
+                <span className="text-xs font-mono font-extrabold uppercase tracking-wider">
+                  TAFSEER &amp; REFLECTION • SURAH AL-MU&apos;MINUN {activeInfoItem.ayahRef}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={closeInfoNow}
+                className="p-1 text-white hover:text-[#FACC15] cursor-pointer"
+                aria-label="Close Tafseer Popup"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            <div className="p-5 sm:p-7 space-y-5">
+              {/* Ayah Quote Header */}
+              <div className="p-4 bg-[#FBFBF8] border-1.5 border-[#111111] space-y-1.5">
+                <p className="text-base sm:text-lg font-extrabold text-[#111111] leading-snug">
+                  &ldquo;{activeInfoItem.english}&rdquo;
+                </p>
+                <p
+                  dir="rtl"
+                  className="font-arabic text-xl sm:text-2xl leading-[1.9] text-right text-[#111111]"
+                >
+                  {activeInfoItem.arabic}
+                </p>
+                <p className="font-bangla text-xs text-[#52525B]">
+                  উচ্চারণ: {activeInfoItem.uchharonBn}
+                </p>
+              </div>
+
+              {/* English Tafseer */}
+              <div className="space-y-1.5">
+                <div className="text-xs font-mono font-extrabold uppercase tracking-wider text-[#52525B]">
+                  English Tafseer
+                </div>
+                <p className="text-sm sm:text-[15px] text-[#111111] leading-relaxed whitespace-pre-line">
+                  {activeInfoItem.tafsirEn}
+                </p>
+              </div>
+
+              {/* Bangla Tafseer */}
+              <div className="pt-4 border-t-2 border-[#E4E4DF] space-y-2">
+                <div className="text-xs font-mono font-extrabold uppercase tracking-wider text-[#15803D]">
+                  বাংলা তাফসীর
+                </div>
+                <p className="font-bangla text-sm sm:text-[15px] text-[#111111] leading-[1.85] whitespace-pre-line">
+                  {activeInfoItem.tafsirBn}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 }
