@@ -362,7 +362,7 @@ export function StudyTaskPlanner({
                 : `${selectedDate} তারিখের জন্য এখনো কোনো পড়াশোনার টাস্ক নেই। উপরে বিষয় ও শাখা বেছে প্রথম টাস্ক যোগ করুন।`}
             </div>
           ) : (
-            <ul className="space-y-2">
+            <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
               {dayTasks.map((task) => {
                 const root = task.rootNodeId
                   ? nodeMap.get(task.rootNodeId)
@@ -375,101 +375,104 @@ export function StudyTaskPlanner({
                 return (
                   <li
                     key={task.id}
-                    className={`flex items-center justify-between gap-3 px-3.5 py-2.5 border-2 transition-colors ${
+                    className={`flex flex-col justify-between gap-1.5 px-2.5 py-2 border-1.5 transition-colors ${
                       task.isCompleted
                         ? "bg-[#ECFDF3] border-[#16A34A]"
-                        : "bg-white border-[#111111]"
+                        : "bg-white border-[#111111] hover:bg-[#FBFBF8]"
                     }`}
                   >
-                    <button
-                      type="button"
-                      disabled={isBusy}
-                      onClick={async () => {
-                        setBusyTaskId(task.id);
-                        try {
-                          await onToggleTask(task.id, !task.isCompleted);
-                        } finally {
-                          setBusyTaskId(null);
-                        }
-                      }}
-                      className="flex items-start gap-2.5 text-left min-w-0 flex-1 cursor-pointer"
-                    >
-                      {task.isCompleted ? (
-                        <CheckSquare className="w-4 h-4 text-[#16A34A] shrink-0 mt-0.5" />
-                      ) : (
-                        <Square className="w-4 h-4 text-[#111111] shrink-0 mt-0.5" />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
-                          {root && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#111111] text-white uppercase">
-                              {root.title}
-                            </span>
-                          )}
-                          {branch && (
-                            <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#FACC15] text-[#111111] border border-[#111111]">
-                              {branch.title}
-                            </span>
-                          )}
-                        </div>
-                        <p
-                          className={`text-sm font-semibold break-words ${
+                    <div className="flex items-start justify-between gap-2">
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={async () => {
+                          setBusyTaskId(task.id);
+                          try {
+                            await onToggleTask(task.id, !task.isCompleted);
+                          } finally {
+                            setBusyTaskId(null);
+                          }
+                        }}
+                        className="flex items-start gap-2 text-left min-w-0 flex-1 cursor-pointer"
+                      >
+                        {task.isCompleted ? (
+                          <CheckSquare className="w-3.5 h-3.5 text-[#16A34A] shrink-0 mt-0.5" />
+                        ) : (
+                          <Square className="w-3.5 h-3.5 text-[#111111] shrink-0 mt-0.5" />
+                        )}
+                        <span
+                          className={`text-xs font-bold leading-snug break-words ${
                             task.isCompleted
                               ? "line-through text-[#15803D]"
                               : "text-[#111111]"
                           }`}
                         >
                           {task.title}
-                        </p>
-                      </div>
-                    </button>
+                        </span>
+                      </button>
 
-                    <div className="flex items-center gap-1.5 shrink-0">
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        {!task.isCompleted && selectedDate === todayLogical && (
+                          <button
+                            type="button"
+                            title="Move to Tomorrow"
+                            disabled={isBusy}
+                            onClick={async () => {
+                              setBusyTaskId(task.id);
+                              try {
+                                await onMoveTaskToTomorrow(task.id);
+                              } finally {
+                                setBusyTaskId(null);
+                              }
+                            }}
+                            className="p-0.5 text-[#52525B] hover:text-[#111111] cursor-pointer"
+                          >
+                            <ArrowRightCircle className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          title="Delete task"
+                          disabled={isBusy}
+                          onClick={async () => {
+                            setBusyTaskId(task.id);
+                            try {
+                              await onDeleteTask(task.id);
+                            } finally {
+                              setBusyTaskId(null);
+                            }
+                          }}
+                          className="p-0.5 text-[#52525B] hover:text-[#DC2626] cursor-pointer"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-1.5 pl-5">
+                      <div className="flex flex-wrap items-center gap-1 min-w-0">
+                        {root && (
+                          <span className="px-1 py-0.2 text-[9px] font-mono font-bold bg-[#111111] text-white uppercase truncate max-w-[90px]">
+                            {root.title}
+                          </span>
+                        )}
+                        {branch && (
+                          <span className="px-1 py-0.2 text-[9px] font-mono font-bold bg-[#FACC15] text-[#111111] border border-[#111111] truncate max-w-[110px]">
+                            {branch.title}
+                          </span>
+                        )}
+                      </div>
                       <span
-                        className={`text-[11px] font-mono font-extrabold ${
+                        className={`text-[10px] font-mono font-extrabold shrink-0 ${
                           task.isCompleted
                             ? "text-[#16A34A]"
-                            : "text-[#52525B]"
+                            : "text-[#71717A]"
                         }`}
                       >
                         {task.isCompleted
                           ? `+${scoringRules.taskDonePoints}`
                           : "0"}
                       </span>
-                      {!task.isCompleted && selectedDate === todayLogical && (
-                        <button
-                          type="button"
-                          title="Move to Tomorrow"
-                          disabled={isBusy}
-                          onClick={async () => {
-                            setBusyTaskId(task.id);
-                            try {
-                              await onMoveTaskToTomorrow(task.id);
-                            } finally {
-                              setBusyTaskId(null);
-                            }
-                          }}
-                          className="p-1 text-[#52525B] hover:text-[#111111] cursor-pointer"
-                        >
-                          <ArrowRightCircle className="w-4 h-4" />
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        title="Delete task"
-                        disabled={isBusy}
-                        onClick={async () => {
-                          setBusyTaskId(task.id);
-                          try {
-                            await onDeleteTask(task.id);
-                          } finally {
-                            setBusyTaskId(null);
-                          }
-                        }}
-                        className="p-1 text-[#52525B] hover:text-[#DC2626] cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
                     </div>
                   </li>
                 );

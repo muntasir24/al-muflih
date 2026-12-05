@@ -6,6 +6,7 @@ import {
   dailyStudyTasks,
   syllabusChunks,
   syllabusHtmlFiles,
+  syllabusYoutubeItems,
   syllabusNodes,
   userSettings,
 } from "@/db/schema";
@@ -20,6 +21,7 @@ import {
   type DailyStudyTaskDTO,
   type SyllabusChunkDTO,
   type SyllabusHtmlFileDTO,
+  type SyllabusYoutubeItemDTO,
   type SyllabusNodeDTO,
   type SyllabusWorkspacePayload,
   type TargetUnit,
@@ -133,7 +135,7 @@ export async function loadSyllabusWorkspace(
   const historyStart = addDaysIso(todayLogical, -120);
   const tomorrowLogical = addDaysIso(todayLogical, 1);
 
-  const [nodeRows, chunkRows, fileRows, taskRows, settingsRows] =
+  const [nodeRows, chunkRows, fileRows, youtubeRows, taskRows, settingsRows] =
     await Promise.all([
       db
         .select()
@@ -162,6 +164,11 @@ export async function loadSyllabusWorkspace(
         .from(syllabusHtmlFiles)
         .where(eq(syllabusHtmlFiles.userId, userId))
         .orderBy(asc(syllabusHtmlFiles.createdAt)),
+      db
+        .select()
+        .from(syllabusYoutubeItems)
+        .where(eq(syllabusYoutubeItems.userId, userId))
+        .orderBy(asc(syllabusYoutubeItems.position), asc(syllabusYoutubeItems.createdAt)),
       db
         .select()
         .from(dailyStudyTasks)
@@ -207,6 +214,27 @@ export async function loadSyllabusWorkspace(
     filesByNode.set(f.nodeId, arr);
   }
 
+  const youtubeByNode = new Map<string, SyllabusYoutubeItemDTO[]>();
+  for (const y of youtubeRows) {
+    const arr = youtubeByNode.get(y.nodeId) ?? [];
+    arr.push({
+      id: y.id,
+      nodeId: y.nodeId,
+      sourceType: y.sourceType === "playlist" ? "playlist" : "video",
+      youtubePlaylistId: y.youtubePlaylistId ?? null,
+      playlistTitle: y.playlistTitle ?? null,
+      youtubeVideoId: y.youtubeVideoId,
+      title: y.title,
+      channelTitle: y.channelTitle ?? null,
+      durationText: y.durationText ?? null,
+      position: y.position,
+      isCompleted: y.isCompleted,
+      completedDate: y.completedDate ?? null,
+      createdAt: y.createdAt.toISOString(),
+    });
+    youtubeByNode.set(y.nodeId, arr);
+  }
+
   const rawNodes = nodeRows.map((n) => ({
     id: n.id,
     parentId: n.parentId ?? null,
@@ -224,6 +252,7 @@ export async function loadSyllabusWorkspace(
     notesMd: n.notesMd ?? null,
     chunks: chunksByNode.get(n.id) ?? [],
     htmlFiles: filesByNode.get(n.id) ?? [],
+    youtubeItems: youtubeByNode.get(n.id) ?? [],
   }));
 
   const nodes: SyllabusNodeDTO[] = computeDynamicTreeProgress(rawNodes);

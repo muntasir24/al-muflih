@@ -1,17 +1,11 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import {
-  BookOpen,
-  Plus,
-  FileCode2,
-  Target,
-  ChevronRight,
-  RefreshCw,
-} from "lucide-react";
+import { RefreshCw } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import type {
+  SyllabusNodeDTO,
   SyllabusWorkspacePayload,
   TargetUnit,
 } from "@/lib/syllabus/types";
@@ -54,8 +48,6 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
     return firstChild?.id ?? null;
   });
 
-  const [newBranchTitle, setNewBranchTitle] = useState("");
-  const [addingBranch, setAddingBranch] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -64,23 +56,26 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
     return rootNodes[0]?.id ?? "";
   }, [rootNodes, selectedRootId]);
 
-  const activeRoot = useMemo(
-    () => rootNodes.find((r) => r.id === activeRootId) ?? null,
-    [rootNodes, activeRootId]
-  );
-
-  const directBranches = useMemo(
-    () =>
-      workspace.nodes
-        .filter((n) => n.parentId === activeRootId)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
-    [workspace.nodes, activeRootId]
+  const nodeById = useMemo(
+    () => new Map(workspace.nodes.map((n) => [n.id, n])),
+    [workspace.nodes]
   );
 
   const activeBranch = useMemo(() => {
     if (!selectedBranchId) return null;
-    return workspace.nodes.find((n) => n.id === selectedBranchId) ?? null;
-  }, [workspace.nodes, selectedBranchId]);
+    return nodeById.get(selectedBranchId) ?? null;
+  }, [nodeById, selectedBranchId]);
+
+  const breadcrumbNodes = useMemo(() => {
+    if (!activeBranch) return [];
+    const chain: SyllabusNodeDTO[] = [];
+    let current: SyllabusNodeDTO | undefined = activeBranch;
+    while (current) {
+      chain.unshift(current);
+      current = current.parentId ? nodeById.get(current.parentId) : undefined;
+    }
+    return chain;
+  }, [activeBranch, nodeById]);
 
   const activeBranchChildren = useMemo(() => {
     if (!activeBranch) return [];
@@ -124,22 +119,6 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
     },
     [refreshWorkspace]
   );
-
-  async function handleRootBranchForm(e: React.FormEvent) {
-    e.preventDefault();
-    const cleaned = newBranchTitle.trim();
-    if (!cleaned || !activeRootId || addingBranch) return;
-    setAddingBranch(true);
-    try {
-      const newId = await handleAddBranch(activeRootId, cleaned);
-      if (newId) {
-        setSelectedBranchId(newId);
-      }
-      setNewBranchTitle("");
-    } finally {
-      setAddingBranch(false);
-    }
-  }
 
   const handleRenameNode = useCallback(
     async (nodeId: string, title: string) => {
@@ -254,6 +233,68 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
     [refreshWorkspace]
   );
 
+  const handleAddYoutube = useCallback(
+    async (
+      nodeId: string,
+      url: string
+    ): Promise<{ kind: "playlist" | "video"; addedCount: number; label: string }> => {
+      const res = await fetch("/api/syllabus/youtube", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ nodeId, url }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        kind?: "playlist" | "video";
+        addedCount?: number;
+        playlistTitle?: string;
+        title?: string;
+      };
+      if (!res.ok) {
+        throw new Error(data.error ?? "Failed to fetch YouTube link.");
+      }
+      await refreshWorkspace();
+      return {
+        kind: data.kind === "playlist" ? "playlist" : "video",
+        addedCount: data.addedCount ?? 1,
+        label: data.playlistTitle ?? data.title ?? "YouTube",
+      };
+    },
+    [refreshWorkspace]
+  );
+
+  const handleToggleYoutube = useCallback(
+    async (itemId: string, isCompleted: boolean) => {
+      const res = await fetch(`/api/syllabus/youtube/${itemId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ isCompleted }),
+      });
+      if (!res.ok) {
+        setErrorBanner("Failed to update YouTube video status.");
+        return;
+      }
+      await refreshWorkspace();
+    },
+    [refreshWorkspace]
+  );
+
+  const handleDeleteYoutube = useCallback(
+    async (itemId: string, scope: "single" | "playlist" = "single") => {
+      const url =
+        scope === "playlist"
+          ? `/api/syllabus/youtube/${itemId}?scope=playlist`
+          : `/api/syllabus/youtube/${itemId}`;
+      const res = await fetch(url, { method: "DELETE" });
+      if (!res.ok) {
+        setErrorBanner("Failed to remove YouTube item.");
+        return;
+      }
+      await refreshWorkspace();
+    },
+    [refreshWorkspace]
+  );
+
   const handleAddTask = useCallback(
     async (payload: {
       taskDate: string;
@@ -330,6 +371,10 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
     () => workspace.nodes.reduce((acc, n) => acc + n.htmlFiles.length, 0),
     [workspace.nodes]
   );
+  const totalYoutubeItems = useMemo(
+    () => workspace.nodes.reduce((acc, n) => acc + n.youtubeItems.length, 0),
+    [workspace.nodes]
+  );
   const overallProgress = useMemo(() => {
     const branches = workspace.nodes.filter((n) => n.depth === 1);
     if (branches.length === 0) return 0;
@@ -352,8 +397,8 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
           </h1>
           <p className="text-xs sm:text-sm text-[#52525B] mt-1">
             {lang === "en"
-              ? "6 core subjects, editable branches, HTML study note uploads, target chunking & Codeforces-style study rating."
-              : "৬টি মূল বিষয়, এডিটযোগ্য শাখা, HTML নোট আপলোড, টার্গেট চাঙ্কিং ও কোডফোর্সেস স্টাইল স্টাডি রেটিং।"}
+              ? "Collapsible folder-file syllabus explorer, HTML notes, YouTube video/playlist tracker & Codeforces-style study rating."
+              : "কলাপ্সেবল ফোল্ডার-ফাইল সিলেবাস ট্রি, HTML নোট, ইউটিউব ভিডিও/প্লেলিস্ট ট্র্যাকার ও স্টাডি রেটিং।"}
           </p>
         </div>
 
@@ -366,6 +411,9 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
           </div>
           <div className="px-3 py-1.5 bg-white border-1.5 border-[#111111] font-bold">
             {totalHtmlFiles} HTML
+          </div>
+          <div className="px-3 py-1.5 bg-white border-1.5 border-[#111111] font-bold text-[#B91C1C]">
+            {totalYoutubeItems} YT
           </div>
           <button
             type="button"
@@ -413,176 +461,14 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
         onQuickAddBranch={handleAddBranch}
       />
 
-      {/* 2. Syllabus Explorer (6 Roots + Branch Detail) BESIDE Live Visual Tree */}
+      {/* 2. Side-by-Side: Branch Detail (Left) + Wide Collapsible Syllabus Tree Map (Right) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-8 space-y-5">
-          {/* 6 Root Subject Tabs */}
-          <div className="card-crisp bg-white p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E4E4DF]">
-              <div className="flex items-center gap-2">
-                <BookOpen className="w-4 h-4 text-[#16A34A]" />
-                <h2 className="text-sm font-extrabold uppercase tracking-wide text-[#111111]">
-                  {lang === "en"
-                    ? "6 Root Subjects & Branches"
-                    : "৬টি মূল বিষয় ও শাখাসমূহ"}
-                </h2>
-              </div>
-              <span className="text-[11px] font-mono text-[#52525B]">
-                Click a subject to manage branches
-              </span>
-            </div>
-
-            <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
-              {rootNodes.map((root) => {
-                const isSelected = root.id === activeRootId;
-                return (
-                  <button
-                    key={root.id}
-                    type="button"
-                    onClick={() => {
-                      setSelectedRootId(root.id);
-                      const firstChild = workspace.nodes.find(
-                        (n) => n.parentId === root.id
-                      );
-                      setSelectedBranchId(firstChild?.id ?? null);
-                    }}
-                    className={`p-3 text-left border-2 transition-all cursor-pointer ${
-                      isSelected
-                        ? "bg-[#111111] text-white border-[#111111] shadow-[3px_3px_0px_#16A34A]"
-                        : "bg-[#FBFBF8] text-[#111111] border-[#111111] hover:bg-[#ECFDF3]"
-                    }`}
-                  >
-                    <div className="flex items-center justify-between gap-1">
-                      <span className="text-sm font-extrabold truncate">
-                        {root.title}
-                      </span>
-                      <span
-                        className={`text-[10px] font-mono font-bold ${
-                          isSelected ? "text-[#4ADE80]" : "text-[#16A34A]"
-                        }`}
-                      >
-                        {root.computedProgress}%
-                      </span>
-                    </div>
-                    <div
-                      className={`mt-1 text-[11px] font-mono ${
-                        isSelected ? "text-zinc-300" : "text-[#52525B]"
-                      }`}
-                    >
-                      {root.totalBranchesCount}{" "}
-                      {root.totalBranchesCount === 1 ? "branch" : "branches"}
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-
-            {/* Active Root's Branches + Add Branch Form */}
-            {activeRoot && (
-              <div className="pt-3 border-t border-[#E4E4DF] space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <span className="text-xs font-mono font-bold text-[#111111]">
-                    {activeRoot.title} Branches ({directBranches.length})
-                  </span>
-                  <form
-                    onSubmit={handleRootBranchForm}
-                    className="flex items-center gap-1.5 w-full sm:w-auto"
-                  >
-                    <input
-                      type="text"
-                      value={newBranchTitle}
-                      onChange={(e) => setNewBranchTitle(e.target.value)}
-                      placeholder={`Add branch to ${activeRoot.title} (e.g., Tense)...`}
-                      className="input-minimal py-1.5 text-xs sm:w-64"
-                    />
-                    <button
-                      type="submit"
-                      disabled={addingBranch || !newBranchTitle.trim()}
-                      className="btn-emerald-flat px-3 py-1.5 text-xs shrink-0 disabled:opacity-50"
-                    >
-                      {addingBranch ? (
-                        <AlMuflihSpinner size="xs" invert />
-                      ) : (
-                        <Plus className="w-3.5 h-3.5" />
-                      )}
-                      <span>Add</span>
-                    </button>
-                  </form>
-                </div>
-
-                {directBranches.length === 0 ? (
-                  <div className="p-4 bg-[#FBFBF8] border border-dashed border-[#D4D4D8] text-xs text-[#52525B] text-center">
-                    <strong>{activeRoot.title}</strong> is empty right now. Add
-                    your first branch above (e.g.,{" "}
-                    {activeRoot.subjectCode === "english"
-                      ? "Tense, Voice, Narration"
-                      : activeRoot.subjectCode === "math"
-                      ? "Percentage, Geometry"
-                      : "Chapter 1"}
-                    ).
-                  </div>
-                ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                    {directBranches.map((branch) => {
-                      const isSelected = activeBranch?.id === branch.id;
-                      const doneChunks = branch.chunks.filter(
-                        (c) => c.isCompleted
-                      ).length;
-
-                      return (
-                        <button
-                          key={branch.id}
-                          type="button"
-                          onClick={() => setSelectedBranchId(branch.id)}
-                          className={`p-3 text-left border-1.5 transition-all cursor-pointer flex flex-col justify-between gap-2 ${
-                            isSelected
-                              ? "bg-[#ECFDF3] border-[#16A34A] ring-1 ring-[#16A34A]"
-                              : "bg-white border-[#111111] hover:bg-[#FBFBF8]"
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="text-sm font-extrabold text-[#111111] truncate">
-                              {branch.title}
-                            </span>
-                            <ChevronRight className="w-4 h-4 text-[#52525B] shrink-0" />
-                          </div>
-
-                          <div className="flex flex-wrap items-center gap-2 text-[10px] font-mono text-[#52525B]">
-                            <span className="inline-flex items-center gap-1">
-                              <FileCode2 className="w-3 h-3 text-[#16A34A]" />
-                              {branch.htmlFiles.length} HTML
-                            </span>
-                            <span className="inline-flex items-center gap-1">
-                              <Target className="w-3 h-3 text-[#111111]" />
-                              {branch.chunks.length > 0
-                                ? `${doneChunks}/${branch.chunks.length} chunks`
-                                : "No target"}
-                            </span>
-                            <span className="ml-auto font-bold text-[#111111]">
-                              {branch.computedProgress}%
-                            </span>
-                          </div>
-
-                          <div className="w-full h-1.5 bg-[#E4E4DF] overflow-hidden">
-                            <div
-                              className="h-full bg-[#16A34A] transition-all"
-                              style={{ width: `${branch.computedProgress}%` }}
-                            />
-                          </div>
-                        </button>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            )}
-          </div>
-
-          {/* Active Branch Detail Panel (Target Chunks + HTML Upload & Reader) */}
+        <div className="lg:col-span-7 space-y-5">
           {activeBranch ? (
             <TopicDetailPanel
               key={activeBranch.id}
               node={activeBranch}
+              breadcrumbNodes={breadcrumbNodes}
               childBranches={activeBranchChildren}
               scoringRules={workspace.scoringRules}
               onRenameNode={handleRenameNode}
@@ -594,17 +480,21 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
               onRenameChunk={handleRenameChunk}
               onUploadHtml={handleUploadHtml}
               onDeleteHtml={handleDeleteHtml}
+              onAddYoutube={handleAddYoutube}
+              onToggleYoutube={handleToggleYoutube}
+              onDeleteYoutube={handleDeleteYoutube}
             />
           ) : (
-            <div className="card-crisp bg-white p-6 text-center text-xs text-[#52525B]">
-              Select a branch above or from the Syllabus Tree Map on the right to
-              set target chunks and upload study HTML files.
+            <div className="card-crisp bg-white p-8 text-center text-xs text-[#52525B]">
+              Click any topic or subfolder inside the{" "}
+              <strong className="text-[#111111]">Syllabus Tree Map</strong> on the
+              right to set target chunks, upload study HTML files, or attach
+              YouTube videos &amp; playlists.
             </div>
           )}
         </div>
 
-        {/* Right Sidebar: Live Visual Syllabus Tree Map */}
-        <div className="lg:col-span-4">
+        <div className="lg:col-span-5">
           <SyllabusTreeView
             rootNodes={rootNodes}
             allNodes={workspace.nodes}
@@ -614,6 +504,7 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
               setSelectedRootId(rootId);
               setSelectedBranchId(branchId);
             }}
+            onAddBranch={handleAddBranch}
           />
         </div>
       </section>

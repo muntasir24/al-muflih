@@ -72,3 +72,38 @@ npm run build
 * **Qur'an Tafseer & Lecture Playlist Tracker (`quran_playlists`, `quran_playlist_videos`):**
   * Pre-loaded your 4 starter playlists (**Your Daily Juz** by Ustadh Muhammad Tim Humble, **The Qur'an's Message** by Dr. Yasir Qadhi, **Stories of the Prophets** by Mufti Menk, and **The End Series**) in an elegant collapsible **file-tree folder structure**.
   * Fetches **all videos** directly from YouTube with zero API keys, tracks watched checkboxes in Neon Postgres 18, and includes an **Add Playlist** form for any future YouTube playlist URL.
+
+
+---
+
+## Phase 3 v2 Update — Wide Collapsible Folder-File Syllabus Tree & Branch YouTube Video/Playlist Tracker
+
+### 1. Database Schema Addition (`src/db/schema.ts`)
+* **`syllabus_youtube_items`:** Stores single YouTube videos and full YouTube playlists attached to any syllabus branch (`user_id` indexed + `ON DELETE CASCADE`, `node_id` referencing `syllabus_nodes.id` `ON DELETE CASCADE`, unique index on `(node_id, youtube_video_id)` so re-syncing playlists preserves watched status).
+
+### 2. Wide Collapsible Folder-File Syllabus Tree (`SyllabusTreeView.tsx` & `SyllabusWorkspace.tsx`)
+* Widened `/syllabus` layout (`max-w-7xl`) and gave **Syllabus Tree Map** a dedicated full-width spacious container right above **Branch Detail**.
+* True **folder/file collapsible hierarchy**: click any root or nested parent folder chevron to collapse/expand, with **Expand All / Collapse All**, live **Filter/Search**, inline **`+`** quick-add subfolder buttons right in the tree, and wide right-aligned badges for Chunks, HTML notes, YouTube watched/total, progress bars, and dynamic `%`.
+
+### 3. Branch YouTube Upload — Auto-Detects Single Video vs. Full Playlist (`TopicDetailPanel.tsx`, `/api/syllabus/youtube`)
+* Added a **YouTube Lectures & Playlists** section right beside **Study HTML Files** in every branch detail panel.
+* Paste any YouTube link (`watch?v=...`, `youtu.be/...`, `/shorts/...`, `/live/...`, or `playlist?list=...`):
+  * **Playlist URL:** Automatically fetches **all videos** (using `YOUTUBE_API_KEY` Data API v3 first, with InnerTube & RSS fallbacks) and groups them into a collapsible playlist folder with a **Re-Sync** button and **Remove Playlist** action.
+  * **Single Video URL:** Automatically fetches title, channel, and duration (Data API v3 + zero-key oEmbed fallback) and attaches it directly to the branch.
+* Includes per-video watched checkboxes (persisted in Neon Postgres and rolled into dynamic branch progress when no target chunks are set) plus a built-in distraction-free **Watch** modal (`youtube-nocookie.com`).
+
+### Apply & Verify Phase 3 v2 Locally (PowerShell)
+
+```powershell
+# 1. Extract Patch ZIP into D:\al-muflih (only new/modified files; .env.local is untouched)
+Expand-Archive -Path ".\al-muflih-phase3-v2-patch.zip" -DestinationPath "D:\al-muflih" -Force
+
+# 2. Push the new syllabus_youtube_items table to Neon PostgreSQL 18
+cd D:\al-muflih
+npm run db:push
+
+# 3. Verify TypeScript, ESLint 10, and production Next.js 16 build
+npm run typecheck
+npm run lint
+npm run build
+```

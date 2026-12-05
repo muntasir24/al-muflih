@@ -573,3 +573,194 @@ export async function fetchYoutubePlaylist(
     source: "rss-fallback",
   };
 }
+
+
+export interface FetchedYoutubeSingleVideo {
+  youtubeVideoId: string;
+  title: string;
+  channelTitle: string | null;
+  durationText: string | null;
+  source: "youtube-data-api" | "oembed" | "fallback";
+}
+
+export type ParsedYoutubeInput =
+  | { kind: "playlist"; playlistId: string; fallbackVideoId: string | null }
+  | { kind: "video"; videoId: string };
+
+/**
+ * Extracts a standard 11-character YouTube video ID from any YouTube URL
+ * (watch, youtu.be, shorts, live, embed) or raw 11-char video ID.
+ */
+export function extractYoutubeVideoId(input: string): string | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  try {
+    const url = new URL(trimmed);
+    const host = url.hostname.replace(/^www\./, "").toLowerCase();
+
+    if (host === "youtu.be") {
+      const seg = url.pathname.split("/").filter(Boolean)[0];
+      if (seg && /^[A-Za-z0-9_-]{11}$/.test(seg)) return seg;
+    }
+
+    if (
+      host === "youtube.com" ||
+      host === "m.youtube.com" ||
+      host === "music.youtube.com" ||
+      host === "youtube-nocookie.com"
+    ) {
+      const vParam = url.searchParams.get("v");
+      if (vParam && /^[A-Za-z0-9_-]{11}$/.test(vParam)) return vParam;
+
+      const parts = url.pathname.split("/").filter(Boolean);
+      if (
+        parts.length >= 2 &&
+        (parts[0] === "embed" ||
+          parts[0] === "shorts" ||
+          parts[0] === "live" ||
+          parts[0] === "v") &&
+        /^[A-Za-z0-9_-]{11}$/.test(parts[1])
+      ) {
+        return parts[1];
+      }
+    }
+  } catch {
+    const match = trimmed.match(
+      /(?:v=|youtu\.be\/|shorts\/|live\/|embed\/)([A-Za-z0-9_-]{11})/
+    );
+    if (match?.[1]) return match[1];
+  }
+
+  return null;
+}
+
+/**
+ * Auto-detects whether a pasted YouTube URL or ID is a full playlist or a single video.
+ * Skips YouTube auto-generated Mix/Radio IDs (RD...) and private WL/LL lists in favor of the video.
+ */
+export function parseYoutubeInput(input: string): ParsedYoutubeInput | null {
+  const trimmed = input.trim();
+  if (!trimmed) return null;
+
+  const videoId = extractYoutubeVideoId(trimmed);
+
+  // Raw 11-char video ID takes priority over playlist ID regex
+  if (/^[A-Za-z0-9_-]{11}$/.test(trimmed)) {
+    return { kind: "video", videoId: trimmed };
+  }
+
+  const playlistId = extractYoutubePlaylistId(trimmed);
+  const isAutoMixOrPrivate =
+    playlistId !== null &&
+    (/^(RD|LL|WL)/i.test(playlistId) || playlistId === videoId);
+
+  if (playlistId && !isAutoMixOrPrivate) {
+    return {
+      kind: "playlist",
+      playlistId,
+      fallbackVideoId: videoId,
+    };
+  }
+
+  if (videoId) {
+    return { kind: "video", videoId };
+  }
+
+  return null;
+}
+
+function formatIsoDuration(iso: string | undefined): string | null {
+  if (!iso) return null;
+  const match = iso.match(/^PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?$/);
+  if (!match) return null;
+  const h = Number(match[1] ?? 0);
+  const m = Number(match[2] ?? 0);
+  const s = Number(match[3] ?? 0);
+  if (h === 0 && m === 0 && s === 0) return null;
+  const pad = (n: number) => String(n).padStart(2, "0");
+  if (h > 0) return `${h}:${pad(m)}:${pad(s)}`;
+  return `${m}:${pad(s)}`;
+}
+
+/**
+ * Fetches metadata for a single YouTube video:
+ * 1) Official YouTube Data API v3 (if YOUTUBE_API_KEY is set)
+ * 2) Public YouTube oEmbed endpoint (zero API key)
+ * 3) Clean fallback
+ */
+export async function fetchYoutubeSingleVideo(
+  videoId: string
+): Promise<FetchedYoutubeSingleVideo> {
+  const apiKey = process.env.YOUTUBE_API_KEY?.trim();
+  if (apiKey) {
+    try {
+      const res = await fetch(
+        `https://www.googleapis.com/youtube/v3/videos?part=snippet,contentDetails&id=${encodeURIComponent(
+          videoId
+        )}&key=${encodeURIComponent(apiKey)}`,
+        { cache: "no-store" }
+      );
+      if (res.ok) {
+        const json = (await res.json()) as {
+          items?: Array<{
+            snippet?: { title?: string; channelTitle?: string };
+            contentDetails?: { duration?: string };
+          }>;
+        };
+        const item = json.items?.[0];
+        const title = item?.snippet?.title?.trim();
+        if (title) {
+          return {
+            youtubeVideoId: videoId,
+            title,
+            channelTitle: item?.snippet?.channelTitle?.trim() ?? null,
+            durationText: formatIsoDuration(item?.contentDetails?.duration),
+            source: "youtube-data-api",
+          };
+        }
+      }
+    } catch {
+      // fall through to oEmbed
+    }
+  }
+
+  try {
+    const oembedRes = await fetch(
+      `https://www.youtube.com/oembed?url=${encodeURIComponent(
+        `https://www.youtube.com/watch?v=${videoId}`
+      )}&format=json`,
+      { cache: "no-store" }
+    );
+    if (oembedRes.ok) {
+      const json = (await oembedRes.json()) as {
+        title?: string;
+        author_name?: string;
+      };
+      const title = json.title?.trim();
+      if (title) {
+        return {
+          youtubeVideoId: videoId,
+          title,
+          channelTitle: json.author_name?.trim() ?? null,
+          durationText: null,
+          source: "oembed",
+        };
+      }
+    }
+  } catch {
+    // fall through to minimal fallback
+  }
+
+  return {
+    youtubeVideoId: videoId,
+    title: `YouTube Video (${videoId})`,
+    channelTitle: null,
+    durationText: null,
+    source: "fallback",
+  };
+}

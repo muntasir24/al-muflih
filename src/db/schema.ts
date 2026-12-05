@@ -393,6 +393,37 @@ export const syllabusHtmlFiles = pgTable(
   ]
 );
 
+// Phase 3 v2: YouTube single videos & full playlists attached to any syllabus branch
+export const syllabusYoutubeItems = pgTable(
+  "syllabus_youtube_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id")
+      .notNull()
+      .references(() => syllabusNodes.id, { onDelete: "cascade" }),
+    sourceType: text("source_type").notNull().default("video"), // 'video' | 'playlist'
+    youtubePlaylistId: text("youtube_playlist_id"),
+    playlistTitle: text("playlist_title"),
+    youtubeVideoId: text("youtube_video_id").notNull(),
+    title: text("title").notNull(),
+    channelTitle: text("channel_title"),
+    durationText: text("duration_text"),
+    position: integer("position").notNull().default(0),
+    isCompleted: boolean("is_completed").notNull().default(false),
+    completedDate: text("completed_date"), // YYYY-MM-DD logical date
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("syllabus_yt_node_vid_uidx").on(table.nodeId, table.youtubeVideoId),
+    index("syllabus_yt_user_node_idx").on(table.userId, table.nodeId),
+    index("syllabus_yt_user_idx").on(table.userId),
+  ]
+);
+
 // Phase 3: Today / Tomorrow Study Task Planner (Todo List)
 export const dailyStudyTasks = pgTable(
   "daily_study_tasks",

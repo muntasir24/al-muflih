@@ -68,11 +68,17 @@ export function computeDynamicTreeProgress(
 
     const childIds = childrenByParent.get(id) ?? [];
 
-    // Compute own progress (from chunks if target chunks exist, else from status/leafProgress)
+    // Compute own progress dynamically (chunks -> youtubeItems -> status/leafProgress -> htmlFiles)
     const ownProgress =
       node.chunks.length > 0
         ? Math.round(
             (node.chunks.filter((c) => c.isCompleted).length / node.chunks.length) *
+              100
+          )
+        : node.youtubeItems.length > 0
+        ? Math.round(
+            (node.youtubeItems.filter((v) => v.isCompleted).length /
+              node.youtubeItems.length) *
               100
           )
         : node.status === "completed"

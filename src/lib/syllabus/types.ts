@@ -96,6 +96,22 @@ export interface SyllabusHtmlFileDTO {
   createdAt: string;
 }
 
+export interface SyllabusYoutubeItemDTO {
+  id: string;
+  nodeId: string;
+  sourceType: "video" | "playlist";
+  youtubePlaylistId: string | null;
+  playlistTitle: string | null;
+  youtubeVideoId: string;
+  title: string;
+  channelTitle: string | null;
+  durationText: string | null;
+  position: number;
+  isCompleted: boolean;
+  completedDate: string | null;
+  createdAt: string;
+}
+
 export interface SyllabusNodeDTO {
   id: string;
   parentId: string | null;
@@ -113,6 +129,7 @@ export interface SyllabusNodeDTO {
   notesMd: string | null;
   chunks: SyllabusChunkDTO[];
   htmlFiles: SyllabusHtmlFileDTO[];
+  youtubeItems: SyllabusYoutubeItemDTO[];
   // Dynamically computed fields (never hardcoded on parents in DB)
   computedProgress: number;
   totalBranchesCount: number;
