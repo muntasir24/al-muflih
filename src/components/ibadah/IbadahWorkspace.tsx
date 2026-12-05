@@ -31,6 +31,7 @@ import {
   type MuminunAuditKey,
   type MuminunHistoryPoint,
   type PrayerKey,
+  type QuranPlaylistDTO,
 } from "@/lib/ibadah/types";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
@@ -38,6 +39,7 @@ import { PrayerTimesBanner } from "./PrayerTimesBanner";
 import { SurahMuminunAudit } from "./SurahMuminunAudit";
 import { IbadahRatingChart } from "./IbadahRatingChart";
 import { IbadahHeatmap } from "./IbadahHeatmap";
+import { QuranPlaylistTracker } from "./QuranPlaylistTracker";
 
 interface IbadahWorkspaceProps {
   todayLogical: string;
@@ -47,6 +49,7 @@ interface IbadahWorkspaceProps {
   initialMuminunHistory: MuminunHistoryPoint[];
   initialRecentLogs: IbadahLogDTO[];
   initialCalendarDays: Record<string, AlAdhanDayData> | null;
+  initialPlaylists: QuranPlaylistDTO[];
 }
 
 function addDaysIso(iso: string, delta: number): string {
@@ -63,6 +66,7 @@ export function IbadahWorkspace({
   initialMuminunHistory,
   initialRecentLogs,
   initialCalendarDays,
+  initialPlaylists,
 }: IbadahWorkspaceProps) {
   const { lang } = useUiLanguage();
 
@@ -344,11 +348,11 @@ export function IbadahWorkspace({
       else if (val === "no") setLastSadaqahDate(null);
     }
 
-    if (key === "khushuSalah") {
+    if (key === "guardPrayers") {
       if (val === "yes") {
         queuePatch(
           {
-            muminunAudit: { khushuSalah: "yes" },
+            muminunAudit: { guardPrayers: "yes" },
             markAllFiveStatus: "on_time",
             hijriDate: activeDayPrayerData?.hijriFormatted ?? log.hijriDate,
           },
@@ -359,7 +363,7 @@ export function IbadahWorkspace({
       if (val === "no") {
         queuePatch(
           {
-            muminunAudit: { khushuSalah: "no" },
+            muminunAudit: { guardPrayers: "no" },
             hijriDate: activeDayPrayerData?.hijriFormatted ?? log.hijriDate,
           },
           140
@@ -741,6 +745,9 @@ export function IbadahWorkspace({
           </div>
         </div>
       </section>
+
+      {/* Qur'an Tafseer & Islamic Lecture Playlists (File-Tree Checklist) */}
+      <QuranPlaylistTracker initialPlaylists={initialPlaylists} />
 
       {/* Codeforces-Style 30-Day Rating Graph (Floating Hover/Click Circle Popover -> Clickable Round Log) */}
       <IbadahRatingChart

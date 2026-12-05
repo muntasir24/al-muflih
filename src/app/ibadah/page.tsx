@@ -19,6 +19,7 @@ import {
   type IbadahLogDTO,
   type MuminunHistoryPoint,
 } from "@/lib/ibadah/types";
+import { loadUserPlaylists } from "@/lib/ibadah/playlists-server";
 import { IbadahWorkspace } from "@/components/ibadah/IbadahWorkspace";
 
 export const dynamic = "force-dynamic";
@@ -68,7 +69,7 @@ export default async function IbadahPage() {
   const chartStart = subtractDaysIso(todayLogical, 35);
   const [yearStr, monthStr] = todayLogical.split("-");
 
-  const [allRecentRows, scoreRows, calendarDays] = await Promise.all([
+  const [allRecentRows, scoreRows, calendarDays, initialPlaylists] = await Promise.all([
     db
       .select()
       .from(dailyIbadahLogs)
@@ -96,6 +97,7 @@ export default async function IbadahPage() {
       month: Number(monthStr),
       timeoutMs: 2500,
     }).catch((): Record<string, AlAdhanDayData> | null => null),
+    loadUserPlaylists(owner.userId),
   ]);
 
   const todayRow = allRecentRows.find((r) => r.logDate === todayLogical);
@@ -156,6 +158,7 @@ export default async function IbadahPage() {
       initialMuminunHistory={initialMuminunHistory}
       initialRecentLogs={initialRecentLogs}
       initialCalendarDays={calendarDays}
+      initialPlaylists={initialPlaylists}
     />
   );
 }

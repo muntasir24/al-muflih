@@ -18,6 +18,7 @@ export interface MuminunAudit {
   avoidTransgression: AuditAnswer;
   trustsCovenants: AuditAnswer;
   guardPrayers: AuditAnswer;
+  fearfulHearts: AuditAnswer;
 }
 
 export type MuminunAuditKey = keyof MuminunAudit;
@@ -25,14 +26,17 @@ export type MuminunAuditKey = keyof MuminunAudit;
 export type MuminunCustomQuestions = Partial<Record<MuminunAuditKey, string>>;
 
 export const DEFAULT_MUMINUN_QUESTIONS: Record<MuminunAuditKey, string> = {
-  khushuSalah: "Did I pray 5 times today with Khushu & Khudu?",
-  avoidIdleTalk: "Did I avoid idle talk & useless scrolling today?",
+  khushuSalah: "Did I pray all Salah with Khushu?",
+  avoidIdleTalk:
+    "Did I avoid idle talk, movies/series, Facebook scrolling & wasted idle time today?",
   monthlySadaqah: "Did I give my monthly Sadaqah / Zakah?",
   guardChastity: "Did I guard my gaze & chastity today (outside & on mobile)?",
   avoidTransgression:
     "Did I avoid masturbation today so I don't become among the transgressors?",
   trustsCovenants: "Did I honor my trusts, promises & study commitments today?",
-  guardPrayers: "Will I maintain Khushu & guard all 5 Wakt Salah on time?",
+  guardPrayers: "Did I pray all 5 times today?",
+  fearfulHearts:
+    "Did I avoid thinking I've done enough ibadah, and instead fear whether Allah will accept it?",
 };
 
 export interface DailyItemConfig {
@@ -110,12 +114,14 @@ export type IbadahRuleKey =
   | "asr"
   | "maghrib"
   | "isha"
+  | "khushuSalah"
   | "avoidIdleTalk"
   | "monthlySadaqah"
   | "guardChastity"
   | "avoidTransgression"
   | "trustsCovenants"
   | "guardPrayers"
+  | "fearfulHearts"
   | "tahajjud";
 
 export interface IbadahScoringRule {
@@ -132,12 +138,14 @@ export const DEFAULT_IBADAH_SCORING_RULES: IbadahScoringRules = {
   asr: { donePoints: 15, missPenalty: 15, optional: false },
   maghrib: { donePoints: 15, missPenalty: 15, optional: false },
   isha: { donePoints: 15, missPenalty: 15, optional: false },
+  khushuSalah: { donePoints: 10, missPenalty: 10, optional: false },
   avoidIdleTalk: { donePoints: 10, missPenalty: 10, optional: false },
   monthlySadaqah: { donePoints: 15, missPenalty: 10, optional: false },
   guardChastity: { donePoints: 15, missPenalty: 20, optional: false },
   avoidTransgression: { donePoints: 15, missPenalty: 25, optional: false },
   trustsCovenants: { donePoints: 10, missPenalty: 10, optional: false },
   guardPrayers: { donePoints: 10, missPenalty: 10, optional: false },
+  fearfulHearts: { donePoints: 10, missPenalty: 10, optional: false },
   tahajjud: { donePoints: 20, missPenalty: 0, optional: true },
 };
 
@@ -150,12 +158,14 @@ export const IBADAH_RULE_LABELS: Record<
   asr: { label: "Asr Salah", group: "5 Wakt Salah" },
   maghrib: { label: "Maghrib Salah", group: "5 Wakt Salah" },
   isha: { label: "Isha Salah", group: "5 Wakt Salah" },
-  avoidIdleTalk: { label: "Ayah 23:3 — Avoid Idle Talk", group: "Surah Al-Mu'minun" },
+  khushuSalah: { label: "Ayah 23:2 — Khushu in Salah", group: "Surah Al-Mu'minun" },
+  avoidIdleTalk: { label: "Ayah 23:3 — Avoid Idle Talk & Scrolling", group: "Surah Al-Mu'minun" },
   monthlySadaqah: { label: "Ayah 23:4 — Monthly Sadaqah / Zakah", group: "Surah Al-Mu'minun" },
   guardChastity: { label: "Ayah 23:5–6 — Guard Gaze & Chastity", group: "Surah Al-Mu'minun" },
   avoidTransgression: { label: "Ayah 23:7 — Avoid Transgression", group: "Surah Al-Mu'minun" },
   trustsCovenants: { label: "Ayah 23:8 — Trusts & Covenants", group: "Surah Al-Mu'minun" },
-  guardPrayers: { label: "Ayah 23:9 — Guard 5 Wakt Khushu", group: "Surah Al-Mu'minun" },
+  guardPrayers: { label: "Ayah 23:9 — Guard All 5 Wakt Salah", group: "Surah Al-Mu'minun" },
+  fearfulHearts: { label: "Ayah 23:60 — Humility & Fear of Acceptance", group: "Surah Al-Mu'minun" },
   tahajjud: { label: "Tahajjud (Last Third)", group: "Optional / Bonus" },
 };
 
@@ -291,6 +301,30 @@ export interface IbadahSettingsSnapshot {
   ramadanMode: boolean;
 }
 
+export interface QuranPlaylistVideoDTO {
+  id: string;
+  playlistId: string;
+  youtubeVideoId: string;
+  title: string;
+  durationText: string | null;
+  position: number;
+  isCompleted: boolean;
+  completedAt: string | null;
+}
+
+export interface QuranPlaylistDTO {
+  id: string;
+  youtubePlaylistId: string;
+  playlistUrl: string;
+  title: string;
+  channelTitle: string | null;
+  sortOrder: number;
+  videos: QuranPlaylistVideoDTO[];
+  completedCount: number;
+  totalCount: number;
+  percent: number;
+}
+
 export const DEFAULT_MUMINUN_AUDIT: MuminunAudit = {
   khushuSalah: null,
   avoidIdleTalk: null,
@@ -299,6 +333,7 @@ export const DEFAULT_MUMINUN_AUDIT: MuminunAudit = {
   avoidTransgression: null,
   trustsCovenants: null,
   guardPrayers: null,
+  fearfulHearts: null,
 };
 
 export function normalizeMuminunAudit(raw: unknown): MuminunAudit {
@@ -319,6 +354,7 @@ export function normalizeMuminunAudit(raw: unknown): MuminunAudit {
     avoidTransgression: norm(obj.avoidTransgression),
     trustsCovenants: norm(obj.trustsCovenants),
     guardPrayers: norm(obj.guardPrayers),
+    fearfulHearts: norm(obj.fearfulHearts),
   };
 }
 

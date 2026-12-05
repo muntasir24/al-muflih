@@ -58,3 +58,17 @@ npm run typecheck
 npm run lint
 npm run build
 ```
+
+
+---
+
+## Phase 3.1 Update — Ibadah Ayah 23:60, Tafseer Info Popovers & Qur'an Tafseer Playlists
+
+* **Surah Al-Mu'minun Checklist (8 Ayahs):**
+  * Added **Ayah 23:60** (*"And they who give what they give while their hearts are fearful..."* — Sahih International) with editable question, scoring rule, and Bangla/English Tafseer (Hadith of Aishah RA, Tirmidhi / Ahmad 6/160, 195).
+  * Moved the **5-Salah inline picker** (`NO` → pick Fajr/Dhuhr/Asr/Maghrib/Isha) from **Ayah 23:2** to **Ayah 23:9** (*"Did I pray all 5 times today?"*); Ayah 23:2 now focuses cleanly on Khushu (*"Did I pray all Salah with Khushu?"*).
+  * Updated **Ayah 23:3** (*Avoid Idle Talk*) to explicitly highlight avoiding idle movies/series, Facebook scrolling, and wasted idle time.
+  * Added an interactive **`i` Tafseer Info Popover** (hover on desktop, tap on mobile) to **every Ayah** with easy-to-read Bangla & English Tafseer.
+* **Qur'an Tafseer & Lecture Playlist Tracker (`quran_playlists`, `quran_playlist_videos`):**
+  * Pre-loaded your 4 starter playlists (**Your Daily Juz** by Ustadh Muhammad Tim Humble, **The Qur'an's Message** by Dr. Yasir Qadhi, **Stories of the Prophets** by Mufti Menk, and **The End Series**) in an elegant collapsible **file-tree folder structure**.
+  * Fetches **all videos** directly from YouTube with zero API keys, tracks watched checkboxes in Neon Postgres 18, and includes an **Add Playlist** form for any future YouTube playlist URL.

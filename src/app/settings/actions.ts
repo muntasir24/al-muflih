@@ -52,6 +52,7 @@ const questionsSchema = z.object({
   avoidTransgression: z.string().trim().min(3).max(200),
   trustsCovenants: z.string().trim().min(3).max(200),
   guardPrayers: z.string().trim().min(3).max(200),
+  fearfulHearts: z.string().trim().min(3).max(200),
 });
 
 export interface SettingsActionState {
@@ -123,6 +124,7 @@ export async function updateMuminunQuestionsAction(
       avoidTransgression: formData.get("q_avoidTransgression"),
       trustsCovenants: formData.get("q_trustsCovenants"),
       guardPrayers: formData.get("q_guardPrayers"),
+      fearfulHearts: formData.get("q_fearfulHearts"),
     });
 
     if (!parsed.success) {
@@ -282,6 +284,7 @@ export async function updateLockedAnswersAction(
       avoidTransgression: parseAns(formData.get("ans_avoidTransgression")),
       trustsCovenants: parseAns(formData.get("ans_trustsCovenants")),
       guardPrayers: parseAns(formData.get("ans_guardPrayers")),
+      fearfulHearts: parseAns(formData.get("ans_fearfulHearts")),
     };
 
     const fajr = parsePrayer(formData.get("prayer_fajr"));

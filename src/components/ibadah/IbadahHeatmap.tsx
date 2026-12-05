@@ -204,7 +204,7 @@ export function IbadahHeatmap({
         </span>
 
         <div className="flex items-center gap-1.5 text-[11px]">
-          <span>0/7</span>
+          <span>0/{MUMINUN_TOTAL}</span>
           {([0, 1, 2, 3, 4] as const).map((lvl) => (
             <span
               key={lvl}
@@ -212,7 +212,7 @@ export function IbadahHeatmap({
               className="w-3 h-3 border border-[#E4E4DF] inline-block"
             />
           ))}
-          <span>7/7</span>
+          <span>{MUMINUN_TOTAL}/{MUMINUN_TOTAL}</span>
         </div>
       </div>
     </section>

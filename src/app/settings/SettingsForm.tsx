@@ -73,7 +73,8 @@ const QUESTION_FIELDS: Array<{ key: MuminunAuditKey; label: string }> = [
   { key: "guardChastity", label: "Ayah 23:5–6 — Guarding Gaze & Chastity" },
   { key: "avoidTransgression", label: "Ayah 23:7 — Avoiding Transgression" },
   { key: "trustsCovenants", label: "Ayah 23:8 — Trusts & Covenants" },
-  { key: "guardPrayers", label: "Ayah 23:9 — Guarding All 5 Prayers" },
+  { key: "guardPrayers", label: "Ayah 23:9 — Guarding All 5 Prayers (5 Wakt)" },
+  { key: "fearfulHearts", label: "Ayah 23:60 — Humility & Fear of Acceptance" },
 ];
 
 const PRAYER_LIST: Array<{ key: PrayerKey; label: string }> = [

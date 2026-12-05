@@ -58,6 +58,7 @@ const patchSchema = z.object({
       avoidTransgression: auditAnswerZ.optional(),
       trustsCovenants: auditAnswerZ.optional(),
       guardPrayers: auditAnswerZ.optional(),
+      fearfulHearts: auditAnswerZ.optional(),
     })
     .optional(),
   fastingType: fastingTypeZ.optional(),

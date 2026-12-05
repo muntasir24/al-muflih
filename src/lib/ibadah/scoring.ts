@@ -22,7 +22,7 @@ export const PRAYER_KEYS: PrayerKey[] = [
   "isha",
 ];
 
-export const MUMINUN_TOTAL = 7;
+export const MUMINUN_TOTAL = 8;
 
 export function isPrayerCompleted(status: PrayerStatus): boolean {
   return status === "masjid" || status === "on_time" || status === "qada";
@@ -63,6 +63,7 @@ export function computeMuminunStats(
     audit.avoidTransgression,
     audit.trustsCovenants,
     audit.guardPrayers,
+    audit.fearfulHearts,
   ];
 
   let yesCount = 0;
@@ -183,7 +184,7 @@ export function computeIbadahScore(
     if (isPrayerCompleted(st)) {
       fardCompletedCount += 1;
       evalNamed(pk, "done");
-    } else if (st === "missed" || log.muminunAudit.khushuSalah === "no") {
+    } else if (st === "missed" || log.muminunAudit.guardPrayers === "no") {
       evalNamed(pk, "missed");
     } else {
       evalNamed(pk, "pending");
@@ -204,12 +205,14 @@ export function computeIbadahScore(
     else evalNamed(key, "pending");
   };
 
+  evalAudit("khushuSalah", audit.khushuSalah);
   evalAudit("avoidIdleTalk", audit.avoidIdleTalk);
   evalAudit("monthlySadaqah", effSadaqah);
   evalAudit("guardChastity", audit.guardChastity);
   evalAudit("avoidTransgression", audit.avoidTransgression);
   evalAudit("trustsCovenants", audit.trustsCovenants);
   evalAudit("guardPrayers", audit.guardPrayers);
+  evalAudit("fearfulHearts", audit.fearfulHearts);
 
   // 3. Tahajjud (optional by default)
   evalNamed("tahajjud", log.tahajjudDone ? "done" : isPastDay ? "missed" : "pending");
@@ -288,7 +291,7 @@ export function getMuminunHeatmapLevel(yesCount: number): 0 | 1 | 2 | 3 | 4 {
   if (yesCount <= 0) return 0;
   if (yesCount <= 2) return 1;
   if (yesCount <= 4) return 2;
-  if (yesCount <= 6) return 3;
+  if (yesCount <= 7) return 3;
   return 4;
 }
 

@@ -10,6 +10,7 @@ import {
   Settings2,
   ShieldCheck,
   Lock,
+  Info,
 } from "lucide-react";
 import {
   computeMuminunStats,
@@ -43,6 +44,8 @@ interface AyahItem {
   arabic: string;
   uchharonBn: string;
   english: string;
+  tafsirBn: string;
+  tafsirEn: string;
   extraVerses?: Array<{
     arabic: string;
     uchharonBn: string;
@@ -59,7 +62,10 @@ const AYAH_ITEMS: AyahItem[] = [
     arabic: "ٱلَّذِينَ هُمْ فِى صَلَاتِهِمْ خَـٰشِعُونَ ٢",
     uchharonBn: "আল্লাযীনা হুম ফী সালাতিহিম খাশি'ঊন",
     english: "Those who humble themselves in prayer;",
-    isSalahAudit: true,
+    tafsirBn:
+      "এ হচ্ছে সফলতা লাভে আগ্রহী মুমিনের প্রথম গুণ। “খুশূ” এর আসল মানে হচ্ছে, স্থিরতা, অন্তরে স্থিরতা থাকা; অর্থাৎ ঝুঁকে পড়া, দমিত বা বশীভূত হওয়া, বিনয় ও নম্রতা প্রকাশ করা। [আদওয়াউল বায়ান]\n\nইবন আব্বাস (রাঃ) বলেন, এর অর্থ ভীত ও শান্ত থাকা [ইবন কাসীর]। মুজাহিদ (রহঃ) বলেন, দৃষ্টি অবনত রাখা ও শব্দ নিচু রাখা [বাগভী]। “খুশূ” ও “খুদূ” দুটি পরিভাষা — খুদূ কেবল শরীরের উপর প্রকাশ পায়, আর খুশূ মন, শরীর, চোখ ও শব্দের মধ্যে প্রকাশ পায়। আলী (রাঃ) বলেন, খুশূ হচ্ছে ডানে বা বাঁয়ে না তাকানো এবং মনের বিনয়। সাঈদ ইবন জুবাইর (রহঃ) বলেন, ডানে-বামে কে আছে সেটা না জানা। আতা (রহঃ) বলেন, দেহের কোন অংশ নিয়ে খেলা না করা।\n\nخُشُوع অর্থ আন্তরিক ও বাহ্যিক (অঙ্গ-প্রত্যঙ্গে) একাগ্রতা ও নিবিষ্টতা। অন্তরের একাগ্রতা হল, নামাযের অবস্থায় ইচ্ছাকৃত খেয়াল, কল্পনাবিহার ও যাবতীয় চিন্তা (সুচিন্তা, কুচিন্তা ও দুশ্চিন্তা) হতে হৃদয়কে মুক্ত রাখা এবং আল্লাহর মহত্ত্ব ও মহিমা তাতে চিত্রিত করার চেষ্টা করা। আর অঙ্গ-প্রত্যঙ্গের একাগ্রতা হল এদিক-ওদিক না তাকানো, মুদ্রাদোষজনিত কোন ফালতু নড়া-চড়া না করা, চুল-কাপড় ঠিক-ঠাক না করা; বরং এমন ভয়-ভীতি ও বিনয়ের ভাব প্রকাশ করা, যেমন কোন মহান ব্যক্তিত্বের সামনে প্রকাশ হয়ে থাকে।",
+    tafsirEn:
+      "This is the very first quality of the successful believer. Khushu' means inner stillness, humility, awe, and complete focus in Salah — freeing the heart from intentional wandering thoughts while picturing the Majesty of Allah, and keeping the body still (lowering the gaze, not looking left or right, and not fidgeting with clothes or hands). [Ibn Kathir, Al-Baghawi, Adwa' al-Bayan]",
   },
   {
     key: "avoidIdleTalk",
@@ -67,6 +73,10 @@ const AYAH_ITEMS: AyahItem[] = [
     arabic: "وَٱلَّذِينَ هُمْ عَنِ ٱللَّغْوِ مُعْرِضُونَ ٣",
     uchharonBn: "ওয়াল্লাযীনা হুম আনিল্লাগওয়ি মু'রিদূন",
     english: "Those who avoid idle talk;",
+    tafsirBn:
+      "‘লাগ্‌ও’ অর্থ প্রতিটি অসার ও নিরর্থক কথা, কাজ এবং সময় নষ্টকারী বিষয় — যেমন অনর্থক মুভি-সিরিজ দেখা, ফেসবুক/রিলস স্ক্রল করা, গীবত, অযথা আড্ডা বা অলস সময় কাটানো। প্রকৃত মুমিন শুধু এসব এড়িয়েই চলে না, বরং নিজের মূল্যবান সময়কে দ্বীন ও দুনিয়ার উপকারী কাজে ব্যয় করে। [ইবন কাসীর]",
+    tafsirEn:
+      "Al-Laghw covers all vain talk, pointless entertainment, and wasted time — including idle movies/series, endless Facebook/reels scrolling, gossip, and unproductive idling. True believers actively turn away from whatever brings no benefit to their Deen or Dunya. [Ibn Kathir]",
   },
   {
     key: "monthlySadaqah",
@@ -75,6 +85,10 @@ const AYAH_ITEMS: AyahItem[] = [
     uchharonBn: "ওয়াল্লাযীনা হুম লিযযাকাতি ফা'ইলূন",
     english: "Those who pay alms-tax (Zakah / Sadaqah);",
     isMonthly: true,
+    tafsirBn:
+      "এর দুটি অর্থ: (১) ফরয যাকাত ও নিয়মিত সাদাকাহ আদায় করা, এবং (২) পাপ ও কৃপণতা থেকে নিজের আত্মা ও সম্পদকে পবিত্র করা। নিয়মিত সাদাকাহ হৃদয়ে বরকত আনে এবং সম্পদকে পবিত্র রাখে। [ইবন কাসীর, তাফসীর আস-সা'দী]",
+    tafsirEn:
+      "Carries two complementary meanings: (1) diligently giving obligatory Zakah and regular Sadaqah, and (2) purifying one's soul and wealth from greed and sin. Consistent charity brings barakah and softens the heart. [Ibn Kathir, Tafsir as-Sa'di]",
   },
   {
     key: "guardChastity",
@@ -82,6 +96,10 @@ const AYAH_ITEMS: AyahItem[] = [
     arabic: "وَٱلَّذِينَ هُمْ لِفُرُوجِهِمْ حَـٰفِظُونَ ٥",
     uchharonBn: "ওয়াল্লাযীনা হুম লিফুরূজিহিম হাফিযূন",
     english: "Those who guard their chastity,",
+    tafsirBn:
+      "মুমিনরা হারাম সম্পর্ক, অশ্লীলতা ও চোখের গুনাহ (বাইরে এবং মোবাইলের স্ক্রিনে) থেকে নিজেদের চরিত্র ও লজ্জাস্থান হেফাজত করে। কেবল বৈধ দাম্পত্য সম্পর্ক ছাড়া বাকি সব পথ থেকে তারা দূরে থাকে। [ইবন কাসীর]",
+    tafsirEn:
+      "Believers protect their modesty and chastity from all unlawful acts and triggers — guarding their eyes, phone screens, and private moments, restricting desires strictly to lawful marriage. [Ibn Kathir]",
     extraVerses: [
       {
         arabic:
@@ -99,6 +117,10 @@ const AYAH_ITEMS: AyahItem[] = [
     arabic: "فَمَنِ ٱبْتَغَىٰ وَرَآءَ ذَٰلِكَ فَأُو۟لَـٰٓئِكَ هُمُ ٱلْعَادُونَ ٧",
     uchharonBn: "ফামানিবতাগা ওয়ারা-আ যালিকা ফা-উলা-ইকা হুমুল 'আদূন",
     english: "But whoever seeks beyond that are the transgressors;",
+    tafsirBn:
+      "আল্লাহর নির্ধারিত হালাল সীমার বাইরে যেকোনো উপায়ে প্রবৃত্তি চরিতার্থ করা (যেমন হস্তমৈথুন বা হারাম পন্থা) সীমালঙ্ঘন। ইমাম শাফিঈ (রহঃ) সহ অধিকাংশ ফকীহ এই আয়াত দিয়ে হারাম উপায় নিষিদ্ধ হওয়ার দলীল দিয়েছেন। [তাফসীর ইবন কাসীর]",
+    tafsirEn:
+      "Seeking fulfillment outside the lawful boundary Allah set — including masturbation or any unlawful outlet — is explicitly called transgression ('adun). Majority of classical jurists (including Imam Ash-Shafi'i) cite this verse as clear proof. [Tafsir Ibn Kathir]",
   },
   {
     key: "trustsCovenants",
@@ -106,6 +128,10 @@ const AYAH_ITEMS: AyahItem[] = [
     arabic: "وَٱلَّذِينَ هُمْ لِأَمَـٰنَـٰتِهِمْ وَعَهْدِهِمْ رَٰعُونَ ٨",
     uchharonBn: "ওয়াল্লাযীনা হুম লি-আমানাতিহিম ওয়া 'আহদিহিম রা'ঊন",
     english: "Those who are true to their trusts and covenants;",
+    tafsirBn:
+      "আমানত শুধু টাকা-পয়সা নয় — আপনার দায়িত্ব, পিতা-মাতার প্রত্যাশা, নিজের দেওয়া ওয়াদা, পড়াশোনার কমিটমেন্ট এবং গোপন কথা রক্ষা করাও আমানতের অন্তর্ভুক্ত। মুমিন কখনো খিয়ানত বা ওয়াদা ভঙ্গ করে না। [তাফসীর আস-সা'দী]",
+    tafsirEn:
+      "Trusts (Amanah) include every responsibility entrusted to you — promises, family duties, study/work commitments, and keeping confidences. A believer honors both covenants with Allah and commitments with people. [Tafsir as-Sa'di]",
   },
   {
     key: "guardPrayers",
@@ -113,6 +139,25 @@ const AYAH_ITEMS: AyahItem[] = [
     arabic: "وَٱلَّذِينَ هُمْ عَلَىٰ صَلَوَٰتِهِمْ يُحَافِظُونَ ٩",
     uchharonBn: "ওয়াল্লাযীনা হুম 'আলা সালাওয়াতিহিম ইউহাফিযূন",
     english: "And those who are properly observant of their prayers.",
+    isSalahAudit: true,
+    tafsirBn:
+      "অর্থাৎ, পাঁচ ওয়াক্ত নামায নিয়মিত ঠিক ওয়াক্তে, ওযু ও আরকান-আহকামসহ যত্নের সাথে আদায় করা। সূরাটি শুরু হয়েছে নামাযের খুশূ দিয়ে (আয়াত ২) এবং শেষ হয়েছে নামাযের হেফাজত দিয়ে (আয়াত ৯) — যা নামাযের সর্বোচ্চ গুরুত্ব প্রমাণ করে।\n\nخُشُوع অর্থ আন্তরিক ও বাহ্যিক (অঙ্গ-প্রত্যঙ্গে) একাগ্রতা ও নিবিষ্টতা। অন্তরের একাগ্রতা হল, নামাযের অবস্থায় ইচ্ছাকৃত খেয়াল, কল্পনাবিহার ও যাবতীয় চিন্তা (সুচিন্তা, কুচিন্তা ও দুশ্চিন্তা) হতে হৃদয়কে মুক্ত রাখা এবং আল্লাহর মহত্ত্ব ও মহিমা তাতে চিত্রিত করার চেষ্টা করা। আর অঙ্গ-প্রত্যঙ্গের একাগ্রতা হল এদিক-ওদিক না তাকানো, মুদ্রাদোষজনিত কোন ফালতু নড়া-চড়া না করা, চুল-কাপড় ঠিক-ঠাক না করা; বরং এমন ভয়-ভীতি, কাকুতি-মিনতি ও বিনয়ের ভাব প্রকাশ পাওয়া উচিত, যেমন কোন রাজা-বাদশা বা মহান কোন ব্যক্তিত্বের নিকট গিয়ে প্রকাশ হয়ে থাকে।",
+    tafsirEn:
+      "Guarding all five daily prayers consistently on time with proper Wudu, pillars, and devotion. Notice how the qualities begin with Khushu' in Salah (23:2) and conclude with guarding the prayers (23:9), highlighting Salah as the anchor of the believer's day — uniting outward stillness and inward presence of heart before Allah.",
+  },
+  {
+    key: "fearfulHearts",
+    ayahRef: "23:60",
+    arabic:
+      "وَٱلَّذِينَ يُؤْتُونَ مَآ ءَاتَوا۟ وَّقُلُوبُهُمْ وَجِلَةٌ أَنَّهُمْ إِلَىٰ رَبِّهِمْ رَٰجِعُونَ ٦٠",
+    uchharonBn:
+      "ওয়াল্লাযীনা ইউ'তূনা মা আতাও ওয়া কুলূবুহুম ওয়াজিলাতুন আন্নাহুম ইলা রাব্বিহিম রাজি'ঊন",
+    english:
+      "And they who give what they give while their hearts are fearful because they will be returning to their Lord.",
+    tafsirBn:
+      "অর্থাৎ, আল্লাহর রাস্তায় ব্যয় করে, কিন্তু এ আশঙ্কাও করে যে, কোন ত্রুটির কারণে আমাদের আমল বা সাদকা যেন অগ্রাহ্য না হয়ে যায়। হাদীসে এসেছে, আয়েশা (রাঃ) জিজ্ঞাসা করলেন, ‘ভীত-কম্পিত কে? যে মদ্য পান করে, ব্যভিচার করে ও চুরি করে?’ নবী (সাঃ) বললেন, ‘‘না; বরং তারা, যারা নামায আদায় করে, রোযা পালন করে, সাদকাহ করে; কিন্তু ভয় করে যে, এসব যেন অগ্রহণযোগ্য না হয়ে যায়।’’ (তিরমিযীঃ সূরা মুমিনুনের ব্যাখ্যা, আহমাদ ৬/১৬০, ১৯৫)",
+    tafsirEn:
+      "They strive in worship and charity, yet their hearts remain humble and fearful that a shortcoming might keep their deeds from being accepted. Aishah (RA) asked the Prophet (SAW): 'Are these the ones who drink wine, commit adultery, and steal?' He replied: 'No! Rather, they are the ones who pray, fast, and give charity, yet fear that their deeds may not be accepted.' (Jami' at-Tirmidhi, Musnad Ahmad 6/160, 195)",
   },
 ];
 
@@ -133,23 +178,31 @@ export function SurahMuminunAudit({
   onTogglePrayer,
 }: SurahMuminunAuditProps) {
   const { lang } = useUiLanguage();
-  // Local state so after pressing NO on Ayah 2, user can pick which prayers were done, then lock it!
+  // Local state so after pressing NO on Ayah 9, user can pick which prayers were done, then lock it!
   const [salahPickerOpenForDate, setSalahPickerOpenForDate] = useState<
     string | null
   >(null);
+
+  // Info popover state (supports both hover on desktop and tap/click on mobile)
+  const [hoveredInfoKey, setHoveredInfoKey] = useState<MuminunAuditKey | null>(
+    null
+  );
+  const [pinnedInfoKey, setPinnedInfoKey] = useState<MuminunAuditKey | null>(
+    null
+  );
 
   const sadaqahWindow = getSadaqahWindowInfo(lastSadaqahDate, log.logDate);
   const stats = computeMuminunStats(log.muminunAudit, sadaqahWindow.active);
   const fardCount = PRAYER_KEYS.filter((k) => isPrayerCompleted(log[k])).length;
 
   return (
-    <section className="card-featured overflow-hidden bg-white">
+    <section className="card-featured bg-white">
       {/* Compact Header Banner — Ayah 1 */}
       <div className="bg-[#16A34A] text-white px-4 sm:px-5 py-3 border-b-2 border-[#111111] flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-[10px] font-mono font-bold uppercase tracking-widest bg-[#111111] px-2 py-0.5">
-              SURAH AL-MU&apos;MINUN • 23:1–11
+              SURAH AL-MU&apos;MINUN • 23:1–11 &amp; 23:60
             </span>
             <span dir="rtl" className="font-arabic text-base sm:text-lg font-bold">
               قَدْ أَفْلَحَ ٱلْمُؤْمِنُونَ ١
@@ -178,9 +231,9 @@ export function SurahMuminunAudit({
         </div>
       </div>
 
-      {/* Compact 6-Segment Daily Progress Strip */}
+      {/* Compact 8-Segment Daily Progress Strip */}
       <div className="px-4 sm:px-5 py-2.5 bg-[#FBFBF8] border-b border-[#E4E4DF]">
-        <div className="grid grid-cols-7 gap-1.5">
+        <div className="grid grid-cols-8 gap-1.5">
           {AYAH_ITEMS.map((item) => {
             const rawVal = log.muminunAudit[item.key];
             const effVal: AuditAnswer =
@@ -204,7 +257,7 @@ export function SurahMuminunAudit({
         </div>
       </div>
 
-      {/* Compact 2-Column Ayah Audit Grid */}
+      {/* Compact 2-Column Ayah Audit Grid (8 Cards) */}
       <div className="p-4 sm:p-5 grid grid-cols-1 md:grid-cols-2 gap-3.5">
         {AYAH_ITEMS.map((item) => {
           const rawVal = log.muminunAudit[item.key];
@@ -222,10 +275,13 @@ export function SurahMuminunAudit({
             effVal === "no" &&
             salahPickerOpenForDate === log.logDate;
 
+          const isInfoOpen =
+            pinnedInfoKey === item.key || hoveredInfoKey === item.key;
+
           return (
             <div
               key={item.key}
-              className={`p-4 border-2 transition-colors flex flex-col justify-between gap-3 ${
+              className={`relative p-4 border-2 transition-colors flex flex-col justify-between gap-3 ${
                 effVal === "yes"
                   ? "bg-[#ECFDF3] border-[#16A34A]"
                   : effVal === "no"
@@ -233,12 +289,83 @@ export function SurahMuminunAudit({
                   : "bg-white border-[#E4E4DF] hover:border-[#111111]"
               }`}
             >
-              {/* Verse Block: Big English + Smaller Arabic + Bangla Uchharon */}
+              {/* Verse Block: Big English + Smaller Arabic + Bangla Uchharon + Info Icon */}
               <div className="space-y-1">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#FBFBF8] border border-[#111111] text-[#111111]">
-                    AYAH {item.ayahRef}
-                  </span>
+                  <div className="flex items-center gap-1.5">
+                    <span className="px-1.5 py-0.5 text-[10px] font-mono font-bold bg-[#FBFBF8] border border-[#111111] text-[#111111]">
+                      AYAH {item.ayahRef}
+                    </span>
+
+                    {/* Tafseer Info ("i") Icon — Hover or Click */}
+                    <div
+                      className="relative inline-flex"
+                      onMouseEnter={() => setHoveredInfoKey(item.key)}
+                      onMouseLeave={() =>
+                        setHoveredInfoKey((prev) =>
+                          prev === item.key ? null : prev
+                        )
+                      }
+                    >
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setPinnedInfoKey((prev) =>
+                            prev === item.key ? null : item.key
+                          )
+                        }
+                        aria-label={`Tafseer for Ayah ${item.ayahRef}`}
+                        title="Hover or click for Tafseer (Bangla & English)"
+                        className={`w-5 h-5 inline-flex items-center justify-center rounded-full border text-[11px] font-bold cursor-pointer transition-colors ${
+                          isInfoOpen
+                            ? "bg-[#111111] text-[#FACC15] border-[#111111]"
+                            : "bg-white text-[#111111] border-[#111111] hover:bg-[#16A34A] hover:text-white"
+                        }`}
+                      >
+                        <Info className="w-3 h-3" />
+                      </button>
+
+                      {isInfoOpen && (
+                        <div className="absolute left-0 top-6 z-40 w-[290px] sm:w-[370px] max-h-[340px] overflow-y-auto bg-white border-2 border-[#111111] shadow-[5px_5px_0px_#111111] p-3.5 text-left space-y-2.5">
+                          <div className="flex items-center justify-between gap-2 pb-2 border-b border-[#E4E4DF]">
+                            <span className="text-[10px] font-mono font-extrabold uppercase tracking-wider text-[#16A34A]">
+                              TAFSEER • AYAH {item.ayahRef}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setPinnedInfoKey(null);
+                                setHoveredInfoKey(null);
+                              }}
+                              className="text-[#52525B] hover:text-[#111111] cursor-pointer"
+                              aria-label="Close Tafseer"
+                            >
+                              <X className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
+
+                          <div className="space-y-1">
+                            <div className="text-[10px] font-mono font-bold uppercase text-[#52525B]">
+                              English
+                            </div>
+                            <p className="text-xs text-[#111111] leading-relaxed whitespace-pre-line">
+                              {item.tafsirEn}
+                            </p>
+                          </div>
+
+                          <div className="pt-2 border-t border-[#E4E4DF] space-y-1">
+                            <div className="text-[10px] font-mono font-bold uppercase text-[#15803D]">
+                              বাংলা তাফসীর
+                            </div>
+                            <p className="font-bangla text-xs text-[#111111] leading-relaxed whitespace-pre-line">
+                              {item.tafsirBn}
+                            </p>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
                   {item.isMonthly && sadaqahWindow.active && (
                     <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono font-bold bg-[#FACC15] border border-[#111111] text-[#111111]">
                       <ShieldCheck className="w-3 h-3" />
@@ -339,10 +466,9 @@ export function SurahMuminunAudit({
                               item.isSalahAudit ? ` (${fardCount}/5 WAKT)` : ""
                             } · LOCKED`}
                       </span>
-
                     </div>
 
-                    {/* Ayah 2 NO -> Pick which Salah prayed/missed, then confirm & lock */}
+                    {/* Ayah 9 NO -> Pick which Salah prayed/missed, then confirm & lock */}
                     {showSalahPicker && (
                       <div className="p-2.5 bg-white border-2 border-[#111111] space-y-2">
                         <div className="flex items-center justify-between text-[11px] font-mono font-bold text-[#111111]">
@@ -389,7 +515,7 @@ export function SurahMuminunAudit({
                       </div>
                     )}
 
-                    {/* Compact summary pills when Ayah 2 is locked NO */}
+                    {/* Compact summary pills when Ayah 9 is locked NO */}
                     {item.isSalahAudit && effVal === "no" && !showSalahPicker && (
                       <div className="flex flex-wrap items-center gap-1 text-[10px] font-mono">
                         {PRAYER_KEYS.map((pk) => {

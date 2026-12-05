@@ -139,6 +139,8 @@ export default async function SettingsPage() {
             DEFAULT_MUMINUN_QUESTIONS.trustsCovenants,
           guardPrayers:
             customQ.guardPrayers ?? DEFAULT_MUMINUN_QUESTIONS.guardPrayers,
+          fearfulHearts:
+            customQ.fearfulHearts ?? DEFAULT_MUMINUN_QUESTIONS.fearfulHearts,
         }}
         initialScoringRules={scoringRules}
         initialStudyScoringRules={studyScoringRules}

@@ -197,6 +197,7 @@ export const userSettings = pgTable("user_settings", {
     avoidTransgression?: string;
     trustsCovenants?: string;
     guardPrayers?: string;
+    fearfulHearts?: string;
   }>(),
   ibadahScoringRules: jsonb("ibadah_scoring_rules").$type<
     Record<string, { donePoints: number; missPenalty: number; optional: boolean }>
@@ -267,6 +268,7 @@ export const dailyIbadahLogs = pgTable(
         avoidTransgression: "yes" | "no" | null;
         trustsCovenants: "yes" | "no" | null;
         guardPrayers: "yes" | "no" | null;
+        fearfulHearts: "yes" | "no" | null;
       }>()
       .default({
         khushuSalah: null,
@@ -276,6 +278,7 @@ export const dailyIbadahLogs = pgTable(
         avoidTransgression: null,
         trustsCovenants: null,
         guardPrayers: null,
+        fearfulHearts: null,
       })
       .notNull(),
 
@@ -653,4 +656,57 @@ export const resources = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
   (table) => [index("resources_user_idx").on(table.userId)]
+);
+
+// Phase 3: Quran Tafseer & Lecture YouTube Playlist Tracker
+export const quranPlaylists = pgTable(
+  "quran_playlists",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    youtubePlaylistId: text("youtube_playlist_id").notNull(),
+    playlistUrl: text("playlist_url").notNull(),
+    title: text("title").notNull(),
+    channelTitle: text("channel_title"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("quran_playlists_user_yt_uidx").on(
+      table.userId,
+      table.youtubePlaylistId
+    ),
+    index("quran_playlists_user_idx").on(table.userId),
+  ]
+);
+
+export const quranPlaylistVideos = pgTable(
+  "quran_playlist_videos",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    playlistId: uuid("playlist_id")
+      .notNull()
+      .references(() => quranPlaylists.id, { onDelete: "cascade" }),
+    youtubeVideoId: text("youtube_video_id").notNull(),
+    title: text("title").notNull(),
+    durationText: text("duration_text"),
+    position: integer("position").notNull().default(0),
+    isCompleted: boolean("is_completed").notNull().default(false),
+    completedAt: timestamp("completed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("quran_playlist_videos_pl_vid_uidx").on(
+      table.playlistId,
+      table.youtubeVideoId
+    ),
+    index("quran_playlist_videos_user_pl_idx").on(table.userId, table.playlistId),
+  ]
 );
