@@ -423,6 +423,16 @@ export function TopicDetailPanel({
         </div>
       </div>
 
+      {/* Optional Key Sub-Topics / Scope from Syllabus Blueprint */}
+      {node.notesMd && (
+        <div className="px-3.5 py-2.5 bg-[#FBFBF8] border-l-4 border-[#16A34A] text-xs text-[#3F3F46] leading-relaxed">
+          <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#15803D] block mb-0.5">
+            {lang === "en" ? "Key Sub-Topics & Exam Focus" : "মূল উপ-বিষয় ও পরীক্ষার ফোকাস"}
+          </span>
+          {node.notesMd}
+        </div>
+      )}
+
       {/* SECTION A: Target Box & Auto-Subdivided Small Target Chunks */}
       <div className="space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">

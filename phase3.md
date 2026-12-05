@@ -107,3 +107,34 @@ npm run typecheck
 npm run lint
 npm run build
 ```
+
+
+---
+
+## Phase 3 v2.3 Update — Complete Bangladesh Govt IT & Non-Departmental Syllabus Blueprint
+
+* **Blueprint Module (`src/lib/syllabus/govt-it-blueprint.ts`) & Idempotent DB Seeder (`src/db/seed-govt-it-syllabus.ts`):**
+  * Organizes every topic from `Non_Department_Topics.pdf` and `IT_Topics_Subject_Wise.pdf` plus **BCS, Bangladesh Bank AD (ICT), NSI, Petrobangla, and NTRCA** exam alignment into a clean collapsible folder-subfolder tree:
+    * **GK:** `বাংলাদেশ বিষয়াবলি (Bangladesh Affairs)` (18 topics) & `আন্তর্জাতিক বিষয়াবলি (International Affairs)` (14 topics)
+    * **Bangla:** `ব্যাকরণ (Bangla Grammar)` (14 topics) & `সাহিত্য (Bangla Literature)` (18 topics)
+    * **English:** `Grammar` (12 topics), `Vocabulary & Usage` (7 topics) & `Written & Comprehension` (3 topics)
+    * **Math:** `পাটিগণিত` (11 topics), `বীজগণিত` (6 topics), `জ্যামিতি ও ত্রিকোণমিতি` (2 topics) & `মানসিক দক্ষতা` (5 topics)
+    * **Departmental Topic (CSE / IT):** 15 numbered core folders (Computer Fundamentals through Discrete Math, AI & Emerging Tech — 92 topics total)
+  * **100% Non-Destructive & Idempotent:** Attaches to your existing roots by `subjectCode`, skips already-existing titles, and preserves all your custom branches, chunks, HTML files, and YouTube links.
+  * **Key Sub-Topics Display:** Clicking any seeded topic in `TopicDetailPanel` shows its exact handwritten sub-points (`notesMd`) cleanly at the top.
+
+### Apply & Seed Locally (PowerShell)
+
+```powershell
+# 1. Extract Patch ZIP into D:\al-muflih (.env.local untouched)
+Expand-Archive -Path ".\al-muflih-phase3-v2-3-syllabus-blueprint-patch.zip" -DestinationPath "D:\al-muflih" -Force
+
+# 2. Seed the complete folder-subfolder syllabus tree directly into Neon PostgreSQL 18
+cd D:\al-muflih
+npm run db:seed:syllabus
+
+# 3. Verify TypeScript, ESLint 10, and production Next.js 16 build
+npm run typecheck
+npm run lint
+npm run build
+```
