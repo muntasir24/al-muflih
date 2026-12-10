@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { BookOpenCheck, RefreshCw } from "lucide-react";
+import { BookOpenCheck, Cpu, RefreshCw } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import type {
@@ -53,6 +53,7 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
 
   const [syncing, setSyncing] = useState(false);
   const [seedingBcs, setSeedingBcs] = useState(false);
+  const [seedingDept, setSeedingDept] = useState(false);
   const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
@@ -144,6 +145,45 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
       setSeedingBcs(false);
     }
   }, [seedingBcs, refreshWorkspace]);
+
+  const handleSeedDeptSyllabus = useCallback(async () => {
+    if (seedingDept) return;
+    const ok = window.confirm(
+      "Rebuild the Departmental (CSE / IT) tree from the unified exam blueprint (IT Topics + DU/BUET MSc + Assistant Programmer + Petrobangla AM)?\n\nYour Non-Dept (Bangla, English, GK, Math, Academic), 'Other Skill' folder, and any uploaded HTML/YouTube files are preserved."
+    );
+    if (!ok) return;
+    setSeedingDept(true);
+    setErrorBanner(null);
+    setNoticeBanner(null);
+    try {
+      const res = await fetch("/api/syllabus/seed-dept", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rebuild: true }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        removed?: number;
+        inserted?: number;
+        preservedFiles?: number;
+        preservedYoutube?: number;
+      };
+      if (!res.ok) {
+        throw new Error(data.error ?? "Failed to rebuild Departmental syllabus.");
+      }
+      setSelectedBranchId(null);
+      await refreshWorkspace();
+      setNoticeBanner(
+        `Departmental Tree rebuilt cleanly: ${data.removed ?? 0} old nodes removed, ${data.inserted ?? 0} topics loaded.`
+      );
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : "Could not rebuild Departmental syllabus."
+      );
+    } finally {
+      setSeedingDept(false);
+    }
+  }, [seedingDept, refreshWorkspace]);
 
   const handleAddBranch = useCallback(
     async (parentId: string, title: string): Promise<string | null> => {
@@ -457,6 +497,25 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
               {lang === "en"
                 ? "Rebuild Non-Dept Tree"
                 : "নন-ডিপার্টমেন্টাল ট্রি রিবিল্ড"}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => void handleSeedDeptSyllabus()}
+            disabled={seedingDept}
+            className="btn-outline-ink px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+            title="Rebuild only the Departmental (CSE / IT) tree without touching Non-Dept or Other Skill"
+          >
+            {seedingDept ? (
+              <AlMuflihSpinner size="xs" />
+            ) : (
+              <Cpu className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {lang === "en"
+                ? "Rebuild Dept Tree"
+                : "ডিপার্টমেন্টাল ট্রি রিবিল্ড"}
             </span>
           </button>
 
