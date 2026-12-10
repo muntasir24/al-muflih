@@ -1,13 +1,12 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { RefreshCw } from "lucide-react";
+import { BookOpenCheck, RefreshCw } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import type {
   SyllabusNodeDTO,
   SyllabusWorkspacePayload,
-  TargetUnit,
 } from "@/lib/syllabus/types";
 import { StudyTaskPlanner } from "./StudyTaskPlanner";
 import { SyllabusTreeView } from "./SyllabusTreeView";
@@ -32,7 +31,11 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
     () =>
       workspace.nodes
         .filter((n) => n.depth === 0)
-        .sort((a, b) => a.sortOrder - b.sortOrder),
+        .sort((a, b) => {
+          if (a.subjectCode === "departmental" && b.subjectCode !== "departmental") return 1;
+          if (b.subjectCode === "departmental" && a.subjectCode !== "departmental") return -1;
+          return a.sortOrder - b.sortOrder;
+        }),
     [workspace.nodes]
   );
 
@@ -49,6 +52,8 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
   });
 
   const [syncing, setSyncing] = useState(false);
+  const [seedingBcs, setSeedingBcs] = useState(false);
+  const [noticeBanner, setNoticeBanner] = useState<string | null>(null);
   const [errorBanner, setErrorBanner] = useState<string | null>(null);
 
   const activeRootId = useMemo(() => {
@@ -101,6 +106,45 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
     }
   }, []);
 
+  const handleSeedBcsSyllabus = useCallback(async () => {
+    if (seedingBcs) return;
+    const ok = window.confirm(
+      "Rebuild the unified Non-Departmental tree (Bangla, English, GK, Math, Academic) from the official 200-mark PSC Syllabus & বিসিএস প্রিলি ডাইজেস্ট?\n\nOld duplicate non-dept topics will be removed cleanly. Your 'Other Skill' folder and any uploaded HTML/YouTube files are preserved."
+    );
+    if (!ok) return;
+    setSeedingBcs(true);
+    setErrorBanner(null);
+    setNoticeBanner(null);
+    try {
+      const res = await fetch("/api/syllabus/seed-bcs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rebuild: true }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        removed?: number;
+        inserted?: number;
+        preservedFiles?: number;
+        preservedYoutube?: number;
+      };
+      if (!res.ok) {
+        throw new Error(data.error ?? "Failed to rebuild Non-Dept syllabus.");
+      }
+      setSelectedBranchId(null);
+      await refreshWorkspace();
+      setNoticeBanner(
+        `Unified Non-Dept Tree rebuilt cleanly: ${data.removed ?? 0} old duplicates removed, ${data.inserted ?? 0} fresh chapters loaded.`
+      );
+    } catch (err) {
+      setErrorBanner(
+        err instanceof Error ? err.message : "Could not rebuild Non-Dept syllabus."
+      );
+    } finally {
+      setSeedingBcs(false);
+    }
+  }, [seedingBcs, refreshWorkspace]);
+
   const handleAddBranch = useCallback(
     async (parentId: string, title: string): Promise<string | null> => {
       const res = await fetch("/api/syllabus/nodes", {
@@ -116,6 +160,46 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
       const data = (await res.json()) as { node: { id: string } };
       await refreshWorkspace();
       return data.node.id;
+    },
+    [refreshWorkspace]
+  );
+
+  const handleToggleNodeDone = useCallback(
+    async (nodeId: string, done: boolean) => {
+      const res = await fetch(`/api/syllabus/nodes/${nodeId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status: done ? "completed" : "not_started" }),
+      });
+      if (!res.ok) {
+        setErrorBanner("Failed to update chapter completion status.");
+        return;
+      }
+      await refreshWorkspace();
+    },
+    [refreshWorkspace]
+  );
+
+  const handleUpdateNodeMeta = useCallback(
+    async (
+      nodeId: string,
+      patch: {
+        priority?: SyllabusNodeDTO["priority"];
+        marksWeight?: number;
+        bookPage?: string | null;
+        notesMd?: string | null;
+      }
+    ) => {
+      const res = await fetch(`/api/syllabus/nodes/${nodeId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      if (!res.ok) {
+        setErrorBanner("Failed to update chapter metadata.");
+        return;
+      }
+      await refreshWorkspace();
     },
     [refreshWorkspace]
   );
@@ -151,54 +235,6 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
       await refreshWorkspace();
     },
     [refreshWorkspace, selectedBranchId]
-  );
-
-  const handleUpdateTarget = useCallback(
-    async (nodeId: string, targetCount: number, targetUnit: TargetUnit) => {
-      const res = await fetch(`/api/syllabus/nodes/${nodeId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ targetCount, targetUnit }),
-      });
-      if (!res.ok) {
-        setErrorBanner("Failed to update target chunks.");
-        return;
-      }
-      await refreshWorkspace();
-    },
-    [refreshWorkspace]
-  );
-
-  const handleToggleChunk = useCallback(
-    async (chunkId: string, isCompleted: boolean) => {
-      const res = await fetch(`/api/syllabus/chunks/${chunkId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ isCompleted }),
-      });
-      if (!res.ok) {
-        setErrorBanner("Failed to update chunk status.");
-        return;
-      }
-      await refreshWorkspace();
-    },
-    [refreshWorkspace]
-  );
-
-  const handleRenameChunk = useCallback(
-    async (chunkId: string, title: string) => {
-      const res = await fetch(`/api/syllabus/chunks/${chunkId}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title }),
-      });
-      if (!res.ok) {
-        setErrorBanner("Failed to rename chunk.");
-        return;
-      }
-      await refreshWorkspace();
-    },
-    [refreshWorkspace]
   );
 
   const handleUploadHtml = useCallback(
@@ -363,9 +399,13 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
   );
 
   // Dynamic top-level metrics
-  const totalBranches = useMemo(
-    () => workspace.nodes.filter((n) => n.depth > 0).length,
-    [workspace.nodes]
+  const totalLeaves = useMemo(
+    () => rootNodes.reduce((acc, r) => acc + r.leafCount, 0),
+    [rootNodes]
+  );
+  const doneLeaves = useMemo(
+    () => rootNodes.reduce((acc, r) => acc + r.completedLeafCount, 0),
+    [rootNodes]
   );
   const totalHtmlFiles = useMemo(
     () => workspace.nodes.reduce((acc, n) => acc + n.htmlFiles.length, 0),
@@ -376,38 +416,55 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
     [workspace.nodes]
   );
   const overallProgress = useMemo(() => {
-    const branches = workspace.nodes.filter((n) => n.depth === 1);
-    if (branches.length === 0) return 0;
-    const sum = branches.reduce((acc, b) => acc + b.computedProgress, 0);
-    return Math.round(sum / branches.length);
-  }, [workspace.nodes]);
+    if (totalLeaves === 0) return 0;
+    return Math.round((doneLeaves / totalLeaves) * 100);
+  }, [doneLeaves, totalLeaves]);
 
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
+    <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
       {/* Page Title & Live Metrics Bar */}
       <header className="flex flex-wrap items-end justify-between gap-4">
         <div>
           <span className="badge-emerald text-[11px] font-mono px-2.5 py-1">
-            PHASE 3 • SYLLABUS &amp; STUDY ENGINE
+            SYLLABUS • UNIFIED NON-DEPT &amp; BOOK TRACKER
           </span>
           <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-[#111111]">
             {lang === "en"
-              ? "Syllabus Tree, Study Notes & Daily Planner"
-              : "সিলেবাস ট্রি, স্টাডি নোটস ও দৈনিক প্ল্যানার"}
+              ? "Syllabus Tree, Book Tracker & Daily Planner"
+              : "সিলেবাস ট্রি, বই ট্র্যাকার ও দৈনিক প্ল্যানার"}
           </h1>
           <p className="text-xs sm:text-sm text-[#52525B] mt-1">
             {lang === "en"
-              ? "Collapsible folder-file syllabus explorer, HTML notes, YouTube video/playlist tracker & Codeforces-style study rating."
-              : "কলাপ্সেবল ফোল্ডার-ফাইল সিলেবাস ট্রি, HTML নোট, ইউটিউব ভিডিও/প্লেলিস্ট ট্র্যাকার ও স্টাডি রেটিং।"}
+              ? "Read a chapter in বিসিএস প্রিলি ডাইজেস্ট, find its page in the tree, and tick it off — organized by official 200-mark PSC syllabus."
+              : "বিসিএস প্রিলি ডাইজেস্ট থেকে অধ্যায় পড়ে সরাসরি ট্রি-তে টিক দিন — অফিসিয়াল ২০০ নম্বরের পিএসসি সিলেবাস অনুযায়ী সাজানো।"}
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
+          <button
+            type="button"
+            onClick={() => void handleSeedBcsSyllabus()}
+            disabled={seedingBcs}
+            className="btn-emerald-flat px-3 py-1.5 text-xs inline-flex items-center gap-1.5"
+            title="Rebuild the unified Non-Dept chapters from the 200-mark PSC syllabus & BCS Preli Digest"
+          >
+            {seedingBcs ? (
+              <AlMuflihSpinner size="xs" invert />
+            ) : (
+              <BookOpenCheck className="w-3.5 h-3.5" />
+            )}
+            <span>
+              {lang === "en"
+                ? "Rebuild Non-Dept Tree"
+                : "নন-ডিপার্টমেন্টাল ট্রি রিবিল্ড"}
+            </span>
+          </button>
+
           <div className="px-3 py-1.5 bg-white border-1.5 border-[#111111] font-bold">
-            {totalBranches} Topics
+            {doneLeaves}/{totalLeaves} Done
           </div>
           <div className="px-3 py-1.5 bg-white border-1.5 border-[#111111] font-bold text-[#15803D]">
-            {overallProgress}% Avg
+            {overallProgress}%
           </div>
           <div className="px-3 py-1.5 bg-white border-1.5 border-[#111111] font-bold">
             {totalHtmlFiles} HTML
@@ -430,6 +487,19 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
           </button>
         </div>
       </header>
+
+      {noticeBanner && (
+        <div className="p-3 bg-[#ECFDF3] border-2 border-[#16A34A] text-xs font-bold text-[#15803D] flex items-center justify-between">
+          <span>{noticeBanner}</span>
+          <button
+            type="button"
+            onClick={() => setNoticeBanner(null)}
+            className="underline cursor-pointer"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
 
       {errorBanner && (
         <div className="p-3 bg-[#FEF2F2] border-2 border-[#DC2626] text-xs font-bold text-[#B91C1C] flex items-center justify-between">
@@ -461,9 +531,9 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
         onQuickAddBranch={handleAddBranch}
       />
 
-      {/* 2. Side-by-Side: Branch Detail (Left) + Wide Collapsible Syllabus Tree Map (Right) */}
+      {/* 2. Side-by-Side: Branch Detail (Left 6) + Real-Time Collapsible Syllabus Tree Map (Right 6) */}
       <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-7 space-y-5">
+        <div className="lg:col-span-6 space-y-5">
           {activeBranch ? (
             <TopicDetailPanel
               key={activeBranch.id}
@@ -475,9 +545,8 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
               onDeleteNode={handleDeleteNode}
               onAddSubBranch={handleAddBranch}
               onSelectBranch={(id) => setSelectedBranchId(id)}
-              onUpdateTarget={handleUpdateTarget}
-              onToggleChunk={handleToggleChunk}
-              onRenameChunk={handleRenameChunk}
+              onToggleNodeDone={handleToggleNodeDone}
+              onUpdateNodeMeta={handleUpdateNodeMeta}
               onUploadHtml={handleUploadHtml}
               onDeleteHtml={handleDeleteHtml}
               onAddYoutube={handleAddYoutube}
@@ -486,15 +555,15 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
             />
           ) : (
             <div className="card-crisp bg-white p-8 text-center text-xs text-[#52525B]">
-              Click any topic or subfolder inside the{" "}
+              Click any chapter inside the{" "}
               <strong className="text-[#111111]">Syllabus Tree Map</strong> on the
-              right to set target chunks, upload study HTML files, or attach
-              YouTube videos &amp; playlists.
+              right to view its sub-topics, tick it off, upload
+              HTML notes, or attach YouTube lectures.
             </div>
           )}
         </div>
 
-        <div className="lg:col-span-5">
+        <div className="lg:col-span-6">
           <SyllabusTreeView
             rootNodes={rootNodes}
             allNodes={workspace.nodes}
@@ -505,6 +574,7 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
               setSelectedBranchId(branchId);
             }}
             onAddBranch={handleAddBranch}
+            onToggleNodeDone={handleToggleNodeDone}
           />
         </div>
       </section>

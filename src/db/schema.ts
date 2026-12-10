@@ -331,6 +331,10 @@ export const syllabusNodes = pgTable(
     startDate: text("start_date"),
     deadline: text("deadline"),
     priority: priorityEnum("priority").notNull().default("medium"),
+    marksWeight: integer("marks_weight").notNull().default(0),
+    bookPage: text("book_page"),
+    examTags: jsonb("exam_tags").$type<string[]>().default([]).notNull(),
+    completedDate: text("completed_date"), // YYYY-MM-DD logical date when ticked done in tree
     confidence: integer("confidence").notNull().default(0),
     notesMd: text("notes_md"),
     isArchived: boolean("is_archived").notNull().default(false),
@@ -342,6 +346,7 @@ export const syllabusNodes = pgTable(
     index("syllabus_user_idx").on(table.userId),
     index("syllabus_user_parent_idx").on(table.userId, table.parentId),
     index("syllabus_user_path_idx").on(table.userId, table.path),
+    index("syllabus_user_completed_date_idx").on(table.userId, table.completedDate),
   ]
 );
 

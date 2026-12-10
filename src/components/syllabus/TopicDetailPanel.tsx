@@ -7,7 +7,6 @@ import {
   Eye,
   ExternalLink,
   Trash2,
-  Target,
   CheckSquare,
   Square,
   Pencil,
@@ -21,15 +20,16 @@ import {
   ChevronDown,
   RefreshCw,
   FolderOpen,
+  BookOpen,
+  Award,
 } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import {
-  TARGET_UNIT_LABELS,
+  parseBookPageRange,
   type StudyScoringRules,
   type SyllabusNodeDTO,
   type SyllabusYoutubeItemDTO,
-  type TargetUnit,
 } from "@/lib/syllabus/types";
 
 interface TopicDetailPanelProps {
@@ -41,13 +41,16 @@ interface TopicDetailPanelProps {
   onDeleteNode: (nodeId: string) => Promise<void>;
   onAddSubBranch: (parentId: string, title: string) => Promise<string | null>;
   onSelectBranch: (branchId: string) => void;
-  onUpdateTarget: (
+  onToggleNodeDone: (nodeId: string, done: boolean) => Promise<void>;
+  onUpdateNodeMeta: (
     nodeId: string,
-    targetCount: number,
-    targetUnit: TargetUnit
+    patch: {
+      priority?: SyllabusNodeDTO["priority"];
+      marksWeight?: number;
+      bookPage?: string | null;
+      notesMd?: string | null;
+    }
   ) => Promise<void>;
-  onToggleChunk: (chunkId: string, isCompleted: boolean) => Promise<void>;
-  onRenameChunk: (chunkId: string, title: string) => Promise<void>;
   onUploadHtml: (nodeId: string, file: File) => Promise<void>;
   onDeleteHtml: (fileId: string) => Promise<void>;
   onAddYoutube: (
@@ -73,9 +76,8 @@ export function TopicDetailPanel({
   onDeleteNode,
   onAddSubBranch,
   onSelectBranch,
-  onUpdateTarget,
-  onToggleChunk,
-  onRenameChunk,
+  onToggleNodeDone,
+  onUpdateNodeMeta,
   onUploadHtml,
   onDeleteHtml,
   onAddYoutube,
@@ -87,18 +89,48 @@ export function TopicDetailPanel({
 
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(node.title);
+  const [togglingDone, setTogglingDone] = useState(false);
+  const initialPageRange = parseBookPageRange(node.bookPage);
+  const [editingMeta, setEditingMeta] = useState(false);
+  const [pageFromDraft, setPageFromDraft] = useState(initialPageRange?.from ?? "");
+  const [pageToDraft, setPageToDraft] = useState(initialPageRange?.to ?? "");
+  const [marksDraft, setMarksDraft] = useState(String(node.marksWeight ?? 0));
+  const [savingMeta, setSavingMeta] = useState(false);
 
-  const [targetNum, setTargetNum] = useState<string>(
-    node.targetCount > 0 ? String(node.targetCount) : "4"
-  );
-  const [targetUnit, setTargetUnit] = useState<TargetUnit>(
-    node.targetUnit || "parts"
-  );
-  const [savingTarget, setSavingTarget] = useState(false);
+  const isLeafChapter = childBranches.length === 0;
+  const isChapterDone = node.status === "completed" || node.computedProgress >= 100;
 
-  const [editingChunkId, setEditingChunkId] = useState<string | null>(null);
-  const [chunkTitleDraft, setChunkTitleDraft] = useState("");
-  const [busyChunkId, setBusyChunkId] = useState<string | null>(null);
+  async function handleToggleDoneClick() {
+    if (togglingDone) return;
+    setTogglingDone(true);
+    try {
+      await onToggleNodeDone(node.id, !isChapterDone);
+    } finally {
+      setTogglingDone(false);
+    }
+  }
+
+  async function handleSaveMeta(e: React.FormEvent) {
+    e.preventDefault();
+    if (savingMeta) return;
+    setSavingMeta(true);
+    try {
+      const parsedMarks = Math.max(0, Math.min(200, Number(marksDraft) || 0));
+      const cleanFrom = pageFromDraft.trim();
+      const cleanTo = pageToDraft.trim();
+      const combinedPage =
+        cleanFrom && cleanTo && cleanTo !== cleanFrom
+          ? `${cleanFrom}-${cleanTo}`
+          : cleanFrom || cleanTo || null;
+      await onUpdateNodeMeta(node.id, {
+        bookPage: combinedPage,
+        marksWeight: parsedMarks,
+      });
+      setEditingMeta(false);
+    } finally {
+      setSavingMeta(false);
+    }
+  }
 
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -126,8 +158,6 @@ export function TopicDetailPanel({
     htmlContent: string;
   } | null>(null);
   const [loadingReaderId, setLoadingReaderId] = useState<string | null>(null);
-
-  const doneChunks = node.chunks.filter((c) => c.isCompleted).length;
 
   // Group YouTube items into collapsible playlists + standalone single videos
   const { playlistGroups, singleVideos, watchedYtCount } = useMemo(() => {
@@ -182,17 +212,6 @@ export function TopicDetailPanel({
     }
     await onRenameNode(node.id, cleaned);
     setEditingTitle(false);
-  }
-
-  async function handleApplyTarget(e: React.FormEvent) {
-    e.preventDefault();
-    const parsed = Math.max(0, Math.min(50, Math.round(Number(targetNum) || 0)));
-    setSavingTarget(true);
-    try {
-      await onUpdateTarget(node.id, parsed, targetUnit);
-    } finally {
-      setSavingTarget(false);
-    }
   }
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -409,7 +428,7 @@ export function TopicDetailPanel({
             onClick={() => {
               if (
                 window.confirm(
-                  `Delete "${node.title}" and all its chunks, HTML files & YouTube links?`
+                  `Delete "${node.title}" and all its HTML files & YouTube links?`
                 )
               ) {
                 void onDeleteNode(node.id);
@@ -423,6 +442,132 @@ export function TopicDetailPanel({
         </div>
       </div>
 
+      {/* BCS Preli Digest Book Page, Marks Rank & Quick Tick Bar */}
+      <div className="flex flex-wrap items-center justify-between gap-2.5 p-3 bg-[#FBFBF8] border border-[#E4E4DF]">
+        <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-mono">
+          {(() => {
+            const pageInfo = parseBookPageRange(node.bookPage);
+            if (!pageInfo) return null;
+            return (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-[#111111] font-bold text-[#111111]">
+                <BookOpen className="w-3 h-3 text-[#16A34A]" />
+                {pageInfo.label}
+                {pageInfo.pageCount !== null && (
+                  <span className="text-[#52525B] font-normal">
+                    ({pageInfo.pageCount}p)
+                  </span>
+                )}
+              </span>
+            );
+          })()}
+          {node.effectiveMarks > 0 && (
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#FEF9C3] border border-[#111111] font-bold text-[#111111]">
+              <Award className="w-3 h-3 text-[#854D0E]" />
+              {node.effectiveMarks} Marks
+            </span>
+          )}
+
+        </div>
+
+        <div className="flex items-center gap-1.5">
+          {isLeafChapter && (
+            <button
+              type="button"
+              onClick={() => void handleToggleDoneClick()}
+              disabled={togglingDone}
+              className={`inline-flex items-center gap-1.5 px-3 py-1 text-xs font-bold border-1.5 border-[#111111] cursor-pointer transition-colors ${
+                isChapterDone
+                  ? "bg-[#16A34A] text-white hover:bg-[#15803D]"
+                  : "bg-white text-[#111111] hover:bg-[#ECFDF3]"
+              }`}
+            >
+              {togglingDone ? (
+                <AlMuflihSpinner size="xs" invert={isChapterDone} />
+              ) : isChapterDone ? (
+                <CheckSquare className="w-3.5 h-3.5" />
+              ) : (
+                <Square className="w-3.5 h-3.5" />
+              )}
+              <span>
+                {isChapterDone
+                  ? lang === "en"
+                    ? "Chapter Read ✓"
+                    : "পড়া সম্পন্ন ✓"
+                  : lang === "en"
+                  ? "Tick Chapter Read"
+                  : "পড়া সম্পন্ন টিক দিন"}
+              </span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={() => {
+              const r = parseBookPageRange(node.bookPage);
+              setPageFromDraft(r?.from ?? "");
+              setPageToDraft(r?.to ?? "");
+              setMarksDraft(String(node.marksWeight ?? 0));
+              setEditingMeta((prev) => !prev);
+            }}
+            className="btn-outline-ink px-2 py-1 text-[11px] font-mono"
+            title="Edit book page and marks weight"
+          >
+            {editingMeta ? "Close" : "Page / Marks"}
+          </button>
+        </div>
+      </div>
+
+      {editingMeta && (
+        <form
+          onSubmit={(e) => void handleSaveMeta(e)}
+          className="p-3 bg-white border-1.5 border-[#111111] grid grid-cols-2 sm:grid-cols-4 gap-2 items-end text-xs"
+        >
+          <label className="space-y-1">
+            <span className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+              Page From
+            </span>
+            <input
+              type="text"
+              value={pageFromDraft}
+              onChange={(e) => setPageFromDraft(e.target.value)}
+              placeholder="e.g. 03"
+              className="input-minimal py-1 text-xs w-full"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+              Page To
+            </span>
+            <input
+              type="text"
+              value={pageToDraft}
+              onChange={(e) => setPageToDraft(e.target.value)}
+              placeholder="e.g. 04"
+              className="input-minimal py-1 text-xs w-full"
+            />
+          </label>
+          <label className="space-y-1">
+            <span className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
+              Marks Weight
+            </span>
+            <input
+              type="number"
+              min={0}
+              max={200}
+              value={marksDraft}
+              onChange={(e) => setMarksDraft(e.target.value)}
+              className="input-minimal py-1 text-xs w-full"
+            />
+          </label>
+          <button
+            type="submit"
+            disabled={savingMeta}
+            className="btn-emerald-flat py-1.5 px-3 text-xs font-bold"
+          >
+            {savingMeta ? <AlMuflihSpinner size="xs" invert /> : "Save"}
+          </button>
+        </form>
+      )}
+
       {/* Optional Key Sub-Topics / Scope from Syllabus Blueprint */}
       {node.notesMd && (
         <div className="px-3.5 py-2.5 bg-[#FBFBF8] border-l-4 border-[#16A34A] text-xs text-[#3F3F46] leading-relaxed">
@@ -432,183 +577,6 @@ export function TopicDetailPanel({
           {node.notesMd}
         </div>
       )}
-
-      {/* SECTION A: Target Box & Auto-Subdivided Small Target Chunks */}
-      <div className="space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-1.5">
-            <Target className="w-4 h-4 text-[#16A34A]" />
-            <h4 className="text-xs font-mono font-extrabold uppercase tracking-wider text-[#111111]">
-              {lang === "en"
-                ? "Target Box & Auto-Subdivided Chunks"
-                : "টার্গেট বক্স ও অটো-ডিভাইডেড চাঙ্কস"}
-            </h4>
-          </div>
-          {node.chunks.length > 0 && (
-            <span className="text-xs font-mono font-bold text-[#15803D]">
-              {doneChunks}/{node.chunks.length}{" "}
-              {TARGET_UNIT_LABELS[node.targetUnit || "parts"].plural} (+
-              {scoringRules.chunkDonePoints} pts each)
-            </span>
-          )}
-        </div>
-
-        <form
-          onSubmit={handleApplyTarget}
-          className="p-3.5 bg-[#FBFBF8] border-1.5 border-[#111111] flex flex-wrap items-end gap-3"
-        >
-          <div className="w-28">
-            <label className="block text-[10px] font-mono uppercase text-[#52525B] font-bold mb-1">
-              Target Number
-            </label>
-            <input
-              type="number"
-              min={0}
-              max={50}
-              value={targetNum}
-              onChange={(e) => setTargetNum(e.target.value)}
-              className="input-minimal py-1.5 font-mono font-bold text-sm"
-            />
-          </div>
-
-          <div className="w-36">
-            <label className="block text-[10px] font-mono uppercase text-[#52525B] font-bold mb-1">
-              Unit
-            </label>
-            <select
-              value={targetUnit}
-              onChange={(e) => setTargetUnit(e.target.value as TargetUnit)}
-              className="input-minimal py-1.5 text-xs font-bold"
-            >
-              <option value="parts">Parts</option>
-              <option value="sessions">Sessions</option>
-              <option value="hours">Hours</option>
-              <option value="days">Days</option>
-            </select>
-          </div>
-
-          <button
-            type="submit"
-            disabled={savingTarget}
-            className="btn-emerald-flat px-4 py-2 text-xs disabled:opacity-60"
-          >
-            {savingTarget ? (
-              <AlMuflihSpinner size="xs" invert />
-            ) : (
-              <Target className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {node.chunks.length > 0 ? "Update Chunks" : "Split Into Chunks"}
-            </span>
-          </button>
-
-          <p className="text-[11px] text-[#52525B] flex-1 min-w-[180px]">
-            Enter how many parts/sessions/hours/days <strong>{node.title}</strong>{" "}
-            needs — it auto-creates clickable target chunks below.
-          </p>
-        </form>
-
-        {node.chunks.length > 0 && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {node.chunks.map((chunk) => {
-              const isBusy = busyChunkId === chunk.id;
-              const isEditing = editingChunkId === chunk.id;
-
-              return (
-                <div
-                  key={chunk.id}
-                  className={`flex items-center justify-between gap-2 px-3 py-2 border-1.5 transition-colors ${
-                    chunk.isCompleted
-                      ? "bg-[#ECFDF3] border-[#16A34A]"
-                      : "bg-white border-[#111111]"
-                  }`}
-                >
-                  {isEditing ? (
-                    <div className="flex items-center gap-1.5 flex-1">
-                      <input
-                        type="text"
-                        value={chunkTitleDraft}
-                        onChange={(e) => setChunkTitleDraft(e.target.value)}
-                        className="input-minimal py-0.5 text-xs flex-1"
-                        autoFocus
-                      />
-                      <button
-                        type="button"
-                        onClick={async () => {
-                          if (chunkTitleDraft.trim()) {
-                            await onRenameChunk(chunk.id, chunkTitleDraft.trim());
-                          }
-                          setEditingChunkId(null);
-                        }}
-                        className="p-1 text-[#16A34A] cursor-pointer"
-                      >
-                        <Check className="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setEditingChunkId(null)}
-                        className="p-1 text-[#52525B] cursor-pointer"
-                      >
-                        <X className="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  ) : (
-                    <>
-                      <button
-                        type="button"
-                        disabled={isBusy}
-                        onClick={async () => {
-                          setBusyChunkId(chunk.id);
-                          try {
-                            await onToggleChunk(chunk.id, !chunk.isCompleted);
-                          } finally {
-                            setBusyChunkId(null);
-                          }
-                        }}
-                        className="flex items-center gap-2 text-left min-w-0 flex-1 cursor-pointer"
-                      >
-                        {chunk.isCompleted ? (
-                          <CheckSquare className="w-4 h-4 text-[#16A34A] shrink-0" />
-                        ) : (
-                          <Square className="w-4 h-4 text-[#111111] shrink-0" />
-                        )}
-                        <span
-                          className={`text-xs font-bold truncate ${
-                            chunk.isCompleted
-                              ? "line-through text-[#15803D]"
-                              : "text-[#111111]"
-                          }`}
-                        >
-                          {chunk.title}
-                        </span>
-                      </button>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        {chunk.completedDate && (
-                          <span className="text-[10px] font-mono text-[#15803D]">
-                            {chunk.completedDate.slice(5)}
-                          </span>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setEditingChunkId(chunk.id);
-                            setChunkTitleDraft(chunk.title);
-                          }}
-                          className="p-1 text-[#52525B] hover:text-[#111111] cursor-pointer"
-                          title="Rename chunk"
-                        >
-                          <Pencil className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </div>
 
       {/* SECTION B: Study Notes (HTML Files + YouTube Videos / Playlists) */}
       <div className="pt-5 border-t border-[#E4E4DF] space-y-6">
@@ -789,14 +757,7 @@ export function TopicDetailPanel({
             </div>
           )}
 
-          {node.youtubeItems.length === 0 ? (
-            <div className="p-4 bg-[#FBFBF8] border border-dashed border-[#D4D4D8] text-xs text-[#52525B]">
-              Paste any <strong>single YouTube video</strong> or{" "}
-              <strong>full YouTube playlist</strong> link above — playlists
-              automatically fetch all videos with watched checkboxes, and single
-              links attach directly to <strong>{node.title}</strong>.
-            </div>
-          ) : (
+          {node.youtubeItems.length === 0 ? null : (
             <div className="space-y-3 max-h-[380px] overflow-y-auto pr-1">
               {/* Collapsible Playlist Folders */}
               {playlistGroups.map((group) => {

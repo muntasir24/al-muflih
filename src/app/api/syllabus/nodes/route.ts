@@ -8,9 +8,12 @@ import { getApiOwner } from "@/lib/auth/owner";
 
 const createNodeSchema = z.object({
   parentId: z.string().uuid(),
-  title: z.string().trim().min(1).max(120),
+  title: z.string().trim().min(1).max(160),
   nodeType: z.enum(["section", "topic", "subtopic"]).optional(),
   priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
+  marksWeight: z.number().int().min(0).max(200).optional(),
+  bookPage: z.string().trim().max(24).nullable().optional(),
+  examTags: z.array(z.string().trim().max(32)).max(8).optional(),
   notesMd: z.string().max(4000).nullable().optional(),
 });
 
@@ -35,7 +38,16 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { parentId, title, nodeType, priority, notesMd } = parsed.data;
+  const {
+    parentId,
+    title,
+    nodeType,
+    priority,
+    marksWeight,
+    bookPage,
+    examTags,
+    notesMd,
+  } = parsed.data;
 
   const [parent] = await db
     .select()
@@ -61,8 +73,7 @@ export async function POST(request: NextRequest) {
 
   const id = randomUUID();
   const depth = parent.depth + 1;
-  const resolvedType =
-    nodeType ?? (depth === 1 ? "topic" : "subtopic");
+  const resolvedType = nodeType ?? (depth === 1 ? "topic" : "subtopic");
 
   const [created] = await db
     .insert(syllabusNodes)
@@ -77,6 +88,9 @@ export async function POST(request: NextRequest) {
       subjectCode: parent.subjectCode,
       nodeType: resolvedType,
       priority: priority ?? "medium",
+      marksWeight: marksWeight ?? 0,
+      bookPage: bookPage ?? null,
+      examTags: examTags ?? [],
       notesMd: notesMd ?? null,
     })
     .returning();

@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   CalendarDays,
   CheckSquare,
@@ -9,13 +9,23 @@ import {
   Trash2,
   ArrowRightCircle,
   Sparkles,
+  ChevronDown,
+  ChevronRight,
+  Folder,
+  FolderOpen,
+  Search,
+  Check,
+  ChevronsDownUp,
+  ChevronsUpDown,
+  X,
 } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
-import type {
-  DailyStudyTaskDTO,
-  StudyScoringRules,
-  SyllabusNodeDTO,
+import {
+  parseBookPageRange,
+  type DailyStudyTaskDTO,
+  type StudyScoringRules,
+  type SyllabusNodeDTO,
 } from "@/lib/syllabus/types";
 
 interface StudyTaskPlannerProps {
@@ -66,6 +76,14 @@ export function StudyTaskPlanner({
   const [submitting, setSubmitting] = useState(false);
   const [busyTaskId, setBusyTaskId] = useState<string | null>(null);
 
+  // Interactive Tree Picker Popover state
+  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerSearch, setPickerSearch] = useState("");
+  const [collapsedPickerIds, setCollapsedPickerIds] = useState<Set<string>>(
+    () => new Set()
+  );
+  const pickerRef = useRef<HTMLDivElement | null>(null);
+
   const activeRootId = useMemo(() => {
     if (rootNodes.some((r) => r.id === pickedRootId)) return pickedRootId;
     return rootNodes[0]?.id ?? "";
@@ -76,20 +94,293 @@ export function StudyTaskPlanner({
     [allNodes]
   );
 
-  const branchesForRoot = useMemo(() => {
+  // Build children adjacency map for active root
+  const { childrenByParent, rootSubtreeNodes, folderIdsForRoot } = useMemo(() => {
     const root = nodeMap.get(activeRootId);
-    if (!root) return [];
-    return allNodes.filter(
-      (n) => n.depth > 0 && n.path.startsWith(`${root.path}.`)
-    );
+    const map = new Map<string, SyllabusNodeDTO[]>();
+    const subtree: SyllabusNodeDTO[] = [];
+    if (!root) {
+      return {
+        childrenByParent: map,
+        rootSubtreeNodes: subtree,
+        folderIdsForRoot: [] as string[],
+      };
+    }
+
+    for (const n of allNodes) {
+      if (n.parentId && n.path.startsWith(`${root.path}.`)) {
+        subtree.push(n);
+        const arr = map.get(n.parentId) ?? [];
+        arr.push(n);
+        map.set(n.parentId, arr);
+      }
+    }
+    for (const arr of map.values()) {
+      arr.sort((a, b) => a.sortOrder - b.sortOrder);
+    }
+
+    const folders: string[] = [];
+    for (const n of subtree) {
+      if ((map.get(n.id)?.length ?? 0) > 0) {
+        folders.push(n.id);
+      }
+    }
+
+    return {
+      childrenByParent: map,
+      rootSubtreeNodes: subtree,
+      folderIdsForRoot: folders,
+    };
   }, [allNodes, activeRootId, nodeMap]);
 
+  // Default first leaf in DFS order
+  const firstLeafId = useMemo(() => {
+    const root = nodeMap.get(activeRootId);
+    if (!root) return "";
+    const stack = [...(childrenByParent.get(root.id) ?? [])].reverse();
+    while (stack.length > 0) {
+      const curr = stack.pop()!;
+      const kids = childrenByParent.get(curr.id) ?? [];
+      if (kids.length === 0) return curr.id;
+      for (let i = kids.length - 1; i >= 0; i -= 1) {
+        stack.push(kids[i]);
+      }
+    }
+    return "";
+  }, [activeRootId, childrenByParent, nodeMap]);
+
   const effectiveBranchId = useMemo(() => {
-    if (branchesForRoot.some((b) => b.id === pickedBranchId)) {
+    if (
+      pickedBranchId &&
+      rootSubtreeNodes.some((n) => n.id === pickedBranchId)
+    ) {
       return pickedBranchId;
     }
-    return branchesForRoot[0]?.id ?? "";
-  }, [branchesForRoot, pickedBranchId]);
+    return firstLeafId;
+  }, [pickedBranchId, rootSubtreeNodes, firstLeafId]);
+
+  const selectedBranchNode = effectiveBranchId
+    ? nodeMap.get(effectiveBranchId) ?? null
+    : null;
+
+  // Close tree picker on outside click or Escape
+  useEffect(() => {
+    if (!pickerOpen) return;
+    function handleOutside(e: MouseEvent) {
+      if (pickerRef.current && !pickerRef.current.contains(e.target as Node)) {
+        setPickerOpen(false);
+      }
+    }
+    function handleKey(e: KeyboardEvent) {
+      if (e.key === "Escape") setPickerOpen(false);
+    }
+    document.addEventListener("mousedown", handleOutside);
+    document.addEventListener("keydown", handleKey);
+    return () => {
+      document.removeEventListener("mousedown", handleOutside);
+      document.removeEventListener("keydown", handleKey);
+    };
+  }, [pickerOpen]);
+
+  function openTreePicker() {
+    // Collapse depth >= 2 folders on open so top sections are immediately scannable
+    const initialCollapsed = new Set<string>();
+    for (const id of folderIdsForRoot) {
+      const n = nodeMap.get(id);
+      if (n && n.depth >= 2) {
+        initialCollapsed.add(id);
+      }
+    }
+    // Keep ancestors of the currently selected node expanded
+    if (effectiveBranchId) {
+      let cur = nodeMap.get(effectiveBranchId)?.parentId ?? null;
+      while (cur) {
+        initialCollapsed.delete(cur);
+        cur = nodeMap.get(cur)?.parentId ?? null;
+      }
+    }
+    setCollapsedPickerIds(initialCollapsed);
+    setPickerSearch("");
+    setPickerOpen(true);
+  }
+
+  function togglePickerFolder(id: string) {
+    setCollapsedPickerIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) {
+        next.delete(id);
+      } else {
+        next.add(id);
+      }
+      return next;
+    });
+  }
+
+  const trimmedPickerSearch = pickerSearch.trim().toLowerCase();
+  const visiblePickerIds = useMemo(() => {
+    if (!trimmedPickerSearch) return null;
+    const set = new Set<string>();
+    for (const n of rootSubtreeNodes) {
+      const pageStr = n.bookPage ? `p.${n.bookPage} ${n.bookPage}` : "";
+      const hay = `${n.title} ${pageStr}`.toLowerCase();
+      if (hay.includes(trimmedPickerSearch)) {
+        set.add(n.id);
+        let p = n.parentId;
+        while (p && p !== activeRootId) {
+          set.add(p);
+          p = nodeMap.get(p)?.parentId ?? null;
+        }
+      }
+    }
+    return set;
+  }, [trimmedPickerSearch, rootSubtreeNodes, activeRootId, nodeMap]);
+
+  function renderPickerNodes(parentId: string, level: number): React.ReactNode {
+    const rawKids = childrenByParent.get(parentId) ?? [];
+    const kids = visiblePickerIds
+      ? rawKids.filter((k) => visiblePickerIds.has(k.id))
+      : rawKids;
+    if (kids.length === 0) return null;
+
+    return (
+      <ul
+        className={
+          level === 0
+            ? "space-y-0.5"
+            : "ml-3 pl-2 border-l border-[#D4D4D8] space-y-0.5 mt-0.5"
+        }
+      >
+        {kids.map((node) => {
+          const nodeKids = childrenByParent.get(node.id) ?? [];
+          const hasKids = nodeKids.length > 0;
+          const isCollapsed = trimmedPickerSearch
+            ? false
+            : collapsedPickerIds.has(node.id);
+          const isSelected = node.id === effectiveBranchId;
+          const isDone = node.computedProgress >= 100;
+          const pageInfo = parseBookPageRange(node.bookPage);
+
+          return (
+            <li key={node.id}>
+              <div
+                className={`group flex items-center justify-between gap-1.5 px-2 py-1 text-xs transition-colors ${
+                  isSelected
+                    ? "bg-[#111111] text-white"
+                    : "hover:bg-[#F4F4F0] text-[#111111]"
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (hasKids) {
+                      togglePickerFolder(node.id);
+                    } else {
+                      setPickedBranchId(node.id);
+                      setPickerOpen(false);
+                    }
+                  }}
+                  className="flex items-center gap-1.5 min-w-0 flex-1 text-left cursor-pointer"
+                >
+                  {hasKids ? (
+                    <>
+                      {isCollapsed ? (
+                        <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#71717A]" />
+                      ) : (
+                        <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[#16A34A]" />
+                      )}
+                      {isCollapsed ? (
+                        <Folder
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            isSelected ? "text-[#FACC15]" : "text-[#111111]"
+                          }`}
+                        />
+                      ) : (
+                        <FolderOpen
+                          className={`w-3.5 h-3.5 shrink-0 ${
+                            isSelected ? "text-[#4ADE80]" : "text-[#16A34A]"
+                          }`}
+                        />
+                      )}
+                    </>
+                  ) : isDone ? (
+                    <Check
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        isSelected ? "text-[#4ADE80]" : "text-[#16A34A]"
+                      }`}
+                    />
+                  ) : (
+                    <span
+                      className={`w-1.5 h-1.5 rounded-full shrink-0 ml-1 mr-1 ${
+                        isSelected ? "bg-[#FACC15]" : "bg-[#A1A1AA]"
+                      }`}
+                    />
+                  )}
+
+                  <span
+                    className={`truncate font-bangla ${
+                      hasKids || isSelected
+                        ? "font-bold"
+                        : isDone
+                        ? "font-medium line-through opacity-75"
+                        : "font-medium"
+                    }`}
+                    title={node.title}
+                  >
+                    {node.title}
+                  </span>
+                </button>
+
+                <div className="flex items-center gap-1 shrink-0 font-mono text-[10px]">
+                  {pageInfo && (
+                    <span
+                      className={`px-1 py-0.2 border ${
+                        isSelected
+                          ? "border-white/30 text-white/90"
+                          : "border-[#E4E4DF] bg-[#FBFBF8] text-[#52525B]"
+                      }`}
+                    >
+                      {pageInfo.label}
+                    </span>
+                  )}
+                  {hasKids && node.effectiveMarks > 0 && (
+                    <span
+                      className={`px-1 py-0.2 font-bold ${
+                        isSelected
+                          ? "bg-[#FACC15] text-[#111111]"
+                          : "bg-[#FEF9C3] text-[#854D0E]"
+                      }`}
+                    >
+                      {node.effectiveMarks}m
+                    </span>
+                  )}
+                  {hasKids && (
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setPickedBranchId(node.id);
+                        setPickerOpen(false);
+                      }}
+                      className={`px-1.5 py-0.5 text-[9px] font-bold border cursor-pointer transition-opacity ${
+                        isSelected
+                          ? "bg-[#16A34A] text-white border-[#16A34A]"
+                          : "opacity-0 group-hover:opacity-100 bg-white text-[#111111] border-[#111111] hover:bg-[#16A34A] hover:text-white hover:border-[#16A34A]"
+                      }`}
+                      title="Select this folder"
+                    >
+                      Pick
+                    </button>
+                  )}
+                </div>
+              </div>
+
+              {hasKids && !isCollapsed && renderPickerNodes(node.id, level + 1)}
+            </li>
+          );
+        })}
+      </ul>
+    );
+  }
 
   const dayTasks = useMemo(
     () => tasks.filter((t) => t.taskDate === selectedDate),
@@ -147,8 +438,10 @@ export function StudyTaskPlanner({
         : "আগামীকাল"
       : selectedDate;
 
+  const selectedPageInfo = parseBookPageRange(selectedBranchNode?.bookPage);
+
   return (
-    <section className="card-ink bg-white overflow-hidden">
+    <section className="card-ink bg-white">
       {/* Header bar */}
       <div className="bg-[#111111] text-white px-5 py-3 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
@@ -196,13 +489,11 @@ export function StudyTaskPlanner({
       </div>
 
       <div className="p-5 sm:p-6 space-y-5">
-        {/* Step 1: Select from all 6 root subjects */}
+        {/* Step 1: Select subject root */}
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <div className="text-[11px] font-mono uppercase tracking-wider text-[#52525B] mb-2 font-bold">
-              {lang === "en"
-                ? "1. Choose Subject (All 6 Roots)"
-                : "১. বিষয় নির্বাচন করুন (৬টি মূল বিষয়)"}
+              {lang === "en" ? "1. Choose Subject" : "১. বিষয় নির্বাচন করুন"}
             </div>
             <div className="flex flex-wrap gap-2">
               {rootNodes.map((root) => {
@@ -214,6 +505,7 @@ export function StudyTaskPlanner({
                     onClick={() => {
                       setPickedRootId(root.id);
                       setPickedBranchId("");
+                      setPickerOpen(false);
                       setShowQuickBranch(false);
                     }}
                     className={`px-3 py-1.5 text-xs font-bold border-2 cursor-pointer transition-all ${
@@ -236,16 +528,19 @@ export function StudyTaskPlanner({
             </div>
           </div>
 
-          {/* Step 2 & 3: Branch picker + what part to complete */}
+          {/* Step 2 & 3: Collapsible Tree Picker + Task input */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            <div className="md:col-span-4">
+            <div className="md:col-span-5 relative" ref={pickerRef}>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-[11px] font-mono uppercase tracking-wider text-[#52525B] font-bold">
-                  {lang === "en" ? "2. Branch / Topic" : "২. শাখা / টপিক"}
+                  {lang === "en" ? "2. Branch / Topic (Tree)" : "২. শাখা / টপিক (ট্রি)"}
                 </label>
                 <button
                   type="button"
-                  onClick={() => setShowQuickBranch((v) => !v)}
+                  onClick={() => {
+                    setPickerOpen(false);
+                    setShowQuickBranch((v) => !v);
+                  }}
                   className="text-[10px] font-mono font-bold text-[#16A34A] hover:underline cursor-pointer"
                 >
                   {showQuickBranch ? "Cancel" : "+ New Branch"}
@@ -270,19 +565,97 @@ export function StudyTaskPlanner({
                     Add
                   </button>
                 </div>
-              ) : branchesForRoot.length > 0 ? (
-                <select
-                  value={effectiveBranchId}
-                  onChange={(e) => setPickedBranchId(e.target.value)}
-                  className="input-minimal py-2 text-xs font-semibold"
-                >
-                  {branchesForRoot.map((b) => (
-                    <option key={b.id} value={b.id}>
-                      {"— ".repeat(Math.max(0, b.depth - 1))}
-                      {b.title}
-                    </option>
-                  ))}
-                </select>
+              ) : rootSubtreeNodes.length > 0 ? (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (pickerOpen) {
+                        setPickerOpen(false);
+                      } else {
+                        openTreePicker();
+                      }
+                    }}
+                    className="w-full input-minimal py-2 px-2.5 text-xs font-semibold font-bangla flex items-center justify-between gap-2 bg-white cursor-pointer text-left"
+                  >
+                    <span className="truncate flex items-center gap-1.5 min-w-0">
+                      {selectedBranchNode?.computedProgress !== undefined &&
+                        selectedBranchNode.computedProgress >= 100 && (
+                          <Check className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+                        )}
+                      <span className="truncate">
+                        {selectedBranchNode?.title ?? "Select chapter..."}
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-1.5 shrink-0">
+                      {selectedPageInfo && (
+                        <span className="px-1.5 py-0.2 text-[10px] font-mono bg-[#FBFBF8] border border-[#D4D4D8] text-[#52525B]">
+                          {selectedPageInfo.label}
+                        </span>
+                      )}
+                      <ChevronDown
+                        className={`w-3.5 h-3.5 text-[#52525B] transition-transform ${
+                          pickerOpen ? "rotate-180" : ""
+                        }`}
+                      />
+                    </span>
+                  </button>
+
+                  {pickerOpen && (
+                    <div className="absolute left-0 right-0 top-full mt-1 z-50 bg-white border-2 border-[#111111] shadow-[4px_4px_0px_#111111] p-2.5 space-y-2">
+                      {/* Search + Expand/Collapse controls */}
+                      <div className="flex items-center gap-1.5">
+                        <div className="relative flex-1">
+                          <Search className="w-3.5 h-3.5 text-[#71717A] absolute left-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+                          <input
+                            type="text"
+                            value={pickerSearch}
+                            onChange={(e) => setPickerSearch(e.target.value)}
+                            placeholder="Search chapter or page (e.g. 41, সমাস)..."
+                            autoFocus
+                            className="w-full pl-7 pr-6 py-1 text-xs border border-[#D4D4D8] focus:border-[#111111] focus:outline-none bg-[#FBFBF8] font-bangla"
+                          />
+                          {pickerSearch && (
+                            <button
+                              type="button"
+                              onClick={() => setPickerSearch("")}
+                              className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[#71717A] hover:text-[#111111] cursor-pointer"
+                            >
+                              <X className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => setCollapsedPickerIds(new Set())}
+                          title="Expand all folders"
+                          className="p-1.5 border border-[#111111] bg-white hover:bg-[#F4F4F0] cursor-pointer"
+                        >
+                          <ChevronsUpDown className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setCollapsedPickerIds(new Set(folderIdsForRoot))
+                          }
+                          title="Collapse all folders"
+                          className="p-1.5 border border-[#111111] bg-white hover:bg-[#F4F4F0] cursor-pointer"
+                        >
+                          <ChevronsDownUp className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+
+                      {/* Collapsible Tree List */}
+                      <div className="max-h-72 overflow-y-auto pr-1">
+                        {renderPickerNodes(activeRootId, 0) ?? (
+                          <div className="py-4 text-center text-xs text-[#71717A]">
+                            No matching chapters found.
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </>
               ) : (
                 <button
                   type="button"
@@ -294,7 +667,7 @@ export function StudyTaskPlanner({
               )}
             </div>
 
-            <div className="md:col-span-6">
+            <div className="md:col-span-5">
               <label className="block text-[11px] font-mono uppercase tracking-wider text-[#52525B] font-bold mb-1">
                 {lang === "en"
                   ? "3. Which part will you complete?"
@@ -306,8 +679,8 @@ export function StudyTaskPlanner({
                 onChange={(e) => setTaskText(e.target.value)}
                 placeholder={
                   lang === "en"
-                    ? "e.g., Complete Karok Part 1–2 & solve 25 MCQs"
-                    : "যেমন: কারক অংশ ১–২ শেষ করা ও ২৫টি এমসিকিউ সমাধান"
+                    ? "e.g., Read p.41–44 & solve 25 MCQs"
+                    : "যেমন: পৃষ্ঠা ৪১–৪৪ পড়া ও ২৫টি এমসিকিউ সমাধান"
                 }
                 maxLength={240}
                 className="input-minimal py-2 text-xs"

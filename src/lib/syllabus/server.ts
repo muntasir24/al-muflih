@@ -29,7 +29,7 @@ import {
 
 /**
  * Ensures the 6 core root syllabus nodes exist for the user:
- * Bangla (with Karok & Sondhi starter branches), English, GK, Math, Academic, Other Skill.
+ * Bangla, English, GK, Math, Academic, Other Skill.
  * Idempotent & non-destructive — preserves any existing user branches.
  */
 export async function ensureSixRootSubjects(userId: string): Promise<void> {
@@ -43,11 +43,6 @@ export async function ensureSixRootSubjects(userId: string): Promise<void> {
     existingRoots.map((r) => [r.title.toLowerCase(), r])
   );
 
-  let banglaRootId: string | null =
-    existingByCode.get("bangla")?.id ??
-    existingByTitle.get("bangla")?.id ??
-    null;
-
   const toInsert: Array<typeof syllabusNodes.$inferInsert> = [];
 
   for (const root of SIX_ROOT_SUBJECTS) {
@@ -56,9 +51,6 @@ export async function ensureSixRootSubjects(userId: string): Promise<void> {
       existingByTitle.get(root.title.toLowerCase());
     if (!found) {
       const id = randomUUID();
-      if (root.subjectCode === "bangla") {
-        banglaRootId = id;
-      }
       toInsert.push({
         id,
         userId,
@@ -69,6 +61,7 @@ export async function ensureSixRootSubjects(userId: string): Promise<void> {
         title: root.title,
         subjectCode: root.subjectCode,
         nodeType: "subject",
+        marksWeight: root.defaultMarks,
       });
     }
   }
@@ -77,49 +70,13 @@ export async function ensureSixRootSubjects(userId: string): Promise<void> {
     await db.insert(syllabusNodes).values(toInsert);
   }
 
-  // Ensure Bangla has starter Karok & Sondhi ONLY when Bangla has 0 children
-  if (banglaRootId) {
-    const banglaChildren = await db
-      .select({ id: syllabusNodes.id })
-      .from(syllabusNodes)
-      .where(
-        and(
-          eq(syllabusNodes.userId, userId),
-          eq(syllabusNodes.parentId, banglaRootId)
-        )
-      )
-      .limit(1);
-
-    if (banglaChildren.length === 0) {
-      const karokId = randomUUID();
-      const sondhiId = randomUUID();
-      await db.insert(syllabusNodes).values([
-        {
-          id: karokId,
-          userId,
-          parentId: banglaRootId,
-          path: `${banglaRootId}.${karokId}`,
-          depth: 1,
-          sortOrder: 1,
-          title: "Karok",
-          subjectCode: "bangla",
-          nodeType: "topic",
-          priority: "high",
-        },
-        {
-          id: sondhiId,
-          userId,
-          parentId: banglaRootId,
-          path: `${banglaRootId}.${sondhiId}`,
-          depth: 1,
-          sortOrder: 2,
-          title: "Sondhi",
-          subjectCode: "bangla",
-          nodeType: "topic",
-          priority: "medium",
-        },
-      ]);
-    }
+  // Ensure Departmental root always stays last (sortOrder = 7)
+  const deptRoot = existingByCode.get("departmental");
+  if (deptRoot && deptRoot.sortOrder !== 7) {
+    await db
+      .update(syllabusNodes)
+      .set({ sortOrder: 7, updatedAt: new Date() })
+      .where(eq(syllabusNodes.id, deptRoot.id));
   }
 }
 
@@ -146,7 +103,11 @@ export async function loadSyllabusWorkspace(
             eq(syllabusNodes.isArchived, false)
           )
         )
-        .orderBy(asc(syllabusNodes.depth), asc(syllabusNodes.sortOrder), asc(syllabusNodes.createdAt)),
+        .orderBy(
+          asc(syllabusNodes.depth),
+          asc(syllabusNodes.sortOrder),
+          asc(syllabusNodes.createdAt)
+        ),
       db
         .select()
         .from(syllabusChunks)
@@ -168,7 +129,10 @@ export async function loadSyllabusWorkspace(
         .select()
         .from(syllabusYoutubeItems)
         .where(eq(syllabusYoutubeItems.userId, userId))
-        .orderBy(asc(syllabusYoutubeItems.position), asc(syllabusYoutubeItems.createdAt)),
+        .orderBy(
+          asc(syllabusYoutubeItems.position),
+          asc(syllabusYoutubeItems.createdAt)
+        ),
       db
         .select()
         .from(dailyStudyTasks)
@@ -249,6 +213,10 @@ export async function loadSyllabusWorkspace(
     targetCount: n.targetCount,
     targetUnit: (n.targetUnit as TargetUnit) || "parts",
     priority: n.priority,
+    marksWeight: n.marksWeight ?? 0,
+    bookPage: n.bookPage ?? null,
+    examTags: Array.isArray(n.examTags) ? n.examTags : [],
+    completedDate: n.completedDate ?? null,
     notesMd: n.notesMd ?? null,
     chunks: chunksByNode.get(n.id) ?? [],
     htmlFiles: filesByNode.get(n.id) ?? [],
@@ -289,48 +257,63 @@ export async function syncDailyStudyScore(
   logDate: string,
   todayLogical: string
 ): Promise<void> {
-  const [dayTasks, dayChunks, dayFiles, settingsRows] = await Promise.all([
-    db
-      .select()
-      .from(dailyStudyTasks)
-      .where(
-        and(
-          eq(dailyStudyTasks.userId, userId),
-          eq(dailyStudyTasks.taskDate, logDate)
-        )
-      ),
-    db
-      .select()
-      .from(syllabusChunks)
-      .where(
-        and(
-          eq(syllabusChunks.userId, userId),
-          eq(syllabusChunks.completedDate, logDate),
-          eq(syllabusChunks.isCompleted, true)
-        )
-      ),
-    db
-      .select({
-        id: syllabusHtmlFiles.id,
-        nodeId: syllabusHtmlFiles.nodeId,
-        fileName: syllabusHtmlFiles.fileName,
-        fileSize: syllabusHtmlFiles.fileSize,
-        uploadedDate: syllabusHtmlFiles.uploadedDate,
-        createdAt: syllabusHtmlFiles.createdAt,
-      })
-      .from(syllabusHtmlFiles)
-      .where(
-        and(
-          eq(syllabusHtmlFiles.userId, userId),
-          eq(syllabusHtmlFiles.uploadedDate, logDate)
-        )
-      ),
-    db
-      .select({ studyScoringRules: userSettings.studyScoringRules })
-      .from(userSettings)
-      .where(eq(userSettings.userId, userId))
-      .limit(1),
-  ]);
+  const [dayTasks, dayChunks, dayTopics, dayFiles, settingsRows] =
+    await Promise.all([
+      db
+        .select()
+        .from(dailyStudyTasks)
+        .where(
+          and(
+            eq(dailyStudyTasks.userId, userId),
+            eq(dailyStudyTasks.taskDate, logDate)
+          )
+        ),
+      db
+        .select()
+        .from(syllabusChunks)
+        .where(
+          and(
+            eq(syllabusChunks.userId, userId),
+            eq(syllabusChunks.completedDate, logDate),
+            eq(syllabusChunks.isCompleted, true)
+          )
+        ),
+      db
+        .select({
+          id: syllabusNodes.id,
+          title: syllabusNodes.title,
+          bookPage: syllabusNodes.bookPage,
+        })
+        .from(syllabusNodes)
+        .where(
+          and(
+            eq(syllabusNodes.userId, userId),
+            eq(syllabusNodes.completedDate, logDate),
+            eq(syllabusNodes.status, "completed")
+          )
+        ),
+      db
+        .select({
+          id: syllabusHtmlFiles.id,
+          nodeId: syllabusHtmlFiles.nodeId,
+          fileName: syllabusHtmlFiles.fileName,
+          fileSize: syllabusHtmlFiles.fileSize,
+          uploadedDate: syllabusHtmlFiles.uploadedDate,
+          createdAt: syllabusHtmlFiles.createdAt,
+        })
+        .from(syllabusHtmlFiles)
+        .where(
+          and(
+            eq(syllabusHtmlFiles.userId, userId),
+            eq(syllabusHtmlFiles.uploadedDate, logDate)
+          )
+        ),
+      db
+        .select({ studyScoringRules: userSettings.studyScoringRules })
+        .from(userSettings)
+        .where(eq(userSettings.userId, userId))
+        .limit(1),
+    ]);
 
   const rules = normalizeStudyScoringRules(settingsRows[0]?.studyScoringRules);
 
@@ -355,6 +338,7 @@ export async function syncDailyStudyScore(
       isCompleted: c.isCompleted,
       completedDate: c.completedDate ?? null,
     })),
+    topicsCompletedToday: dayTopics,
     htmlFilesUploadedToday: dayFiles.map((f) => ({
       id: f.id,
       nodeId: f.nodeId,

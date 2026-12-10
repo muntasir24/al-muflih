@@ -55,17 +55,19 @@ export function normalizeStudyScoringRules(
 }
 
 export const SIX_ROOT_SUBJECTS: Array<{
-  subjectCode: "bangla" | "english" | "gk" | "math" | "academic" | "other";
+  subjectCode: "bangla" | "english" | "gk" | "math" | "academic" | "other" | "departmental";
   title: string;
   bn: string;
   sortOrder: number;
+  defaultMarks: number;
 }> = [
-  { subjectCode: "bangla", title: "Bangla", bn: "বাংলা", sortOrder: 1 },
-  { subjectCode: "english", title: "English", bn: "ইংরেজি", sortOrder: 2 },
-  { subjectCode: "gk", title: "GK", bn: "সাধারণ জ্ঞান", sortOrder: 3 },
-  { subjectCode: "math", title: "Math", bn: "গণিত", sortOrder: 4 },
-  { subjectCode: "academic", title: "Academic", bn: "একাডেমিক", sortOrder: 5 },
-  { subjectCode: "other", title: "Other Skill", bn: "অন্যান্য দক্ষতা", sortOrder: 6 },
+  { subjectCode: "bangla", title: "Bangla", bn: "বাংলা", sortOrder: 1, defaultMarks: 30 },
+  { subjectCode: "english", title: "English", bn: "ইংরেজি", sortOrder: 2, defaultMarks: 30 },
+  { subjectCode: "gk", title: "GK", bn: "সাধারণ জ্ঞান", sortOrder: 3, defaultMarks: 75 },
+  { subjectCode: "math", title: "Math", bn: "গণিত", sortOrder: 4, defaultMarks: 35 },
+  { subjectCode: "academic", title: "Academic", bn: "একাডেমিক", sortOrder: 5, defaultMarks: 30 },
+  { subjectCode: "other", title: "Other Skill", bn: "অন্যান্য দক্ষতা", sortOrder: 6, defaultMarks: 0 },
+  { subjectCode: "departmental", title: "Departmental", bn: "ডিপার্টমেন্টাল", sortOrder: 7, defaultMarks: 0 },
 ];
 
 export const TARGET_UNIT_LABELS: Record<
@@ -126,14 +128,21 @@ export interface SyllabusNodeDTO {
   targetCount: number;
   targetUnit: TargetUnit;
   priority: "low" | "medium" | "high" | "urgent";
+  marksWeight: number;
+  bookPage: string | null;
+  examTags: string[];
+  completedDate: string | null;
   notesMd: string | null;
   chunks: SyllabusChunkDTO[];
   htmlFiles: SyllabusHtmlFileDTO[];
   youtubeItems: SyllabusYoutubeItemDTO[];
   // Dynamically computed fields (never hardcoded on parents in DB)
   computedProgress: number;
+  effectiveMarks: number;
   totalBranchesCount: number;
   completedBranchesCount: number;
+  leafCount: number;
+  completedLeafCount: number;
 }
 
 export interface DailyStudyTaskDTO {
@@ -150,7 +159,7 @@ export interface DailyStudyTaskDTO {
 export interface StudyDayBreakdownItem {
   key: string;
   label: string;
-  kind: "task_done" | "task_missed" | "chunk_done" | "html_upload" | "zero_day";
+  kind: "task_done" | "task_missed" | "chunk_done" | "topic_done" | "html_upload" | "zero_day";
   points: number;
 }
 
@@ -185,4 +194,38 @@ export interface SyllabusWorkspacePayload {
   nodes: SyllabusNodeDTO[];
   tasks: DailyStudyTaskDTO[];
   scoringRules: StudyScoringRules;
+}
+
+export interface BookPageRange {
+  from: string;
+  to: string;
+  pageCount: number | null;
+  label: string;
+}
+
+/**
+ * Parses a stored bookPage string such as "03-04", "03–04", or "50"
+ * into structured from/to bounds, page count, and a clean display label ("p.03–04").
+ */
+export function parseBookPageRange(raw: string | null | undefined): BookPageRange | null {
+  if (!raw) return null;
+  const cleaned = raw.trim().replace(/^p\.?\s*/i, "");
+  if (!cleaned) return null;
+  const parts = cleaned.split(/\s*[-–—]\s*/).filter(Boolean);
+  const from = parts[0] ?? "";
+  const to = parts.length > 1 ? parts[1] : "";
+  if (!from) return null;
+
+  const fromNum = Number.parseInt(from, 10);
+  const toNum = to ? Number.parseInt(to, 10) : Number.NaN;
+
+  let pageCount: number | null = null;
+  if (Number.isFinite(fromNum) && Number.isFinite(toNum) && toNum >= fromNum) {
+    pageCount = toNum - fromNum + 1;
+  } else if (Number.isFinite(fromNum) && !to) {
+    pageCount = 1;
+  }
+
+  const label = to && to !== from ? `p.${from}–${to}` : `p.${from}`;
+  return { from, to: to === from ? "" : to, pageCount, label };
 }

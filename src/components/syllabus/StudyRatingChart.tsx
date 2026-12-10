@@ -399,6 +399,8 @@ export function StudyRatingChart({
                         ? "Planned Todo Missed"
                         : item.kind === "chunk_done"
                         ? "Target Chunk Done"
+                        : item.kind === "topic_done"
+                        ? "Book Chapter Completed"
                         : item.kind === "html_upload"
                         ? "HTML Note Uploaded"
                         : "Zero Study Day"}

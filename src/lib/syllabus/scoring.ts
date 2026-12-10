@@ -18,26 +18,25 @@ export function addDaysIso(isoDate: string, delta: number): string {
   return dt.toISOString().slice(0, 10);
 }
 
+type RawSyllabusNode = Omit<
+  SyllabusNodeDTO,
+  | "computedProgress"
+  | "effectiveMarks"
+  | "totalBranchesCount"
+  | "completedBranchesCount"
+  | "leafCount"
+  | "completedLeafCount"
+>;
+
 /**
- * Dynamically computes progress (%) and descendant branch counts for every node.
- * Never trusts or hardcodes parent percentages — always computed from leaf chunks/status.
+ * Dynamically computes progress (%), effective marks, and descendant leaf/branch counts for every node.
+ * Never trusts or hardcodes parent percentages — always computed from leaves.
  */
 export function computeDynamicTreeProgress(
-  nodes: Array<
-    Omit<
-      SyllabusNodeDTO,
-      "computedProgress" | "totalBranchesCount" | "completedBranchesCount"
-    >
-  >
+  nodes: RawSyllabusNode[]
 ): SyllabusNodeDTO[] {
   const childrenByParent = new Map<string, string[]>();
-  const nodeMap = new Map<
-    string,
-    Omit<
-      SyllabusNodeDTO,
-      "computedProgress" | "totalBranchesCount" | "completedBranchesCount"
-    >
-  >();
+  const nodeMap = new Map<string, RawSyllabusNode>();
 
   for (const n of nodes) {
     nodeMap.set(n.id, n);
@@ -50,27 +49,46 @@ export function computeDynamicTreeProgress(
 
   const memo = new Map<
     string,
-    { progress: number; totalBranches: number; completedBranches: number }
+    {
+      progress: number;
+      effectiveMarks: number;
+      totalBranches: number;
+      completedBranches: number;
+      leafCount: number;
+      completedLeafCount: number;
+    }
   >();
 
   function evaluate(id: string): {
     progress: number;
+    effectiveMarks: number;
     totalBranches: number;
     completedBranches: number;
+    leafCount: number;
+    completedLeafCount: number;
   } {
     const cached = memo.get(id);
     if (cached) return cached;
 
     const node = nodeMap.get(id);
     if (!node) {
-      return { progress: 0, totalBranches: 0, completedBranches: 0 };
+      return {
+        progress: 0,
+        effectiveMarks: 0,
+        totalBranches: 0,
+        completedBranches: 0,
+        leafCount: 0,
+        completedLeafCount: 0,
+      };
     }
 
     const childIds = childrenByParent.get(id) ?? [];
 
-    // Compute own progress dynamically (chunks -> youtubeItems -> status/leafProgress -> htmlFiles)
+    // Compute own progress dynamically (explicit completed -> chunks -> youtubeItems -> leafProgress -> htmlFiles)
     const ownProgress =
-      node.chunks.length > 0
+      node.status === "completed"
+        ? 100
+        : node.chunks.length > 0
         ? Math.round(
             (node.chunks.filter((c) => c.isCompleted).length / node.chunks.length) *
               100
@@ -81,8 +99,6 @@ export function computeDynamicTreeProgress(
               node.youtubeItems.length) *
               100
           )
-        : node.status === "completed"
-        ? 100
         : node.leafProgress > 0
         ? Math.min(100, node.leafProgress)
         : node.htmlFiles.length > 0
@@ -90,32 +106,46 @@ export function computeDynamicTreeProgress(
         : 0;
 
     if (childIds.length === 0) {
+      const isLeafDone = ownProgress >= 100;
       const res = {
         progress: ownProgress,
+        effectiveMarks: node.marksWeight,
         totalBranches: 0,
         completedBranches: 0,
+        leafCount: node.depth > 0 ? 1 : 0,
+        completedLeafCount: node.depth > 0 && isLeafDone ? 1 : 0,
       };
       memo.set(id, res);
       return res;
     }
 
     let sumProgress = 0;
+    let sumMarks = 0;
     let totalBranches = 0;
     let completedBranches = 0;
+    let leafCount = 0;
+    let completedLeafCount = 0;
 
     for (const cid of childIds) {
       const childRes = evaluate(cid);
       sumProgress += childRes.progress;
+      sumMarks += childRes.effectiveMarks;
       totalBranches += 1 + childRes.totalBranches;
       completedBranches +=
         (childRes.progress >= 100 ? 1 : 0) + childRes.completedBranches;
+      leafCount += childRes.leafCount;
+      completedLeafCount += childRes.completedLeafCount;
     }
 
     const avgProgress = Math.round(sumProgress / childIds.length);
+    const effectiveMarks = node.marksWeight > 0 ? node.marksWeight : sumMarks;
     const res = {
       progress: avgProgress,
+      effectiveMarks,
       totalBranches,
       completedBranches,
+      leafCount,
+      completedLeafCount,
     };
     memo.set(id, res);
     return res;
@@ -126,20 +156,25 @@ export function computeDynamicTreeProgress(
     return {
       ...n,
       computedProgress: stats.progress,
+      effectiveMarks: stats.effectiveMarks,
       totalBranchesCount: stats.totalBranches,
       completedBranchesCount: stats.completedBranches,
+      leafCount: stats.leafCount,
+      completedLeafCount: stats.completedLeafCount,
     };
   });
 }
 
 /**
  * Computes study points & breakdown for a single day.
+ * Includes completed todos, missed todos, completed chunks, ticked chapters, and HTML uploads.
  */
 export function computeStudyDayScore(params: {
   logDate: string;
   isPastDay: boolean;
   tasks: DailyStudyTaskDTO[];
   chunksCompletedToday: Array<SyllabusChunkDTO & { nodeTitle?: string }>;
+  topicsCompletedToday?: Array<{ id: string; title: string; bookPage?: string | null }>;
   htmlFilesUploadedToday: Array<SyllabusHtmlFileDTO & { nodeTitle?: string }>;
   rules: StudyScoringRules;
 }): {
@@ -158,6 +193,7 @@ export function computeStudyDayScore(params: {
     isPastDay,
     tasks,
     chunksCompletedToday,
+    topicsCompletedToday = [],
     htmlFilesUploadedToday,
     rules,
   } = params;
@@ -200,6 +236,16 @@ export function computeStudyDayScore(params: {
     });
   }
 
+  for (const topic of topicsCompletedToday) {
+    positivePoints += rules.chunkDonePoints;
+    items.push({
+      key: `topic-${topic.id}`,
+      label: topic.bookPage ? `Chapter: ${topic.title} (p.${topic.bookPage})` : `Chapter: ${topic.title}`,
+      kind: "topic_done",
+      points: rules.chunkDonePoints,
+    });
+  }
+
   for (const f of htmlFilesUploadedToday) {
     positivePoints += rules.htmlUploadBonus;
     items.push({
@@ -210,7 +256,7 @@ export function computeStudyDayScore(params: {
     });
   }
 
-  const completedChunks = chunksCompletedToday.length;
+  const completedChunks = chunksCompletedToday.length + topicsCompletedToday.length;
   const htmlUploads = htmlFilesUploadedToday.length;
   const participated =
     completedTasks > 0 || completedChunks > 0 || htmlUploads > 0 || missedTasks > 0;
@@ -255,10 +301,13 @@ export function computeStudyRatingHistory(params: {
 }): StudyRatingPoint[] {
   const { nodes, tasks, rules, todayLogical, days = 30 } = params;
 
-  const nodeTitleMap = new Map<string, string>();
   const chunksByDate = new Map<
     string,
     Array<SyllabusChunkDTO & { nodeTitle?: string }>
+  >();
+  const topicsByDate = new Map<
+    string,
+    Array<{ id: string; title: string; bookPage?: string | null }>
   >();
   const filesByDate = new Map<
     string,
@@ -267,7 +316,11 @@ export function computeStudyRatingHistory(params: {
   const tasksByDate = new Map<string, DailyStudyTaskDTO[]>();
 
   for (const n of nodes) {
-    nodeTitleMap.set(n.id, n.title);
+    if (n.status === "completed" && n.completedDate && n.chunks.length === 0) {
+      const arr = topicsByDate.get(n.completedDate) ?? [];
+      arr.push({ id: n.id, title: n.title, bookPage: n.bookPage });
+      topicsByDate.set(n.completedDate, arr);
+    }
     for (const c of n.chunks) {
       if (c.isCompleted && c.completedDate) {
         const arr = chunksByDate.get(c.completedDate) ?? [];
@@ -300,10 +353,14 @@ export function computeStudyRatingHistory(params: {
     const isPastDay = logDate < todayLogical;
     const dayTasks = tasksByDate.get(logDate) ?? [];
     const dayChunks = chunksByDate.get(logDate) ?? [];
+    const dayTopics = topicsByDate.get(logDate) ?? [];
     const dayFiles = filesByDate.get(logDate) ?? [];
 
     const hasAnyActivity =
-      dayTasks.length > 0 || dayChunks.length > 0 || dayFiles.length > 0;
+      dayTasks.length > 0 ||
+      dayChunks.length > 0 ||
+      dayTopics.length > 0 ||
+      dayFiles.length > 0;
     if (hasAnyActivity) hasStarted = true;
 
     const scored = computeStudyDayScore({
@@ -311,6 +368,7 @@ export function computeStudyRatingHistory(params: {
       isPastDay: isPastDay && hasStarted,
       tasks: dayTasks,
       chunksCompletedToday: dayChunks,
+      topicsCompletedToday: dayTopics,
       htmlFilesUploadedToday: dayFiles,
       rules,
     });
@@ -359,6 +417,12 @@ export function computeStudyHeatmapAndStreak(params: {
   const tasksByDate = new Map<string, { done: number; total: number }>();
 
   for (const n of nodes) {
+    if (n.status === "completed" && n.completedDate && n.chunks.length === 0) {
+      chunksByDate.set(
+        n.completedDate,
+        (chunksByDate.get(n.completedDate) ?? 0) + 1
+      );
+    }
     for (const c of n.chunks) {
       if (c.isCompleted && c.completedDate) {
         chunksByDate.set(
@@ -455,7 +519,6 @@ export function computeStudyHeatmapAndStreak(params: {
       misses = 0;
     } else {
       if (d === todayLogical) {
-        // Today hasn't ended yet, don't penalize
         continue;
       }
       misses += 1;

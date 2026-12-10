@@ -70,7 +70,7 @@ export default function RootLayout({
           <footer className="border-t border-[#E4E4DF] bg-white py-5 mt-16">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#52525B]">
               <span className="font-mono font-semibold text-[#111111]">
-                AL-MUFLIH • PHASE 2 DAILY IBADAH
+                AL-MUFLIH • IBADAH & SYLLABUS TRACKER
               </span>
               <span>
                 $0/mo Stack · Neon Postgres 18 (ap-southeast-1) + Better Auth + Vercel (sin1)

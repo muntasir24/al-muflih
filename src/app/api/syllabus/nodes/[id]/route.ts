@@ -2,14 +2,19 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, asc, eq, gte, like, or } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { syllabusChunks, syllabusNodes } from "@/db/schema";
+import { syllabusChunks, syllabusNodes, userSettings } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
+import { getLogicalDateString } from "@/lib/utils";
+import { syncDailyStudyScore } from "@/lib/syllabus/server";
 import { TARGET_UNIT_LABELS, type TargetUnit } from "@/lib/syllabus/types";
 
 const patchNodeSchema = z.object({
-  title: z.string().trim().min(1).max(120).optional(),
+  title: z.string().trim().min(1).max(160).optional(),
   status: z.enum(["not_started", "in_progress", "completed"]).optional(),
   priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
+  marksWeight: z.number().int().min(0).max(200).optional(),
+  bookPage: z.string().trim().max(24).nullable().optional(),
+  examTags: z.array(z.string().trim().max(32)).max(8).optional(),
   notesMd: z.string().max(4000).nullable().optional(),
   targetCount: z.number().int().min(0).max(50).optional(),
   targetUnit: z.enum(["parts", "sessions", "hours", "days"]).optional(),
@@ -62,13 +67,37 @@ export async function PATCH(
     updatedAt: now,
   };
 
+  let todayLogical: string | null = null;
+  const prevCompletedDate = existing.completedDate ?? null;
+
   if (data.title !== undefined) updateFields.title = data.title;
   if (data.status !== undefined) {
     updateFields.status = data.status;
     updateFields.leafProgress =
       data.status === "completed" ? 100 : data.status === "not_started" ? 0 : 50;
+
+    if (data.status === "completed") {
+      const [settings] = await db
+        .select({
+          timezone: userSettings.timezone,
+          dayCutoffHour: userSettings.dayCutoffHour,
+        })
+        .from(userSettings)
+        .where(eq(userSettings.userId, owner.userId))
+        .limit(1);
+      todayLogical = getLogicalDateString(
+        settings?.timezone ?? "Asia/Dhaka",
+        settings?.dayCutoffHour ?? 4
+      );
+      updateFields.completedDate = todayLogical;
+    } else {
+      updateFields.completedDate = null;
+    }
   }
   if (data.priority !== undefined) updateFields.priority = data.priority;
+  if (data.marksWeight !== undefined) updateFields.marksWeight = data.marksWeight;
+  if (data.bookPage !== undefined) updateFields.bookPage = data.bookPage || null;
+  if (data.examTags !== undefined) updateFields.examTags = data.examTags;
   if (data.notesMd !== undefined) updateFields.notesMd = data.notesMd;
 
   const targetChanged =
@@ -105,7 +134,6 @@ export async function PATCH(
           )
         );
     } else {
-      // Remove excess chunks if shrinking
       if (existingChunks.length > nextCount) {
         await db
           .delete(syllabusChunks)
@@ -118,7 +146,6 @@ export async function PATCH(
           );
       }
 
-      // If unit changed and existing chunks still have default titles, rename them cleanly
       if (data.targetUnit !== undefined && existingChunks.length > 0) {
         const defaultPattern = /^(Part|Session|Hour|Day)\s+\d+$/;
         for (const ch of existingChunks) {
@@ -134,7 +161,6 @@ export async function PATCH(
         }
       }
 
-      // Append new chunks if growing
       if (existingChunks.length < nextCount) {
         const toInsert: Array<typeof syllabusChunks.$inferInsert> = [];
         for (let idx = existingChunks.length + 1; idx <= nextCount; idx++) {
@@ -157,6 +183,31 @@ export async function PATCH(
     .set(updateFields)
     .where(and(eq(syllabusNodes.id, id), eq(syllabusNodes.userId, owner.userId)))
     .returning();
+
+  // Sync daily_activity_scores whenever a leaf topic's completion status changes
+  if (data.status !== undefined) {
+    if (!todayLogical) {
+      const [settings] = await db
+        .select({
+          timezone: userSettings.timezone,
+          dayCutoffHour: userSettings.dayCutoffHour,
+        })
+        .from(userSettings)
+        .where(eq(userSettings.userId, owner.userId))
+        .limit(1);
+      todayLogical = getLogicalDateString(
+        settings?.timezone ?? "Asia/Dhaka",
+        settings?.dayCutoffHour ?? 4
+      );
+    }
+    const datesToSync = new Set<string>([todayLogical]);
+    if (prevCompletedDate) datesToSync.add(prevCompletedDate);
+    await Promise.all(
+      Array.from(datesToSync).map((d) =>
+        syncDailyStudyScore(owner.userId, d, todayLogical!)
+      )
+    );
+  }
 
   const chunks = await db
     .select()
@@ -205,7 +256,6 @@ export async function DELETE(
     );
   }
 
-  // Delete the branch and all nested descendants via materialized path prefix
   await db
     .delete(syllabusNodes)
     .where(
