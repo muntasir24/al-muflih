@@ -7,10 +7,13 @@ import {
   ChevronRight,
   Clock,
   Flag,
+  GitBranch,
+  HelpCircle,
   Keyboard,
   Loader2,
   Play,
   RotateCcw,
+  ShieldAlert,
   Shuffle,
   Sparkles,
   XCircle,
@@ -35,15 +38,86 @@ interface TakeExamTabProps {
   nodes: ExamTreeNodeDTO[];
   mcqs: SyllabusMcqDTO[];
   attempts: ExamAttemptDTO[];
+  todayLogical: string;
   explainModel: GeminiModelId;
   drillTarget: {
     nodeId: string | null;
     mode: "mistakes" | "smart_mix" | "all";
     mcqIds?: string[];
+    label?: string;
     nonce: number;
   } | null;
   onRefresh: () => Promise<void>;
   onOpenMistakeBox: () => void;
+}
+
+const DHAKA_DATE_FMT = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Dhaka",
+});
+
+function getDhakaDateFromIso(iso: string): string {
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "";
+  return DHAKA_DATE_FMT.format(d);
+}
+
+function shiftLogicalDate(ymd: string, deltaDays: number): string {
+  const [y, m, d] = ymd.split("-").map(Number);
+  if (!y || !m || !d) return ymd;
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Daily Retention Mix (50% Due Mistakes / 30% Older Scanned Chapters >=3d / 20% Recent New Pages).
+ */
+function buildRetentionMixPool(
+  allMcqs: SyllabusMcqDTO[],
+  todayLogical: string,
+  targetCount: number
+): SyllabusMcqDTO[] {
+  if (allMcqs.length === 0) return [];
+  const cutoffOld = shiftLogicalDate(todayLogical, -3);
+  const nowMs = Date.now();
+
+  const bucketMistakes = [...allMcqs]
+    .filter((m) => m.mistakeWeight > 0)
+    .sort((a, b) => {
+      const aDue = a.nextReviewAt ? Date.parse(a.nextReviewAt) <= nowMs : true;
+      const bDue = b.nextReviewAt ? Date.parse(b.nextReviewAt) <= nowMs : true;
+      if (aDue !== bDue) return aDue ? -1 : 1;
+      return b.mistakeWeight - a.mistakeWeight;
+    });
+
+  const used = new Set<string>();
+  const picked: SyllabusMcqDTO[] = [];
+
+  const takeFrom = (list: SyllabusMcqDTO[], quota: number) => {
+    let taken = 0;
+    for (const m of list) {
+      if (taken >= quota || picked.length >= targetCount) break;
+      if (used.has(m.id)) continue;
+      used.add(m.id);
+      picked.push(m);
+      taken += 1;
+    }
+  };
+
+  takeFrom(bucketMistakes, Math.ceil(targetCount * 0.5));
+
+  const bucketOlder = shuffleArray(
+    allMcqs.filter((m) => {
+      if (used.has(m.id)) return false;
+      const dt = getDhakaDateFromIso(m.createdAt);
+      return dt !== "" && dt <= cutoffOld;
+    })
+  );
+  takeFrom(bucketOlder, Math.ceil(targetCount * 0.3));
+
+  const bucketRecent = shuffleArray(allMcqs.filter((m) => !used.has(m.id)));
+  takeFrom(bucketRecent, targetCount - picked.length);
+
+  return shuffleArray(picked);
 }
 
 interface ActiveQuestion {
@@ -87,6 +161,7 @@ export function TakeExamTab({
   nodes,
   mcqs,
   attempts,
+  todayLogical,
   explainModel,
   drillTarget,
   onRefresh,
@@ -110,6 +185,18 @@ export function TakeExamTab({
   const [shuffleQuestions, setShuffleQuestions] = useState<boolean>(true);
   const [shuffleOptions, setShuffleOptions] = useState<boolean>(true);
   const [autoExplainWrong, setAutoExplainWrong] = useState<boolean>(true);
+  const [activePresetId, setActivePresetId] = useState<string | null>(null);
+
+  // Per-run effective parameters (so 1-click presets apply immediately without stale closures)
+  const [runMarksPerQuestion, setRunMarksPerQuestion] = useState<number>(1);
+  const [runNegativeMark, setRunNegativeMark] = useState<number>(0.25);
+  const [runSecondsPerQuestion, setRunSecondsPerQuestion] = useState<number>(0);
+  const [runScopeLabel, setRunScopeLabel] = useState<string | null>(
+    () => drillTarget?.label ?? null
+  );
+  const [runMode, setRunMode] = useState<ExamMode>(
+    () => drillTarget?.mode ?? "smart_mix"
+  );
 
   // Active exam state
   const [stage, setStage] = useState<"setup" | "running" | "review">(() =>
@@ -121,6 +208,7 @@ export function TakeExamTab({
   const [currentIdx, setCurrentIdx] = useState<number>(0);
   const [answers, setAnswers] = useState<Record<string, OptionKey>>({});
   const [flaggedIds, setFlaggedIds] = useState<Set<string>>(new Set());
+  const [guessedIds, setGuessedIds] = useState<Set<string>>(new Set());
   const startedAtMsRef = useRef<number>(0);
   const [remainingSeconds, setRemainingSeconds] = useState<number>(0);
   const [submitting, setSubmitting] = useState<boolean>(false);
@@ -142,6 +230,16 @@ export function TakeExamTab({
   const [taggedReasons, setTaggedReasons] = useState<
     Record<string, MistakeReason>
   >({});
+  const [rescuedGuessIds, setRescuedGuessIds] = useState<Set<string>>(new Set());
+  const [parallelBusyIds, setParallelBusyIds] = useState<Set<string>>(new Set());
+  const [parallelAddedMap, setParallelAddedMap] = useState<Record<string, number>>(
+    {}
+  );
+  const [batchExpandingWrong, setBatchExpandingWrong] = useState(false);
+  const [batchExpandProgress, setBatchExpandProgress] = useState<{
+    done: number;
+    total: number;
+  } | null>(null);
 
   // Descendant node lookup for syllabus scope filtering
   const descendantIdsByNode = useMemo(() => {
@@ -185,26 +283,57 @@ export function TakeExamTab({
     });
   }, [mcqs, scopeNodeId, mode, descendantIdsByNode]);
 
+  const todaysMcqs = useMemo(
+    () => mcqs.filter((m) => getDhakaDateFromIso(m.createdAt) === todayLogical),
+    [mcqs, todayLogical]
+  );
+
+  const departmentalRootId = useMemo(
+    () =>
+      nodes.find((n) => n.depth === 0 && n.subjectCode === "departmental")?.id ??
+      null,
+    [nodes]
+  );
+
   const launchExamWithPool = useCallback(
-    (pool: SyllabusMcqDTO[], countOverride?: number) => {
+    (
+      pool: SyllabusMcqDTO[],
+      countOverride?: number,
+      opts?: {
+        negativeOverride?: number;
+        marksOverride?: number;
+        timerOverride?: number;
+        labelOverride?: string | null;
+        modeOverride?: ExamMode;
+        preserveOrder?: boolean;
+      }
+    ) => {
       if (pool.length === 0) {
         setErrorMsg("No MCQs match this topic/mode. Upload pages or pick All Topics.");
         return;
       }
       setErrorMsg(null);
 
+      const effMode = opts?.modeOverride ?? mode;
+      const effMarks = opts?.marksOverride ?? marksPerQuestion;
+      const effNeg = opts?.negativeOverride ?? negativeMark;
+      const effSecPerQ = opts?.timerOverride ?? secondsPerQuestion;
+      const effTarget = Math.min(countOverride ?? questionCount, pool.length);
+
       let ordered = [...pool];
-      if (mode === "smart_mix") {
-        // Prioritize highest mistakeWeight first, then shuffle within tiers
-        ordered.sort((a, b) => b.mistakeWeight - a.mistakeWeight);
-        const target = Math.min(countOverride ?? questionCount, ordered.length);
-        const mistakesPart = ordered.filter((m) => m.mistakeWeight > 0);
-        const freshPart = shuffleArray(ordered.filter((m) => m.mistakeWeight === 0));
-        ordered = [...mistakesPart, ...freshPart].slice(0, target);
-        if (shuffleQuestions) ordered = shuffleArray(ordered);
+      if (!opts?.preserveOrder) {
+        if (effMode === "smart_mix") {
+          ordered.sort((a, b) => b.mistakeWeight - a.mistakeWeight);
+          const mistakesPart = ordered.filter((m) => m.mistakeWeight > 0);
+          const freshPart = shuffleArray(ordered.filter((m) => m.mistakeWeight === 0));
+          ordered = [...mistakesPart, ...freshPart].slice(0, effTarget);
+          if (shuffleQuestions) ordered = shuffleArray(ordered);
+        } else {
+          if (shuffleQuestions) ordered = shuffleArray(ordered);
+          ordered = ordered.slice(0, effTarget);
+        }
       } else {
-        if (shuffleQuestions) ordered = shuffleArray(ordered);
-        ordered = ordered.slice(0, Math.min(countOverride ?? questionCount, ordered.length));
+        ordered = ordered.slice(0, effTarget);
       }
 
       const built: ActiveQuestion[] = ordered.map((mcq) => ({
@@ -212,19 +341,34 @@ export function TakeExamTab({
         optionOrder: shuffleOptions ? shuffleArray(OPTION_KEYS) : [...OPTION_KEYS],
       }));
 
+      setRunMarksPerQuestion(effMarks);
+      setRunNegativeMark(effNeg);
+      setRunSecondsPerQuestion(effSecPerQ);
+      setRunScopeLabel(opts?.labelOverride ?? null);
+      setRunMode(effMode);
+
       setActiveQuestions(built);
       setCurrentIdx(0);
       setAnswers({});
       setFlaggedIds(new Set());
+      setGuessedIds(new Set());
+      setRescuedGuessIds(new Set());
+      setParallelAddedMap({});
       setGradedItems([]);
       setLastScore(null);
       startedAtMsRef.current = Date.now();
-      setRemainingSeconds(
-        secondsPerQuestion > 0 ? built.length * secondsPerQuestion : 0
-      );
+      setRemainingSeconds(effSecPerQ > 0 ? built.length * effSecPerQ : 0);
       setStage("running");
     },
-    [mode, questionCount, shuffleQuestions, shuffleOptions, secondsPerQuestion]
+    [
+      mode,
+      marksPerQuestion,
+      negativeMark,
+      questionCount,
+      shuffleQuestions,
+      shuffleOptions,
+      secondsPerQuestion,
+    ]
   );
 
   // Record start timestamp when mounted directly into a running drill
@@ -274,9 +418,11 @@ export function TakeExamTab({
         1,
         Math.round((Date.now() - startMs) / 1000)
       );
-      const scopeLabel = scopeNodeId
-        ? nodes.find((n) => n.id === scopeNodeId)?.title ?? "Selected Topic"
-        : "All Syllabus Topics";
+      const scopeLabel =
+        runScopeLabel ||
+        (scopeNodeId
+          ? nodes.find((n) => n.id === scopeNodeId)?.title ?? "Selected Topic"
+          : "All Syllabus Topics");
 
       const res = await fetch("/api/exams/attempts", {
         method: "POST",
@@ -284,9 +430,9 @@ export function TakeExamTab({
         body: JSON.stringify({
           nodeId: scopeNodeId,
           scopeLabel,
-          mode,
-          marksPerQuestion,
-          negativeMark,
+          mode: runMode,
+          marksPerQuestion: runMarksPerQuestion,
+          negativeMark: runNegativeMark,
           durationSeconds,
           answers: activeQuestions.map((q) => ({
             mcqId: q.mcq.id,
@@ -353,11 +499,12 @@ export function TakeExamTab({
   }, [
     submitting,
     activeQuestions,
+    runScopeLabel,
     scopeNodeId,
     nodes,
-    mode,
-    marksPerQuestion,
-    negativeMark,
+    runMode,
+    runMarksPerQuestion,
+    runNegativeMark,
     answers,
     onRefresh,
     autoExplainWrong,
@@ -371,7 +518,7 @@ export function TakeExamTab({
 
   // Countdown timer when speed timer is enabled (single interval for the whole run)
   useEffect(() => {
-    if (stage !== "running" || secondsPerQuestion <= 0) return;
+    if (stage !== "running" || runSecondsPerQuestion <= 0) return;
     const id = setInterval(() => {
       setRemainingSeconds((prev) => {
         if (prev <= 1) {
@@ -385,9 +532,9 @@ export function TakeExamTab({
       });
     }, 1000);
     return () => clearInterval(id);
-  }, [stage, secondsPerQuestion]);
+  }, [stage, runSecondsPerQuestion]);
 
-  // Keyboard shortcuts during live exam (A/B/C/D or 1-4, F to flag, Left/Right/Enter to navigate)
+  // Keyboard shortcuts during live exam (A/B/C/D or 1-4, F flag, G guess, Left/Right/Enter move)
   useEffect(() => {
     if (stage !== "running" || activeQuestions.length === 0) return;
     const onKeyDown = (e: KeyboardEvent) => {
@@ -433,6 +580,16 @@ export function TakeExamTab({
         });
         return;
       }
+      if (key === "g") {
+        e.preventDefault();
+        setGuessedIds((prev) => {
+          const next = new Set(prev);
+          if (next.has(cur.mcq.id)) next.delete(cur.mcq.id);
+          else next.add(cur.mcq.id);
+          return next;
+        });
+        return;
+      }
       if (e.key === "ArrowRight" || e.key === "Enter") {
         if (currentIdx < activeQuestions.length - 1) {
           e.preventDefault();
@@ -461,6 +618,97 @@ export function TakeExamTab({
     await onRefresh();
   };
 
+  const handleRescueLuckyGuess = async (mcqId: string) => {
+    const res = await fetch(`/api/exams/mcqs/${mcqId}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        sendToMistakeVault: true,
+        mistakeReason: "confused_options",
+      }),
+    });
+    if (res.ok) {
+      setRescuedGuessIds((prev) => new Set(prev).add(mcqId));
+      await onRefresh();
+    }
+  };
+
+  const handleExpandParallelSingle = async (mcqId: string) => {
+    setParallelBusyIds((prev) => new Set(prev).add(mcqId));
+    try {
+      const res = await fetch(`/api/exams/mcqs/${mcqId}/parallel`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ model: explainModel }),
+      });
+      const data = (await res.json().catch(() => ({}))) as {
+        ok?: boolean;
+        insertedParallelCount?: number;
+        coreExplanation?: McqExplanationDTO;
+        error?: string;
+      };
+      if (res.ok && data.ok) {
+        setParallelAddedMap((prev) => ({
+          ...prev,
+          [mcqId]: data.insertedParallelCount ?? 0,
+        }));
+        if (data.coreExplanation) {
+          setExplanations((prev) => ({
+            ...prev,
+            [mcqId]: data.coreExplanation!,
+          }));
+        }
+        await onRefresh();
+      } else {
+        setErrorMsg(data.error ?? "Could not generate Parallel Universe MCQs.");
+      }
+    } finally {
+      setParallelBusyIds((prev) => {
+        const next = new Set(prev);
+        next.delete(mcqId);
+        return next;
+      });
+    }
+  };
+
+  const handleBatchExpandWrong = async (wrongMcqs: SyllabusMcqDTO[]) => {
+    const targets = wrongMcqs
+      .filter((m) => parallelAddedMap[m.id] === undefined)
+      .slice(0, 5);
+    if (targets.length === 0 || batchExpandingWrong) return;
+    setBatchExpandingWrong(true);
+    setBatchExpandProgress({ done: 0, total: targets.length });
+    try {
+      for (let i = 0; i < targets.length; i++) {
+        await handleExpandParallelSingle(targets[i].id);
+        setBatchExpandProgress({ done: i + 1, total: targets.length });
+        if (i + 1 < targets.length) {
+          await new Promise((r) => setTimeout(r, 1200));
+        }
+      }
+    } finally {
+      setBatchExpandingWrong(false);
+      setBatchExpandProgress(null);
+    }
+  };
+
+  const guessStats = useMemo(() => {
+    if (guessedIds.size === 0) return null;
+    let right = 0;
+    let wrong = 0;
+    for (const id of guessedIds) {
+      const g = gradedItems.find((item) => item.mcqId === id);
+      if (!g || g.selectedOption === null) continue;
+      if (g.isCorrect) right += 1;
+      else wrong += 1;
+    }
+    const netImpact =
+      Math.round(
+        (right * runMarksPerQuestion - wrong * runNegativeMark) * 100
+      ) / 100;
+    return { right, wrong, netImpact };
+  }, [guessedIds, gradedItems, runMarksPerQuestion, runNegativeMark]);
+
   // ===================== STAGE 1: SETUP =====================
   if (stage === "setup") {
     return (
@@ -475,6 +723,117 @@ export function TakeExamTab({
         </div>
 
         <div className="space-y-4">
+          {/* 1-Click Smart Exam Presets Bar */}
+          <section className="rounded-xl border-2 border-[#1E296B] bg-[#FAF9F5] p-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#1E296B]">
+                1-Click Exam Presets (BCS / NSI / Petrobangla / MSc CSE)
+              </span>
+              <span className="font-mono text-[10px] text-[#555555]">
+                Tap Today&apos;s Pages or Retention Mix to start immediately
+              </span>
+            </div>
+            <div className="mt-2.5 flex flex-wrap gap-2">
+              <button
+                type="button"
+                disabled={todaysMcqs.length === 0}
+                onClick={() =>
+                  launchExamWithPool(todaysMcqs, todaysMcqs.length, {
+                    marksOverride: 1,
+                    negativeOverride: 0.5,
+                    timerOverride: 0,
+                    labelOverride: "Today's Scanned Pages",
+                    modeOverride: "all",
+                  })
+                }
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#16A34A] bg-[#16A34A] px-3 py-1.5 font-mono text-[11px] font-bold text-white hover:bg-[#15803D] disabled:opacity-40"
+              >
+                <Play className="h-3 w-3" />
+                Today&apos;s Pages ({todaysMcqs.length})
+              </button>
+
+              <button
+                type="button"
+                disabled={mcqs.length === 0}
+                onClick={() => {
+                  const mix = buildRetentionMixPool(mcqs, todayLogical, 20);
+                  launchExamWithPool(mix, mix.length, {
+                    marksOverride: 1,
+                    negativeOverride: 0.5,
+                    timerOverride: 36,
+                    labelOverride: "Daily Retention Mix (50/30/20)",
+                    modeOverride: "smart_mix",
+                    preserveOrder: true,
+                  });
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E296B] bg-[#1E296B] px-3 py-1.5 font-mono text-[11px] font-bold text-white hover:bg-[#172054] disabled:opacity-40"
+              >
+                <Sparkles className="h-3 w-3 text-[#FACC15]" />
+                Daily Retention Mix ★
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePresetId("bcs");
+                  setScopeNodeId(null);
+                  setMode("smart_mix");
+                  setQuestionCount(25);
+                  setMarksPerQuestion(1);
+                  setNegativeMark(0.5);
+                  setSecondsPerQuestion(36);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
+                  activePresetId === "bcs"
+                    ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                    : "border-[#111111] bg-white text-[#111111] hover:bg-[#FEF9C3]"
+                }`}
+              >
+                BCS Preli (-0.50 • 36s)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePresetId("nsi");
+                  setScopeNodeId(null);
+                  setMode("smart_mix");
+                  setQuestionCount(25);
+                  setMarksPerQuestion(1);
+                  setNegativeMark(0.25);
+                  setSecondsPerQuestion(40);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
+                  activePresetId === "nsi"
+                    ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                    : "border-[#111111] bg-white text-[#111111] hover:bg-[#FEF9C3]"
+                }`}
+              >
+                NSI / Petrobangla (-0.25 • 40s)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePresetId("msc");
+                  setScopeNodeId(departmentalRootId);
+                  setMode("all");
+                  setQuestionCount(20);
+                  setMarksPerQuestion(1);
+                  setNegativeMark(0);
+                  setSecondsPerQuestion(60);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
+                  activePresetId === "msc"
+                    ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                    : "border-[#111111] bg-white text-[#111111] hover:bg-[#FEF9C3]"
+                }`}
+              >
+                MSc CSE (0 Neg • 60s)
+              </button>
+            </div>
+          </section>
+
           <section className="border-2 border-[#111111] bg-white p-4 sm:p-5">
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#111111] pb-3">
               <div>
@@ -595,6 +954,8 @@ export function TakeExamTab({
                 >
                   <option value={0}>Untimed</option>
                   <option value={30}>30s / Q</option>
+                  <option value={36}>36s / Q (BCS)</option>
+                  <option value={40}>40s / Q (NSI/ICT)</option>
                   <option value={45}>45s / Q</option>
                   <option value={60}>60s / Q</option>
                 </select>
@@ -690,6 +1051,7 @@ export function TakeExamTab({
     const cur = activeQuestions[currentIdx];
     const selectedOpt = cur ? answers[cur.mcq.id] ?? null : null;
     const isFlagged = cur ? flaggedIds.has(cur.mcq.id) : false;
+    const isGuessed = cur ? guessedIds.has(cur.mcq.id) : false;
     const answeredCount = Object.keys(answers).length;
     const mins = Math.floor(remainingSeconds / 60);
     const secs = remainingSeconds % 60;
@@ -703,9 +1065,10 @@ export function TakeExamTab({
               Q{currentIdx + 1} / {activeQuestions.length} • Answered{" "}
               {answeredCount}/{activeQuestions.length}
               {flaggedIds.size > 0 ? ` • ${flaggedIds.size} Flagged` : ""}
+              {guessedIds.size > 0 ? ` • ${guessedIds.size} Guessed` : ""}
             </div>
             <div className="flex items-center gap-2">
-              {secondsPerQuestion > 0 && (
+              {runSecondsPerQuestion > 0 && (
                 <span
                   className={`inline-flex items-center gap-1 border px-2 py-1 font-mono text-xs font-bold ${
                     remainingSeconds <= 30
@@ -748,25 +1111,47 @@ export function TakeExamTab({
                   )}
                 </div>
 
-                <button
-                  type="button"
-                  onClick={() =>
-                    setFlaggedIds((prev) => {
-                      const next = new Set(prev);
-                      if (next.has(cur.mcq.id)) next.delete(cur.mcq.id);
-                      else next.add(cur.mcq.id);
-                      return next;
-                    })
-                  }
-                  className={`inline-flex items-center gap-1 border px-2.5 py-1 font-mono text-[11px] font-bold ${
-                    isFlagged
-                      ? "border-[#111111] bg-[#FACC15] text-[#111111]"
-                      : "border-[#D4D4CE] bg-white text-[#555555] hover:border-[#111111]"
-                  }`}
-                >
-                  <Flag className="h-3.5 w-3.5" />
-                  {isFlagged ? "Flagged" : "Flag (F)"}
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setGuessedIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(cur.mcq.id)) next.delete(cur.mcq.id);
+                        else next.add(cur.mcq.id);
+                        return next;
+                      })
+                    }
+                    className={`inline-flex items-center gap-1 border px-2.5 py-1 font-mono text-[11px] font-bold ${
+                      isGuessed
+                        ? "border-[#6D28D9] bg-[#EDE9FE] text-[#5B21B6]"
+                        : "border-[#D4D4CE] bg-white text-[#555555] hover:border-[#6D28D9]"
+                    }`}
+                  >
+                    <HelpCircle className="h-3.5 w-3.5" />
+                    {isGuessed ? "50/50 Guessed" : "Guess (G)"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setFlaggedIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(cur.mcq.id)) next.delete(cur.mcq.id);
+                        else next.add(cur.mcq.id);
+                        return next;
+                      })
+                    }
+                    className={`inline-flex items-center gap-1 border px-2.5 py-1 font-mono text-[11px] font-bold ${
+                      isFlagged
+                        ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                        : "border-[#D4D4CE] bg-white text-[#555555] hover:border-[#111111]"
+                    }`}
+                  >
+                    <Flag className="h-3.5 w-3.5" />
+                    {isFlagged ? "Flagged" : "Flag (F)"}
+                  </button>
+                </div>
               </div>
 
               <p
@@ -830,7 +1215,7 @@ export function TakeExamTab({
 
                 <span className="hidden items-center gap-1.5 font-mono text-[10px] text-[#666666] sm:inline-flex">
                   <Keyboard className="h-3.5 w-3.5" />
-                  Keys: A–D / 1–4 pick • F flag • ←/→/Enter move
+                  Keys: A–D / 1–4 pick • F flag • G guess • ←/→/Enter move
                 </span>
 
                 <button
@@ -861,8 +1246,10 @@ export function TakeExamTab({
               const isCurrent = idx === currentIdx;
               const isAns = Boolean(answers[q.mcq.id]);
               const isFlag = flaggedIds.has(q.mcq.id);
+              const isGuess = guessedIds.has(q.mcq.id);
               let cls = "border-[#D4D4CE] bg-white text-[#111111]";
               if (isFlag) cls = "border-[#111111] bg-[#FACC15] text-[#111111]";
+              else if (isGuess) cls = "border-[#6D28D9] bg-[#EDE9FE] text-[#5B21B6]";
               else if (isAns) cls = "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]";
               if (isCurrent) cls += " ring-2 ring-[#111111]";
               return (
@@ -883,6 +1270,10 @@ export function TakeExamTab({
               Answered ({answeredCount})
             </div>
             <div className="flex items-center gap-2">
+              <span className="h-3 w-3 border border-[#6D28D9] bg-[#EDE9FE]" />
+              50/50 Guesses ({guessedIds.size})
+            </div>
+            <div className="flex items-center gap-2">
               <span className="h-3 w-3 border border-[#111111] bg-[#FACC15]" />
               Flagged for Review ({flaggedIds.size})
             </div>
@@ -899,9 +1290,28 @@ export function TakeExamTab({
             type="button"
             disabled={currentIdx === 0}
             onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-            className="border border-[#111111] bg-white px-3 py-2 font-mono text-xs font-bold disabled:opacity-40"
+            className="border border-[#111111] bg-white px-2.5 py-2 font-mono text-xs font-bold disabled:opacity-40"
           >
             Prev
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              if (!cur) return;
+              setGuessedIds((prev) => {
+                const next = new Set(prev);
+                if (next.has(cur.mcq.id)) next.delete(cur.mcq.id);
+                else next.add(cur.mcq.id);
+                return next;
+              });
+            }}
+            className={`border px-2.5 py-2 font-mono text-xs font-bold ${
+              isGuessed
+                ? "border-[#6D28D9] bg-[#EDE9FE] text-[#5B21B6]"
+                : "border-[#111111] bg-white text-[#111111]"
+            }`}
+          >
+            Guess
           </button>
           <button
             type="button"
@@ -914,7 +1324,7 @@ export function TakeExamTab({
                 return next;
               });
             }}
-            className={`border border-[#111111] px-3 py-2 font-mono text-xs font-bold ${
+            className={`border border-[#111111] px-2.5 py-2 font-mono text-xs font-bold ${
               isFlagged ? "bg-[#FACC15]" : "bg-white"
             }`}
           >
@@ -968,13 +1378,42 @@ export function TakeExamTab({
                   {lastScore.skipped} Skipped)
                 </span>
               </div>
+              {guessStats && (guessStats.right > 0 || guessStats.wrong > 0) && (
+                <div className="mt-1.5 inline-flex items-center gap-1.5 rounded-md border border-[#6D28D9] bg-[#EDE9FE] px-2.5 py-0.5 font-mono text-[11px] font-bold text-[#5B21B6]">
+                  <HelpCircle className="h-3.5 w-3.5" />
+                  50/50 Guesses: {guessStats.right}✓ / {guessStats.wrong}✗ • Net{" "}
+                  {guessStats.netImpact >= 0 ? "+" : ""}
+                  {guessStats.netImpact} marks
+                </div>
+              )}
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
               {wrongPool.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => launchExamWithPool(wrongPool, wrongPool.length)}
+                  disabled={batchExpandingWrong}
+                  onClick={() => handleBatchExpandWrong(wrongPool)}
+                  className="inline-flex items-center gap-1.5 border border-[#1E296B] bg-[#1E296B] px-3 py-2 font-mono text-xs font-bold text-white hover:bg-[#172054] disabled:opacity-60"
+                >
+                  {batchExpandingWrong ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-[#FACC15]" />
+                  ) : (
+                    <GitBranch className="h-3.5 w-3.5 text-[#FACC15]" />
+                  )}
+                  {batchExpandingWrong && batchExpandProgress
+                    ? `Expanding ${batchExpandProgress.done}/${batchExpandProgress.total}...`
+                    : `Expand Wrong → প্যারালাল (${Math.min(wrongPool.length, 5)})`}
+                </button>
+              )}
+              {wrongPool.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    launchExamWithPool(wrongPool, wrongPool.length, {
+                      labelOverride: "Re-Test Wrong Questions",
+                    })
+                  }
                   className="inline-flex items-center gap-1.5 border border-[#111111] bg-[#FACC15] px-3 py-2 font-mono text-xs font-bold text-[#111111]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" />
@@ -1021,7 +1460,7 @@ export function TakeExamTab({
               }`}
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-mono text-xs font-bold">
+                <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-bold">
                   {isCorrect ? (
                     <CheckCircle2 className="h-4 w-4 text-[#16A34A]" />
                   ) : (
@@ -1033,23 +1472,73 @@ export function TakeExamTab({
                       Mistake Weight +{g?.newWeight ?? 3} • Review in 1d
                     </span>
                   )}
+                  {isCorrect && guessedIds.has(q.mcq.id) && (
+                    <span className="border border-[#6D28D9] bg-[#EDE9FE] px-1.5 py-0.5 text-[10px] text-[#5B21B6]">
+                      Lucky Guess
+                    </span>
+                  )}
                 </div>
 
-                {!exp && (
-                  <button
-                    type="button"
-                    disabled={isExplaining}
-                    onClick={() => explainSingleMcq(q.mcq.id)}
-                    className="inline-flex items-center gap-1 border border-[#111111] bg-[#FEF9C3] px-2.5 py-1 font-mono text-[11px] font-bold text-[#111111]"
-                  >
-                    {isExplaining ? (
-                      <Loader2 className="h-3 w-3 animate-spin" />
-                    ) : (
-                      <Sparkles className="h-3 w-3" />
-                    )}
-                    Explain with Web Search
-                  </button>
-                )}
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {isCorrect && guessedIds.has(q.mcq.id) && (
+                    <button
+                      type="button"
+                      disabled={rescuedGuessIds.has(q.mcq.id)}
+                      onClick={() => handleRescueLuckyGuess(q.mcq.id)}
+                      className={`inline-flex items-center gap-1 border px-2.5 py-1 font-mono text-[11px] font-bold ${
+                        rescuedGuessIds.has(q.mcq.id)
+                          ? "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]"
+                          : "border-[#6D28D9] bg-[#EDE9FE] text-[#5B21B6] hover:bg-[#DDD6FE]"
+                      }`}
+                    >
+                      <ShieldAlert className="h-3 w-3" />
+                      {rescuedGuessIds.has(q.mcq.id)
+                        ? "Saved to Vault ✓"
+                        : "Send to Mistake Vault"}
+                    </button>
+                  )}
+
+                  {!isCorrect && (
+                    <button
+                      type="button"
+                      disabled={
+                        parallelBusyIds.has(q.mcq.id) ||
+                        parallelAddedMap[q.mcq.id] !== undefined
+                      }
+                      onClick={() => handleExpandParallelSingle(q.mcq.id)}
+                      className={`inline-flex items-center gap-1 border px-2.5 py-1 font-mono text-[11px] font-bold ${
+                        parallelAddedMap[q.mcq.id] !== undefined
+                          ? "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]"
+                          : "border-[#1E296B] bg-[#1E296B] text-white hover:bg-[#172054]"
+                      } disabled:opacity-60`}
+                    >
+                      {parallelBusyIds.has(q.mcq.id) ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <GitBranch className="h-3 w-3 text-[#FACC15]" />
+                      )}
+                      {parallelAddedMap[q.mcq.id] !== undefined
+                        ? `✓ +${parallelAddedMap[q.mcq.id]} প্যারালাল`
+                        : "+ প্যারালাল (৩–৫টি)"}
+                    </button>
+                  )}
+
+                  {!exp && (
+                    <button
+                      type="button"
+                      disabled={isExplaining}
+                      onClick={() => explainSingleMcq(q.mcq.id)}
+                      className="inline-flex items-center gap-1 border border-[#111111] bg-[#FEF9C3] px-2.5 py-1 font-mono text-[11px] font-bold text-[#111111]"
+                    >
+                      {isExplaining ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <Sparkles className="h-3 w-3" />
+                      )}
+                      Explain with Web Search
+                    </button>
+                  )}
+                </div>
               </div>
 
               <p

@@ -23,6 +23,10 @@ import {
 } from "@/lib/exams/types";
 import { McqVisualStage } from "./McqVisualStage";
 
+function cleanOptionHeading(text: string): string {
+  return text.trim().replace(/[.:।\s]+$/, "");
+}
+
 export interface InlineMcqEditPayload {
   questionText: string;
   options: Record<OptionKey, string>;
@@ -205,41 +209,41 @@ export function ParallelMcqGroupCard({
   const coreBusy = busyMcqId === core.id || parallelBusyId === core.id;
 
   return (
-    <article className="space-y-2.5 rounded-2xl border border-[#E2E0D6] bg-[#FAF9F5] p-3.5 sm:p-4">
+    <article className="space-y-4 rounded-2xl border border-[#DFDDD2] bg-[#FAF9F5] p-4 sm:p-6 shadow-sm">
       {/* Breadcrumb + Action Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px]">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 text-[11px]">
         <div className="flex flex-wrap items-center gap-1.5 font-mono">
-          <span className="rounded border border-[#D4D4CE] bg-white px-2 py-0.5 font-semibold text-[#3F3F46]">
+          <span className="rounded-md border border-[#D4D4CE] bg-white px-2.5 py-1 font-semibold text-[#3F3F46] break-words">
             {nodeBreadcrumb}
           </span>
           {core.yieldTier === "must_know" ? (
-            <span className="rounded border border-[#B45309] bg-[#FEF3C7] px-1.5 py-0.5 font-bold text-[#92400E]">
+            <span className="rounded-md border border-[#B45309] bg-[#FEF3C7] px-2 py-1 text-[10px] font-bold text-[#92400E]">
               MUST-KNOW
             </span>
           ) : (
-            <span className="rounded border border-[#16A34A] bg-[#DCFCE7] px-1.5 py-0.5 font-bold text-[#14532D]">
+            <span className="rounded-md border border-[#16A34A] bg-[#DCFCE7] px-2 py-1 text-[10px] font-bold text-[#14532D]">
               HIGH-YIELD
             </span>
           )}
           {core.mistakeWeight > 0 && (
-            <span className="rounded border border-[#DC2626] bg-[#FEF2F2] px-1.5 py-0.5 font-bold text-[#991B1B]">
+            <span className="rounded-md border border-[#DC2626] bg-[#FEF2F2] px-2 py-1 text-[10px] font-bold text-[#991B1B]">
               Mistake +{core.mistakeWeight}
             </span>
           )}
         </div>
 
-        <div className="flex flex-wrap items-center gap-1 font-mono">
+        <div className="flex flex-wrap items-center gap-1.5 font-mono">
           <button
             type="button"
             disabled={coreBusy}
             onClick={() => void onGenerateParallel(core.id)}
-            className="inline-flex items-center gap-1 rounded border border-[#1E296B] bg-[#1E296B] px-2 py-1 font-bold text-white hover:bg-[#172054] disabled:opacity-55"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E296B] bg-[#1E296B] px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-[#172054] disabled:opacity-55"
             title="Generate 3-5 Parallel Universe follow-up MCQs & Google Search ব্যাখ্যা"
           >
             {parallelBusyId === core.id ? (
-              <Loader2 className="h-3 w-3 animate-spin" />
+              <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
-              <GitBranch className="h-3 w-3 text-[#FACC15]" />
+              <GitBranch className="h-3.5 w-3.5 text-[#FACC15]" />
             )}
             <span>
               {parallels.length > 0
@@ -251,7 +255,7 @@ export function ParallelMcqGroupCard({
           <button
             type="button"
             onClick={() => startEdit(core)}
-            className="inline-flex items-center gap-1 rounded border border-[#D4D4CE] bg-white px-2 py-1 font-semibold text-[#111111] hover:border-[#111111]"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#D4D4CE] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111111] hover:border-[#111111]"
           >
             <Edit3 className="h-3 w-3" />
             Edit
@@ -261,7 +265,7 @@ export function ParallelMcqGroupCard({
             type="button"
             disabled={coreBusy}
             onClick={() => void onAiFix(core.id)}
-            className="inline-flex items-center gap-1 rounded border border-[#B45309] bg-[#FFFBEB] px-2 py-1 font-bold text-[#9A3412] hover:bg-[#FEF3C7] disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#B45309] bg-[#FFFBEB] px-2.5 py-1.5 text-[11px] font-bold text-[#9A3412] hover:bg-[#FEF3C7] disabled:opacity-50"
           >
             <Wand2 className="h-3 w-3" />
             AI Fix
@@ -271,7 +275,7 @@ export function ParallelMcqGroupCard({
             type="button"
             disabled={coreBusy}
             onClick={() => void onExplain(core.id, Boolean(core.explanation))}
-            className="inline-flex items-center gap-1 rounded border border-[#D4D4CE] bg-white px-2 py-1 font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50"
+            className="inline-flex items-center gap-1 rounded-lg border border-[#D4D4CE] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50"
           >
             <Sparkles className="h-3 w-3 text-[#16A34A]" />
             {core.explanation?.visual ? "Refresh" : "Visual + Web"}
@@ -281,27 +285,27 @@ export function ParallelMcqGroupCard({
             type="button"
             disabled={coreBusy}
             onClick={() => void onDelete(core.id)}
-            className="rounded border border-[#D4D4CE] bg-white p-1 text-[#71717A] hover:border-[#DC2626] hover:text-[#DC2626]"
+            className="rounded-lg border border-[#D4D4CE] bg-white p-1.5 text-[#71717A] hover:border-[#DC2626] hover:text-[#DC2626]"
             title="Delete core MCQ & attached parallel questions"
           >
-            <Trash2 className="h-3 w-3" />
+            <Trash2 className="h-3.5 w-3.5" />
           </button>
         </div>
       </div>
 
       {/* 1. CORE QUESTION CARD (মূল প্রশ্ন — Deep Navy Rounded Frame) */}
-      <div className="rounded-xl border-2 border-[#1E296B] bg-white p-3.5 sm:p-4">
+      <div className="rounded-xl border-2 border-[#1E296B] bg-white p-4 sm:p-5 shadow-[0_2px_0_rgba(30,41,107,0.08)]">
         {editingId === core.id ? (
           renderInlineEditor(core)
         ) : (
           <>
-            <div className="flex flex-wrap items-start justify-between gap-2">
-              <div className="flex flex-1 flex-wrap items-center gap-2 min-w-0">
-                <span className="inline-flex shrink-0 items-center rounded-full bg-[#1E296B] px-3 py-0.5 text-[11px] font-bold text-white font-bangla">
+            <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2.5">
+              <div className="flex flex-1 flex-wrap items-baseline gap-2.5 min-w-0">
+                <span className="inline-flex shrink-0 items-center rounded-full bg-[#1E296B] px-3 py-1 text-[11px] font-bold text-white font-bangla">
                   {coreNumLabel}
                 </span>
                 <h4
-                  className={`text-sm sm:text-[15px] font-bold text-[#111111] leading-snug ${
+                  className={`text-[15px] sm:text-[17px] font-bold text-[#111111] leading-relaxed ${
                     isBangla ? "font-bangla" : ""
                   }`}
                 >
@@ -310,20 +314,20 @@ export function ParallelMcqGroupCard({
               </div>
 
               {(core.examTag || core.referenceSource) && (
-                <span className="inline-flex shrink-0 items-center rounded-full border border-[#B45309] bg-[#FFFBEB] px-2.5 py-0.5 text-[11px] font-bold text-[#9A3412] font-bangla">
+                <span className="inline-flex w-fit shrink-0 items-center rounded-full border border-[#B45309] bg-[#FFFBEB] px-3 py-1 text-[11px] font-bold text-[#9A3412] font-bangla">
                   {core.examTag || core.referenceSource}
                 </span>
               )}
             </div>
 
             {aiFixNotice[core.id] && (
-              <div className="mt-2 rounded border border-[#16A34A] bg-[#DCFCE7] px-2.5 py-1 font-mono text-[11px] font-semibold text-[#14532D]">
+              <div className="mt-3 rounded-lg border border-[#16A34A] bg-[#DCFCE7] px-3 py-1.5 font-mono text-[11px] font-semibold text-[#14532D]">
                 AI Fix: {aiFixNotice[core.id]}
               </div>
             )}
 
             <div
-              className={`mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4 ${
+              className={`mt-4 grid grid-cols-1 sm:grid-cols-2 gap-2.5 ${
                 isBangla ? "font-bangla" : ""
               }`}
             >
@@ -332,14 +336,14 @@ export function ParallelMcqGroupCard({
                 return (
                   <div
                     key={k}
-                    className={`flex items-center gap-2 rounded-lg px-2 py-1 text-xs ${
+                    className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-[13.5px] sm:text-sm leading-snug ${
                       isRight
-                        ? "bg-[#ECFDF3] font-bold text-[#14532D] ring-1 ring-[#16A34A]"
-                        : "text-[#1F2937]"
+                        ? "border-[#16A34A] bg-[#ECFDF3] font-bold text-[#14532D]"
+                        : "border-[#E5E5E0] bg-[#FAF9F5] text-[#1F2937]"
                     }`}
                   >
                     <span
-                      className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
+                      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
                         isRight
                           ? "border-[#16A34A] bg-[#16A34A] text-white"
                           : "border-[#1E296B] bg-white text-[#1E296B]"
@@ -358,7 +362,7 @@ export function ParallelMcqGroupCard({
 
       {/* 2. PARALLEL UNIVERSE RELEVANT QUESTIONS (Q-১..Q-৫ 2-Col Grid) */}
       {parallels.length > 0 && (
-        <div className="grid gap-2.5 md:grid-cols-2">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {parallels.map((p, idx) => {
             const pBangla = p.language === "bn";
             const qLabel = pBangla
@@ -371,7 +375,7 @@ export function ParallelMcqGroupCard({
             return (
               <div
                 key={p.id}
-                className={`rounded-xl border border-[#DFDDD2] bg-white p-3 ${
+                className={`rounded-xl border border-[#DFDDD2] bg-white p-3.5 sm:p-4 shadow-[0_1px_2px_rgba(0,0,0,0.03)] ${
                   isOddLast ? "md:col-span-2" : ""
                 }`}
               >
@@ -381,7 +385,7 @@ export function ParallelMcqGroupCard({
                   <>
                     <div className="flex items-start justify-between gap-2">
                       <p
-                        className={`text-xs sm:text-[13px] font-bold text-[#111111] leading-snug ${
+                        className={`text-[13.5px] sm:text-sm font-bold text-[#111111] leading-relaxed ${
                           pBangla ? "font-bangla" : ""
                         }`}
                       >
@@ -390,50 +394,50 @@ export function ParallelMcqGroupCard({
                         </span>
                         {p.questionText}
                         {p.examTag && (
-                          <span className="ml-1.5 inline-block rounded-full bg-[#9A3412] px-2 py-0.5 text-[10px] font-bold text-white align-middle">
+                          <span className="ml-2 inline-block rounded-full bg-[#9A3412] px-2 py-0.5 text-[10px] font-bold text-white align-middle">
                             {p.examTag}
                           </span>
                         )}
                       </p>
 
-                      <div className="flex shrink-0 items-center gap-1">
+                      <div className="flex shrink-0 items-center gap-0.5">
                         <button
                           type="button"
                           onClick={() => startEdit(p)}
-                          className="p-0.5 text-[#71717A] hover:text-[#111111]"
+                          className="rounded p-1.5 text-[#71717A] hover:bg-[#F4F4F0] hover:text-[#111111]"
                           title="Edit"
                         >
-                          <Edit3 className="h-3 w-3" />
+                          <Edit3 className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           disabled={pBusy}
                           onClick={() => void onAiFix(p.id)}
-                          className="p-0.5 text-[#9A3412] hover:text-[#111111]"
+                          className="rounded p-1.5 text-[#9A3412] hover:bg-[#FFFBEB] hover:text-[#111111]"
                           title="AI Verify/Fix"
                         >
-                          <Wand2 className="h-3 w-3" />
+                          <Wand2 className="h-3.5 w-3.5" />
                         </button>
                         <button
                           type="button"
                           disabled={pBusy}
                           onClick={() => void onDelete(p.id)}
-                          className="p-0.5 text-[#71717A] hover:text-[#DC2626]"
+                          className="rounded p-1.5 text-[#71717A] hover:bg-[#FEF2F2] hover:text-[#DC2626]"
                           title="Delete"
                         >
-                          <Trash2 className="h-3 w-3" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     </div>
 
                     {aiFixNotice[p.id] && (
-                      <div className="mt-1.5 rounded border border-[#16A34A] bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] text-[#14532D]">
+                      <div className="mt-2 rounded-md border border-[#16A34A] bg-[#DCFCE7] px-2.5 py-1 font-mono text-[11px] text-[#14532D]">
                         {aiFixNotice[p.id]}
                       </div>
                     )}
 
                     <div
-                      className={`mt-2 grid grid-cols-2 gap-x-3 gap-y-1 ${
+                      className={`mt-2.5 grid grid-cols-1 sm:grid-cols-2 gap-x-4 gap-y-1.5 ${
                         pBangla ? "font-bangla" : ""
                       }`}
                     >
@@ -442,13 +446,13 @@ export function ParallelMcqGroupCard({
                         return (
                           <div
                             key={k}
-                            className={`text-xs leading-snug ${
+                            className={`rounded-lg px-2 py-1 text-[13px] leading-relaxed ${
                               isRight
-                                ? "font-bold text-[#15803D]"
+                                ? "bg-[#ECFDF3] font-bold text-[#15803D]"
                                 : "text-[#374151]"
                             }`}
                           >
-                            <span className="mr-1 font-bold">
+                            <span className="mr-1.5 font-bold">
                               {formatOptionLabel(k, p.language)})
                             </span>
                             <span>{p.options[k]}</span>
@@ -466,27 +470,27 @@ export function ParallelMcqGroupCard({
 
       {/* 3. সমাধান ও ব্যাখ্যা PANEL (Active Recall Hideable) */}
       {!answersVisible ? (
-        <div className="flex items-center justify-between rounded-xl border border-[#E4E2D8] bg-[#F3F2EC] px-3.5 py-2.5 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DFDDD2] bg-[#F3F2EC] p-4 text-xs sm:text-sm">
           <span className="font-bangla font-semibold text-[#52525B]">
             Active Recall চলছে — আগে নিজে উত্তর ভাবুন, তারপর সমাধান দেখুন।
           </span>
           <button
             type="button"
             onClick={() => setLocalReveal(true)}
-            className="rounded border border-[#111111] bg-[#1E296B] px-3 py-1 font-mono text-[11px] font-bold text-white"
+            className="rounded-lg border border-[#111111] bg-[#1E296B] px-3.5 py-1.5 font-mono text-xs font-bold text-white"
           >
             সমাধান দেখুন
           </button>
         </div>
       ) : (
-        <div className="space-y-3 rounded-xl border border-[#E4E2D8] bg-[#F3F2EC] p-3.5 sm:p-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DFDDD2] pb-2">
+        <div className="space-y-3.5 rounded-xl border border-[#DFDDD2] bg-[#F3F2EC] p-4 sm:p-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#DFDDD2] pb-2.5">
             <div className="flex flex-wrap items-center gap-2">
-              <span className="font-bangla text-xs font-extrabold text-[#9A3412]">
+              <span className="font-bangla text-sm font-extrabold text-[#9A3412]">
                 সমাধান ও ব্যাখ্যা
               </span>
               {verificationBadge && (
-                <span className="rounded border border-[#16A34A] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-[#14532D]">
+                <span className="rounded-md border border-[#16A34A] bg-white px-2.5 py-0.5 font-mono text-[10px] font-bold text-[#14532D]">
                   {verificationBadge}
                 </span>
               )}
@@ -494,7 +498,7 @@ export function ParallelMcqGroupCard({
                 <button
                   type="button"
                   onClick={() => setLocalReveal(false)}
-                  className="rounded border border-[#D4D4CE] bg-white px-2 py-0.5 font-mono text-[10px] font-semibold text-[#52525B]"
+                  className="rounded-md border border-[#D4D4CE] bg-white px-2.5 py-1 font-mono text-[10px] font-semibold text-[#52525B]"
                 >
                   আবার লুকান
                 </button>
@@ -504,23 +508,23 @@ export function ParallelMcqGroupCard({
             <button
               type="button"
               onClick={() => setShowWrongDissection((v) => !v)}
-              className="inline-flex items-center gap-1 rounded border border-[#D4D4CE] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-[#111111]"
+              className="inline-flex items-center gap-1 rounded-md border border-[#D4D4CE] bg-white px-2.5 py-1 font-mono text-[11px] font-bold text-[#111111] hover:border-[#111111]"
             >
               {showWrongDissection ? (
                 <>
-                  <ChevronUp className="h-3 w-3" />
+                  <ChevronUp className="h-3.5 w-3.5" />
                   বাকি উত্তর বিশ্লেষণ লুকান
                 </>
               ) : (
                 <>
-                  <ChevronDown className="h-3 w-3" />
+                  <ChevronDown className="h-3.5 w-3.5" />
                   কেন বাকি উত্তরগুলো হলো না
                 </>
               )}
             </button>
           </div>
 
-          <div className="space-y-2.5 text-xs leading-relaxed font-bangla">
+          <div className="space-y-3 text-[13px] sm:text-[14px] leading-[1.7] font-bangla">
             {allInGroup.map(({ label, mcq, isCore }) => {
               const ansLabel = formatOptionLabel(mcq.correctOption, mcq.language);
               const ansText = mcq.options[mcq.correctOption];
@@ -532,13 +536,13 @@ export function ParallelMcqGroupCard({
               return (
                 <div
                   key={`sol-${mcq.id}`}
-                  className={`rounded-lg border p-2.5 ${
+                  className={`rounded-xl border p-3.5 sm:p-4 space-y-2.5 ${
                     isCore
-                      ? "border-[#D5D2C5] bg-white"
+                      ? "border-[#D5D2C5] border-l-4 border-l-[#16A34A] bg-white"
                       : "border-[#E6E4DA] bg-[#FAF9F5]"
                   }`}
                 >
-                  <p className="text-[#111111]">
+                  <p className="text-[#1F2937]">
                     <span className="font-extrabold text-[#111111]">
                       {label}:{" "}
                     </span>
@@ -553,21 +557,21 @@ export function ParallelMcqGroupCard({
                         "তথ্যসূত্র থেকে যাচাইকৃত সঠিক উত্তর।"}
                     </span>
                     {exp?.whyCorrect && exp.concept && exp.whyCorrect !== exp.concept && (
-                      <span className="text-[#3F3F46]"> ({exp.whyCorrect})</span>
+                      <span className="text-[#4B5563]"> ({exp.whyCorrect})</span>
                     )}
                   </p>
 
                   {/* Proper Reference + Memory Hook */}
                   {(mcq.referenceSource || mcq.bookSolutionMd || exp?.memoryHook) && (
-                    <div className="mt-1.5 flex flex-wrap items-center gap-2 text-[11px]">
+                    <div className="flex flex-wrap items-center gap-2 pt-0.5 text-[11px]">
                       {(mcq.referenceSource || mcq.bookSolutionMd) && (
-                        <span className="inline-flex items-center rounded border border-[#E2D9C8] bg-[#FFFBEB] px-2 py-0.5 font-semibold text-[#9A3412]">
+                        <span className="inline-flex items-center rounded-md border border-[#E2D9C8] bg-[#FFFBEB] px-2.5 py-1 font-semibold text-[#9A3412]">
                           রেফারেন্স: {mcq.referenceSource || mcq.bookSolutionMd}
                         </span>
                       )}
                       {exp?.memoryHook && (
-                        <span className="inline-flex items-center gap-1 rounded border border-[#EAB308] bg-[#FEF9C3] px-2 py-0.5 font-semibold text-[#854D0E]">
-                          <Lightbulb className="h-3 w-3" />
+                        <span className="inline-flex items-center gap-1 rounded-md border border-[#EAB308] bg-[#FEF9C3] px-2.5 py-1 font-semibold text-[#854D0E]">
+                          <Lightbulb className="h-3.5 w-3.5 shrink-0" />
                           {exp.memoryHook}
                         </span>
                       )}
@@ -576,17 +580,18 @@ export function ParallelMcqGroupCard({
 
                   {/* All 3 Wrong Options Dissection */}
                   {showWrongDissection && exp?.whyOthersWrong && (
-                    <div className="mt-2 grid gap-1 border-t border-[#ECEAE0] pt-1.5 sm:grid-cols-3">
+                    <div className="mt-2.5 grid grid-cols-1 md:grid-cols-3 gap-2.5 border-t border-[#E6E4DA] pt-3">
                       {wrongKeys.map((wk) => {
                         const reason = exp.whyOthersWrong?.[wk];
                         if (!reason) return null;
                         return (
                           <div
                             key={`${mcq.id}-${wk}`}
-                            className="rounded border border-[#ECEAE0] bg-white px-2 py-1 text-[11px] text-[#3F3F46]"
+                            className="rounded-lg border border-[#FECACA]/70 bg-[#FFFBFB] px-3 py-2.5 text-xs leading-relaxed text-[#374151]"
                           >
                             <span className="font-bold text-[#B91C1C]">
-                              {formatOptionLabel(wk, mcq.language)}) {mcq.options[wk]}:{" "}
+                              {formatOptionLabel(wk, mcq.language)}){" "}
+                              {cleanOptionHeading(mcq.options[wk])}:{" "}
                             </span>
                             <span>{reason}</span>
                           </div>
@@ -606,7 +611,7 @@ export function ParallelMcqGroupCard({
 
           {/* Grounded Web Sources */}
           {core.explanation?.sources && core.explanation.sources.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1.5 border-t border-[#DFDDD2] pt-2">
+            <div className="flex flex-wrap items-center gap-2 border-t border-[#DFDDD2] pt-3">
               <span className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
                 Sources:
               </span>
@@ -616,7 +621,7 @@ export function ParallelMcqGroupCard({
                   href={s.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1 rounded border border-[#111111] bg-white px-2 py-0.5 font-mono text-[10px] text-[#111111] hover:bg-[#ECFDF3]"
+                  className="inline-flex items-center gap-1 rounded-md border border-[#111111] bg-white px-2.5 py-1 font-mono text-[10px] text-[#111111] hover:bg-[#ECFDF3]"
                 >
                   <span className="max-w-[180px] truncate">{s.title}</span>
                   <ExternalLink className="h-2.5 w-2.5 shrink-0" />

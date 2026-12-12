@@ -8,7 +8,8 @@ import {
   generateParallelUniverseForMcq,
 } from "@/lib/exams/gemini";
 import {
-  computeTextSimilarity,
+  evaluateMcqDuplicate,
+  type DuplicateCompareTarget,
   type GeminiModelId,
   type McqLanguage,
   type OptionKey,
@@ -51,7 +52,12 @@ export async function POST(
       .limit(1);
 
     const existingRows = await db
-      .select({ questionText: syllabusMcqs.questionText })
+      .select({
+        questionText: syllabusMcqs.questionText,
+        optionsJson: syllabusMcqs.optionsJson,
+        correctOption: syllabusMcqs.correctOption,
+        bookSolutionMd: syllabusMcqs.bookSolutionMd,
+      })
       .from(syllabusMcqs)
       .where(
         and(
@@ -61,6 +67,12 @@ export async function POST(
       )
       .limit(50);
 
+    const existingPool: DuplicateCompareTarget[] = existingRows.map((r) => ({
+      questionText: r.questionText,
+      correctAnswerText:
+        r.optionsJson?.[r.correctOption as OptionKey] ?? null,
+      bookSolutionMd: r.bookSolutionMd ?? null,
+    }));
     const existingTexts = existingRows.map((r) => r.questionText);
     const topicBreadcrumb = node
       ? `${node.subjectCode.toUpperCase()} › ${node.title}${node.bookPage ? ` (p.${node.bookPage})` : ""}`
@@ -96,10 +108,15 @@ export async function POST(
 
     let insertedParallelCount = 0;
     for (const p of result.parallelMcqs) {
-      const isDup = existingTexts.some(
-        (ex) => computeTextSimilarity(p.questionText, ex) >= 0.88
+      const dup = evaluateMcqDuplicate(
+        {
+          questionText: p.questionText,
+          correctAnswerText: p.options[p.correctOption] ?? null,
+          bookSolutionMd: null,
+        },
+        existingPool
       );
-      if (isDup) continue;
+      if (dup.isDuplicate) continue;
 
       const hash = computeQuestionHash(p.questionText);
       const inserted = await db
@@ -132,7 +149,11 @@ export async function POST(
 
       if (inserted.length > 0) {
         insertedParallelCount += 1;
-        existingTexts.push(p.questionText);
+        existingPool.push({
+          questionText: p.questionText,
+          correctAnswerText: p.options[p.correctOption] ?? null,
+          bookSolutionMd: null,
+        });
       }
     }
 

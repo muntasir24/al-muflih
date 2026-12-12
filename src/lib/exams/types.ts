@@ -106,6 +106,104 @@ export function computeTextSimilarity(a: string, b: string): number {
   return union === 0 ? 0 : intersection / union;
 }
 
+export type DuplicateReason =
+  | "exact"
+  | "similar_stem"
+  | "same_answer_paraphrase"
+  | "same_source_fact";
+
+export interface DuplicateCompareTarget {
+  questionText: string;
+  correctAnswerText?: string | null;
+  bookSolutionMd?: string | null;
+}
+
+export interface DuplicateCheckResult {
+  isDuplicate: boolean;
+  score: number;
+  reason: DuplicateReason | null;
+  matchedQuestion: string | null;
+}
+
+/**
+ * 4-Layer Paraphrase & Fact-Aware Duplicate Matcher:
+ * Catches exact repeats, near-OCR stems (>= 0.82), same-answer paraphrases,
+ * and AI questions generated from the same Book Source Fact.
+ */
+export function evaluateMcqDuplicate(
+  candidate: DuplicateCompareTarget,
+  pool: DuplicateCompareTarget[]
+): DuplicateCheckResult {
+  const candNorm = normalizeForSimilarity(candidate.questionText);
+  if (!candNorm) {
+    return { isDuplicate: false, score: 0, reason: null, matchedQuestion: null };
+  }
+
+  const candAnsNorm = normalizeForSimilarity(candidate.correctAnswerText ?? "");
+  const candSolNorm = normalizeForSimilarity(candidate.bookSolutionMd ?? "");
+
+  let bestScore = 0;
+  let bestReason: DuplicateReason | null = null;
+  let bestMatched: string | null = null;
+
+  for (const target of pool) {
+    const targetNorm = normalizeForSimilarity(target.questionText);
+    if (!targetNorm) continue;
+
+    if (candNorm === targetNorm) {
+      return {
+        isDuplicate: true,
+        score: 1,
+        reason: "exact",
+        matchedQuestion: target.questionText,
+      };
+    }
+
+    const stemSim = computeTextSimilarity(candNorm, targetNorm);
+    let candidateScore = 0;
+    let candidateReason: DuplicateReason | null = null;
+
+    if (stemSim >= 0.82) {
+      candidateScore = stemSim;
+      candidateReason = "similar_stem";
+    } else {
+      const targetAnsNorm = normalizeForSimilarity(target.correctAnswerText ?? "");
+      const sameAnswer =
+        candAnsNorm.length >= 2 &&
+        targetAnsNorm.length >= 2 &&
+        (candAnsNorm === targetAnsNorm ||
+          computeTextSimilarity(candAnsNorm, targetAnsNorm) >= 0.85);
+
+      if (sameAnswer && stemSim >= 0.52) {
+        candidateScore = Math.max(stemSim, 0.86);
+        candidateReason = "same_answer_paraphrase";
+      } else {
+        const targetSolNorm = normalizeForSimilarity(target.bookSolutionMd ?? "");
+        if (candSolNorm.length >= 25 && targetSolNorm.length >= 25) {
+          const solSim = computeTextSimilarity(candSolNorm, targetSolNorm);
+          if (solSim >= 0.72 && (stemSim >= 0.42 || sameAnswer)) {
+            candidateScore = Math.max(stemSim, 0.85);
+            candidateReason = "same_source_fact";
+          }
+        }
+      }
+    }
+
+    if (candidateReason && candidateScore > bestScore) {
+      bestScore = candidateScore;
+      bestReason = candidateReason;
+      bestMatched = target.questionText;
+    }
+  }
+
+  return {
+    isDuplicate: bestReason !== null,
+    score: bestScore,
+    reason: bestReason,
+    matchedQuestion: bestMatched,
+  };
+}
+
 /**
  * Spaced-repetition interval ladder (days): 1d -> 3d -> 7d -> 21d.
  */
@@ -239,8 +337,23 @@ export interface ExtractedMcqDraft {
   sectionHeading?: string | null;
   matchedBy?: "page_number" | "ai_topic" | "fallback";
   duplicateScore?: number;
+  duplicateReason?: DuplicateReason | null;
   duplicateOfQuestion?: string | null;
+  sourceImageHash?: string | null;
+  sourcePageNumber?: number | null;
   visualHint?: McqVisualType;
+}
+
+export interface ScannedBookPageDTO {
+  id: string;
+  bookSource: BookSourceMode;
+  pageNumber: number | null;
+  imageHash: string;
+  fileName: string | null;
+  nodeId: string | null;
+  mcqCount: number;
+  scannedDate: string;
+  createdAt: string;
 }
 
 export interface ExamTreeNodeDTO {
@@ -303,6 +416,7 @@ export interface ExamsWorkspacePayload {
   attempts: ExamAttemptDTO[];
   weakTopics: WeakTopicSummaryDTO[];
   apiUsage: MonthlyApiUsageDTO;
+  scannedPages: ScannedBookPageDTO[];
   dueTodayCount: number;
   keyStatus: {
     freeConfigured: boolean;

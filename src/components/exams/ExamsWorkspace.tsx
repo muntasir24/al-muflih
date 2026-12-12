@@ -45,11 +45,12 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
   const [infoQuestionCount, setInfoQuestionCount] = useState<number>(0);
   const [infoStyle, setInfoStyle] = useState<InfoGenStyle>("standard");
 
-  // Pre-selected exam scope when user clicks "Drill" from Mistake Box
+  // Pre-selected exam scope when user clicks "Drill" or "Give Exam on This Page"
   const [drillTarget, setDrillTarget] = useState<{
     nodeId: string | null;
     mode: "mistakes" | "smart_mix" | "all";
     mcqIds?: string[];
+    label?: string;
     nonce: number;
   } | null>(null);
 
@@ -67,8 +68,13 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
   }, []);
 
   const handleStartDrill = useCallback(
-    (nodeId: string | null, mode: "mistakes" | "smart_mix" | "all", mcqIds?: string[]) => {
-      setDrillTarget({ nodeId, mode, mcqIds, nonce: Date.now() });
+    (
+      nodeId: string | null,
+      mode: "mistakes" | "smart_mix" | "all",
+      mcqIds?: string[],
+      label?: string
+    ) => {
+      setDrillTarget({ nodeId, mode, mcqIds, label, nonce: Date.now() });
       setActiveTab("exam");
     },
     []
@@ -97,13 +103,13 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
   const keySummary = hasFreeKey ? "FREE API ($0)" : "No Free Key";
 
   return (
-    <div className="mx-auto max-w-7xl space-y-5 pb-20 md:pb-12">
+    <div className="mx-auto max-w-6xl space-y-6 px-3 sm:px-6 pt-5 sm:pt-8 pb-24 md:pb-14">
       {/* Compact Swiss-Editorial Single-Row Header + Collapsible API & Quota Drawer */}
-      <section className="border-2 border-[#111111] bg-white">
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3.5 sm:px-5">
+      <section className="rounded-xl border-2 border-[#111111] bg-white overflow-hidden">
+        <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 px-4 py-4 sm:px-6">
           <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span className="border border-[#111111] bg-[#FACC15] px-1.5 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#111111]">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="rounded border border-[#111111] bg-[#FACC15] px-2 py-0.5 font-mono text-[10px] font-bold uppercase tracking-wider text-[#111111]">
                 Phase 4.5
               </span>
               <span className="font-mono text-[11px] text-[#555555]">
@@ -111,7 +117,7 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
                 {data.dueTodayCount} Due Today
               </span>
             </div>
-            <h1 className="mt-0.5 text-lg font-bold tracking-tight text-[#111111] sm:text-xl">
+            <h1 className="mt-1 text-lg font-bold tracking-tight text-[#111111] sm:text-xl">
               AI MCQ Bank, Exam Runner &amp; Mistake Vault
             </h1>
           </div>
@@ -121,7 +127,7 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
             <button
               type="button"
               onClick={() => setDrawerOpen((v) => !v)}
-              className="inline-flex items-center gap-2 border border-[#111111] bg-[#FBFBF8] px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#111111] hover:bg-[#F4F4EE]"
+              className="inline-flex flex-wrap items-center gap-1.5 sm:gap-2 rounded-lg border border-[#111111] bg-[#FBFBF8] px-3 py-2 font-mono text-[11px] font-semibold text-[#111111] hover:bg-[#F4F4EE]"
             >
               <span
                 className={`h-2 w-2 rounded-full ${
@@ -153,7 +159,7 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
               type="button"
               onClick={refreshWorkspace}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 border border-[#111111] bg-white px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#111111] hover:bg-[#FBFBF8] disabled:opacity-60"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-[#111111] bg-white px-3 py-2 font-mono text-[11px] font-semibold text-[#111111] hover:bg-[#FBFBF8] disabled:opacity-60"
             >
               <RefreshCw
                 className={`h-3.5 w-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -348,19 +354,19 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
       </section>
 
       {/* Main 3-Tab Switcher */}
-      <nav className="grid grid-cols-3 border-2 border-[#111111] bg-white">
+      <nav className="grid grid-cols-3 overflow-hidden rounded-xl border-2 border-[#111111] bg-white">
         <button
           type="button"
           onClick={() => setActiveTab("upload")}
-          className={`flex items-center justify-center gap-2 border-r border-[#111111] px-3 py-3 text-xs font-bold sm:text-sm ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 border-r border-[#111111] px-2 sm:px-4 py-3.5 text-[11px] sm:text-sm font-bold ${
             activeTab === "upload"
               ? "bg-[#111111] text-white"
               : "bg-white text-[#111111] hover:bg-[#FBFBF8]"
           }`}
         >
-          <Upload className="h-4 w-4" />
+          <Upload className="h-4 w-4 shrink-0" />
           <span className="truncate">Upload &amp; Bank</span>
-          <span className="hidden border border-current px-1.5 py-0.5 font-mono text-[10px] sm:inline">
+          <span className="hidden rounded border border-current px-1.5 py-0.5 font-mono text-[10px] sm:inline">
             {data.mcqs.length}
           </span>
         </button>
@@ -368,15 +374,15 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
         <button
           type="button"
           onClick={() => setActiveTab("exam")}
-          className={`flex items-center justify-center gap-2 border-r border-[#111111] px-3 py-3 text-xs font-bold sm:text-sm ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 border-r border-[#111111] px-2 sm:px-4 py-3.5 text-[11px] sm:text-sm font-bold ${
             activeTab === "exam"
               ? "bg-[#111111] text-white"
               : "bg-white text-[#111111] hover:bg-[#FBFBF8]"
           }`}
         >
-          <Play className="h-4 w-4" />
+          <Play className="h-4 w-4 shrink-0" />
           <span className="truncate">Take Exam</span>
-          <span className="hidden border border-current px-1.5 py-0.5 font-mono text-[10px] sm:inline">
+          <span className="hidden rounded border border-current px-1.5 py-0.5 font-mono text-[10px] sm:inline">
             OMR
           </span>
         </button>
@@ -384,16 +390,16 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
         <button
           type="button"
           onClick={() => setActiveTab("mistakes")}
-          className={`flex items-center justify-center gap-2 px-3 py-3 text-xs font-bold sm:text-sm ${
+          className={`flex items-center justify-center gap-1.5 sm:gap-2 px-2 sm:px-4 py-3.5 text-[11px] sm:text-sm font-bold ${
             activeTab === "mistakes"
               ? "bg-[#111111] text-white"
               : "bg-white text-[#111111] hover:bg-[#FBFBF8]"
           }`}
         >
-          <BookOpen className="h-4 w-4" />
+          <BookOpen className="h-4 w-4 shrink-0" />
           <span className="truncate">Mistake Vault</span>
           <span
-            className={`border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+            className={`hidden sm:inline rounded border px-1.5 py-0.5 font-mono text-[10px] font-bold ${
               data.dueTodayCount > 0
                 ? "border-[#111111] bg-[#FACC15] text-[#111111]"
                 : "border-current"
@@ -411,11 +417,14 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
         <McqUploadBankTab
           nodes={data.nodes}
           mcqs={data.mcqs}
+          scannedPages={data.scannedPages}
+          todayLogical={data.todayLogical}
           extractModel={extractModel}
           explainModel={explainModel}
           infoQuestionCount={infoQuestionCount}
           infoStyle={infoStyle}
           onRefresh={refreshWorkspace}
+          onStartDrill={handleStartDrill}
         />
       )}
 
@@ -425,6 +434,7 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
           nodes={data.nodes}
           mcqs={data.mcqs}
           attempts={data.attempts}
+          todayLogical={data.todayLogical}
           explainModel={explainModel}
           drillTarget={drillTarget}
           onRefresh={refreshWorkspace}

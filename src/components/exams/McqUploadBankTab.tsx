@@ -12,6 +12,7 @@ import {
   EyeOff,
   GitBranch,
   Loader2,
+  Play,
   PlusCircle,
   RotateCw,
   Save,
@@ -22,15 +23,17 @@ import {
 } from "lucide-react";
 import {
   OPTION_KEYS,
-  computeTextSimilarity,
+  evaluateMcqDuplicate,
   formatOptionLabel,
   toBanglaDigits,
   type BookSourceMode,
   type DetectedPageType,
+  type DuplicateCompareTarget,
   type ExamTreeNodeDTO,
   type ExtractedMcqDraft,
   type GeminiModelId,
   type InfoGenStyle,
+  type ScannedBookPageDTO,
   type SyllabusMcqDTO,
 } from "@/lib/exams/types";
 import {
@@ -38,25 +41,71 @@ import {
   type InlineMcqEditPayload,
 } from "./ParallelMcqGroupCard";
 
+function cleanOptionHeading(text: string): string {
+  return text.trim().replace(/[.:।\s]+$/, "");
+}
+
+/**
+ * Deterministic client-side image fingerprint (zero server storage).
+ * Uses Web Crypto SHA-256 on HTTPS/localhost, with a 128-bit FNV-1a fallback on LAN HTTP.
+ */
+async function computeFileContentHash(file: File): Promise<string> {
+  const buf = await file.arrayBuffer();
+  if (typeof crypto !== "undefined" && crypto.subtle) {
+    const digest = await crypto.subtle.digest("SHA-256", buf);
+    return Array.from(new Uint8Array(digest))
+      .map((b) => b.toString(16).padStart(2, "0"))
+      .join("");
+  }
+  const bytes = new Uint8Array(buf);
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < bytes.length; i++) {
+    h1 ^= bytes[i];
+    h1 = Math.imul(h1, 0x01000193) >>> 0;
+    h2 ^= bytes[i] ^ ((i * 31) & 0xff);
+    h2 = Math.imul(h2, 0x85ebca6b) >>> 0;
+  }
+  return `fnv-${bytes.length}-${h1.toString(16).padStart(8, "0")}${h2
+    .toString(16)
+    .padStart(8, "0")}`;
+}
+
 interface McqUploadBankTabProps {
   nodes: ExamTreeNodeDTO[];
   mcqs: SyllabusMcqDTO[];
+  scannedPages: ScannedBookPageDTO[];
+  todayLogical: string;
   extractModel: GeminiModelId;
   explainModel: GeminiModelId;
   infoQuestionCount: number;
   infoStyle: InfoGenStyle;
   onRefresh: () => Promise<void>;
+  onStartDrill: (
+    nodeId: string | null,
+    mode: "mistakes" | "smart_mix" | "all",
+    mcqIds?: string[],
+    label?: string
+  ) => void;
 }
 
 interface QueuedImage {
   id: string;
   name: string;
+  imageHash: string;
   file: File;
   previewUrl: string;
   rotation: 0 | 90 | 180 | 270;
   enhanceContrast: boolean;
   trimMargins: boolean;
-  status: "queued" | "extracting" | "done" | "error";
+  status: "queued" | "extracting" | "done" | "error" | "skipped_duplicate";
+  alreadyScannedRecord?: ScannedBookPageDTO | null;
+  allowRescan?: boolean;
+  pageAlreadyScannedWarning?: {
+    pageNumber: number;
+    mcqCount: number;
+    scannedDate: string;
+  } | null;
   extractedCount?: number;
   detectedPage?: number | null;
   detectedPageType?: DetectedPageType;
@@ -134,11 +183,14 @@ async function processImageForGemini(
 export function McqUploadBankTab({
   nodes,
   mcqs,
+  scannedPages,
+  todayLogical,
   extractModel,
   explainModel,
   infoQuestionCount,
   infoStyle,
   onRefresh,
+  onStartDrill,
 }: McqUploadBankTabProps) {
   const [bookSource, setBookSource] = useState<BookSourceMode>("bcs_digest");
 
@@ -225,6 +277,52 @@ export function McqUploadBankTab({
       }));
   }, [nodes, drafts, mcqs, breadcrumbMap]);
 
+  const scannedByHash = useMemo(
+    () => new Map(scannedPages.map((p) => [p.imageHash, p])),
+    [scannedPages]
+  );
+
+  const bcsCoverage = useMemo(() => {
+    const pageMap = new Map<number, ScannedBookPageDTO>();
+    let todayCount = 0;
+    for (const p of scannedPages) {
+      if (p.scannedDate === todayLogical) todayCount += 1;
+      if (p.bookSource === "bcs_digest" && p.pageNumber != null) {
+        const prev = pageMap.get(p.pageNumber);
+        if (!prev || p.mcqCount > prev.mcqCount) {
+          pageMap.set(p.pageNumber, p);
+        }
+      }
+    }
+    const pages = Array.from(pageMap.values()).sort(
+      (a, b) => (a.pageNumber ?? 0) - (b.pageNumber ?? 0)
+    );
+    const maxPage = pages.length > 0 ? pages[pages.length - 1].pageNumber ?? 0 : 0;
+
+    // Find weakest scanned chapter (accuracy < 75% with attempts > 0)
+    const statsByNode = new Map<string, { att: number; wrong: number }>();
+    for (const m of mcqs) {
+      if (m.timesAttempted <= 0) continue;
+      const prev = statsByNode.get(m.nodeId) ?? { att: 0, wrong: 0 };
+      prev.att += m.timesAttempted;
+      prev.wrong += m.timesWrong;
+      statsByNode.set(m.nodeId, prev);
+    }
+    let weakestNode: { nodeId: string; title: string; accuracy: number } | null = null;
+    for (const [nid, st] of statsByNode.entries()) {
+      const acc = Math.max(0, Math.round(((st.att - st.wrong) / st.att) * 100));
+      if (acc < 75 && (!weakestNode || acc < weakestNode.accuracy)) {
+        weakestNode = {
+          nodeId: nid,
+          title: nodeMap.get(nid)?.title ?? "Chapter",
+          accuracy: acc,
+        };
+      }
+    }
+
+    return { pages, maxPage, todayCount, weakestNode };
+  }, [scannedPages, todayLogical, mcqs, nodeMap]);
+
   const releaseAllImages = () => {
     setQueuedImages((prev) => {
       prev.forEach((i) => URL.revokeObjectURL(i.previewUrl));
@@ -232,21 +330,49 @@ export function McqUploadBankTab({
     });
   };
 
-  const handleFilesSelected = (fileList: FileList | null) => {
+  const handleFilesSelected = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
     setErrorMsg(null);
-    const incoming = Array.from(fileList).slice(0, 5 - queuedImages.length);
-    const created: QueuedImage[] = incoming.map((file, i) => ({
-      id: `img-${Date.now()}-${i}`,
-      name: file.name || `Page ${queuedImages.length + i + 1}`,
-      file,
-      previewUrl: URL.createObjectURL(file),
-      rotation: 0,
-      enhanceContrast: false,
-      trimMargins: false,
-      status: "queued",
-    }));
-    setQueuedImages((prev) => [...prev, ...created].slice(0, 5));
+    const slotsLeft = Math.max(0, 5 - queuedImages.length);
+    const incoming = Array.from(fileList).slice(0, slotsLeft);
+    const existingHashes = new Set(queuedImages.map((q) => q.imageHash));
+    const created: QueuedImage[] = [];
+    let skippedInQueue = 0;
+
+    for (let i = 0; i < incoming.length; i++) {
+      const file = incoming[i];
+      const imageHash = await computeFileContentHash(file);
+      if (existingHashes.has(imageHash)) {
+        skippedInQueue += 1;
+        continue;
+      }
+      existingHashes.add(imageHash);
+      const prevRecord = scannedByHash.get(imageHash) ?? null;
+
+      created.push({
+        id: `img-${Date.now()}-${i}`,
+        name: file.name || `Page ${queuedImages.length + created.length + 1}`,
+        imageHash,
+        file,
+        previewUrl: URL.createObjectURL(file),
+        rotation: 0,
+        enhanceContrast: false,
+        trimMargins: false,
+        status: prevRecord ? "skipped_duplicate" : "queued",
+        alreadyScannedRecord: prevRecord,
+        allowRescan: false,
+        detectedPage: prevRecord?.pageNumber ?? null,
+      });
+    }
+
+    if (skippedInQueue > 0) {
+      setExtractBanner(
+        `Skipped ${skippedInQueue} duplicate photo(s) already in your queue (0 API calls).`
+      );
+    }
+    if (created.length > 0) {
+      setQueuedImages((prev) => [...prev, ...created].slice(0, 5));
+    }
   };
 
   const updateQueuedImage = (id: string, patch: Partial<QueuedImage>) => {
@@ -267,31 +393,47 @@ export function McqUploadBankTab({
     incoming: ExtractedMcqDraft[],
     currentDrafts: ExtractedMcqDraft[]
   ): ExtractedMcqDraft[] => {
-    const comparePool = [
-      ...mcqs.map((m) => m.questionText),
-      ...currentDrafts.map((d) => d.questionText),
+    const comparePool: DuplicateCompareTarget[] = [
+      ...mcqs.map((m) => ({
+        questionText: m.questionText,
+        correctAnswerText: m.options[m.correctOption] ?? null,
+        bookSolutionMd: m.bookSolutionMd ?? null,
+      })),
+      ...currentDrafts.map((d) => ({
+        questionText: d.questionText,
+        correctAnswerText: d.options[d.correctOption] ?? null,
+        bookSolutionMd: d.bookSolutionMd ?? null,
+      })),
     ];
+
     return incoming.map((draft) => {
-      let bestScore = 0;
-      let bestMatchQ: string | null = null;
-      for (const existingText of comparePool) {
-        const sim = computeTextSimilarity(draft.questionText, existingText);
-        if (sim > bestScore) {
-          bestScore = sim;
-          bestMatchQ = existingText;
-        }
+      const check = evaluateMcqDuplicate(
+        {
+          questionText: draft.questionText,
+          correctAnswerText: draft.options[draft.correctOption] ?? null,
+          bookSolutionMd: draft.bookSolutionMd ?? null,
+        },
+        comparePool
+      );
+      // Preserve higher score if server already flagged a match
+      if (
+        draft.duplicateScore &&
+        (!check.isDuplicate || draft.duplicateScore >= check.score)
+      ) {
+        return draft;
       }
       return {
         ...draft,
-        duplicateScore: bestScore >= 0.88 ? bestScore : undefined,
-        duplicateOfQuestion: bestScore >= 0.88 ? bestMatchQ : null,
+        duplicateScore: check.isDuplicate ? check.score : undefined,
+        duplicateReason: check.isDuplicate ? check.reason : null,
+        duplicateOfQuestion: check.isDuplicate ? check.matchedQuestion : null,
       };
     });
   };
 
   /**
    * 1-Page-at-a-Time Sequential Extraction / Info-to-MCQ Generation (paced for Free API)
-   * Keeps temporary browser previews alive until Save/Clear so "Generate More" works on dense info pages.
+   * Enforces 4-layer re-upload duplicate protection before & after calling Gemini.
    */
   const handleExtract = async () => {
     if (queuedImages.length === 0) {
@@ -299,14 +441,25 @@ export function McqUploadBankTab({
       return;
     }
 
+    const runnableImages = queuedImages.filter(
+      (img) => !(img.alreadyScannedRecord && !img.allowRescan)
+    );
+    if (runnableImages.length === 0) {
+      setExtractBanner(
+        "All queued page(s) were already scanned before — 0 Free API calls spent. Click 'Force Re-scan' on a card only if you intentionally want to re-read it."
+      );
+      return;
+    }
+
     setExtracting(true);
     setErrorMsg(null);
     setExtractBanner(null);
 
-    const total = queuedImages.length;
+    const total = runnableImages.length;
     let completed = 0;
     let totalFound = 0;
     let infoPagesCount = 0;
+    let serverSkippedPages = 0;
     const detectedPages: number[] = [];
     const collectedDrafts: ExtractedMcqDraft[] = [];
 
@@ -317,22 +470,46 @@ export function McqUploadBankTab({
       );
       try {
         const processed = await processImageForGemini(item);
+        const excludePool = Array.from(
+          new Set([
+            ...drafts.map((d) => d.questionText),
+            ...collectedDrafts.map((d) => d.questionText),
+            ...mcqs.slice(0, 20).map((m) => m.questionText),
+          ])
+        ).slice(0, 40);
+
         const res = await fetch("/api/exams/extract", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             images: [processed],
+            imageHash: item.imageHash,
+            fileName: item.name,
+            forceRescan: Boolean(item.allowRescan),
             bookSource,
             captureMode: "auto",
             infoQuestionCount,
             infoStyle,
-            excludeQuestions: drafts.map((d) => d.questionText).slice(0, 35),
+            excludeQuestions: excludePool,
             model: extractModel,
           }),
         });
         const data = (await res.json()) as {
           ok?: boolean;
           error?: string;
+          alreadyScanned?: boolean;
+          existingPage?: {
+            pageNumber: number | null;
+            mcqCount: number;
+            scannedDate: string;
+            nodeId: string | null;
+            fileName: string | null;
+          };
+          pageAlreadyScanned?: {
+            pageNumber: number;
+            mcqCount: number;
+            scannedDate: string;
+          } | null;
           mcqs?: ExtractedMcqDraft[];
           detectedPageType?: DetectedPageType;
           detectedPageNumber?: number | null;
@@ -342,10 +519,32 @@ export function McqUploadBankTab({
           throw new Error(data.error ?? "Processing failed on this page.");
         }
 
-        const pageMcqs = tagDuplicates(data.mcqs ?? [], [
-          ...drafts,
-          ...collectedDrafts,
-        ]);
+        if (data.alreadyScanned && data.existingPage) {
+          serverSkippedPages += 1;
+          updateQueuedImage(item.id, {
+            status: "skipped_duplicate",
+            detectedPage: data.existingPage.pageNumber ?? null,
+            alreadyScannedRecord: {
+              id: `srv-${item.id}`,
+              bookSource,
+              pageNumber: data.existingPage.pageNumber ?? null,
+              imageHash: item.imageHash,
+              fileName: data.existingPage.fileName ?? item.name,
+              nodeId: data.existingPage.nodeId ?? null,
+              mcqCount: data.existingPage.mcqCount,
+              scannedDate: data.existingPage.scannedDate,
+              createdAt: data.existingPage.scannedDate,
+            },
+          });
+          return;
+        }
+
+        const stamped = (data.mcqs ?? []).map((m) => ({
+          ...m,
+          sourceImageHash: item.imageHash,
+          sourcePageNumber: data.detectedPageNumber ?? null,
+        }));
+        const pageMcqs = tagDuplicates(stamped, [...drafts, ...collectedDrafts]);
 
         collectedDrafts.push(...pageMcqs);
         totalFound += pageMcqs.length;
@@ -362,6 +561,7 @@ export function McqUploadBankTab({
           extractedCount: (item.extractedCount ?? 0) + pageMcqs.length,
           detectedPage: data.detectedPageNumber ?? null,
           detectedPageType: data.detectedPageType ?? "mcq_page",
+          pageAlreadyScannedWarning: data.pageAlreadyScanned ?? null,
         });
       } catch (e) {
         updateQueuedImage(item.id, {
@@ -377,9 +577,9 @@ export function McqUploadBankTab({
     };
 
     try {
-      for (let idx = 0; idx < queuedImages.length; idx++) {
-        await runSinglePage(queuedImages[idx], idx);
-        if (idx + 1 < queuedImages.length) {
+      for (let idx = 0; idx < runnableImages.length; idx++) {
+        await runSinglePage(runnableImages[idx], idx);
+        if (idx + 1 < runnableImages.length) {
           await new Promise((r) => setTimeout(r, 1200));
         }
       }
@@ -402,9 +602,13 @@ export function McqUploadBankTab({
         const modeStr =
           infoPagesCount > 0 ? ` (${infoPagesCount} info page → AI-Generated)` : "";
         const dupStr =
-          dupCount > 0 ? ` • ${dupCount} near-duplicate(s) unchecked` : "";
+          dupCount > 0 ? ` • ${dupCount} repeat/paraphrase duplicate(s) unchecked` : "";
         setExtractBanner(
           `Ready: ${collectedDrafts.length} MCQs${modeStr}${pageStr}${dupStr} (Free API $0 • Zero server image storage)`
+        );
+      } else if (serverSkippedPages > 0) {
+        setExtractBanner(
+          `Skipped ${serverSkippedPages} already-scanned page(s) — 0 Free API calls wasted.`
         );
       } else {
         setErrorMsg(
@@ -412,7 +616,6 @@ export function McqUploadBankTab({
         );
       }
 
-      // Keep previews in browser memory until Save/Clear so user can tap "+5 More" or "+5 from Info"
       await onRefresh();
     } finally {
       setExtracting(false);
@@ -443,6 +646,7 @@ export function McqUploadBankTab({
         body: JSON.stringify({
           images: [processed],
           bookSource,
+          forceRescan: true,
           captureMode: "info_generate",
           infoQuestionCount: count,
           infoStyle,
@@ -460,7 +664,12 @@ export function McqUploadBankTab({
         throw new Error(data.error ?? "Could not generate more MCQs.");
       }
 
-      const fresh = tagDuplicates(data.mcqs ?? [], drafts);
+      const stamped = (data.mcqs ?? []).map((m) => ({
+        ...m,
+        sourceImageHash: item.imageHash,
+        sourcePageNumber: data.detectedPageNumber ?? item.detectedPage ?? null,
+      }));
+      const fresh = tagDuplicates(stamped, drafts);
       setDrafts((prev) => [...fresh, ...prev]);
       setSelectedDraftIds((prev) => {
         const next = new Set(prev);
@@ -498,6 +707,22 @@ export function McqUploadBankTab({
     setSavingDrafts(true);
     setErrorMsg(null);
     try {
+      const scannedPagesMeta = queuedImages
+        .filter((img) => img.status === "done")
+        .map((img) => {
+          const matchingChosen = chosen.filter(
+            (d) => d.sourceImageHash === img.imageHash
+          );
+          return {
+            imageHash: img.imageHash,
+            bookSource,
+            pageNumber: img.detectedPage ?? null,
+            fileName: img.name,
+            nodeId: matchingChosen[0]?.suggestedNodeId ?? chosen[0]?.suggestedNodeId ?? null,
+            mcqCount: matchingChosen.length || img.extractedCount || 0,
+          };
+        });
+
       const res = await fetch("/api/exams/mcqs", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -517,6 +742,7 @@ export function McqUploadBankTab({
             explanation: d.explanation ?? null,
             forceSave: Boolean(d.duplicateScore),
           })),
+          scannedPagesMeta,
         }),
       });
       const data = (await res.json()) as {
@@ -720,7 +946,6 @@ export function McqUploadBankTab({
         .filter(Boolean)
         .join(", ");
       setChapterMarkedMsg(`Marked Done in Syllabus: ${names}`);
-      setLastSavedNodeIds([]);
       await onRefresh();
     } finally {
       setMarkingChapterDone(false);
@@ -784,9 +1009,9 @@ export function McqUploadBankTab({
   }, [filteredBank]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       {/* Full-Width Zero-Storage Scanner: Supports Both Printed MCQs & Info-to-MCQ Pages */}
-      <section className="border-2 border-[#111111] bg-white p-4 sm:p-5">
+      <section className="rounded-xl border-2 border-[#111111] bg-white p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h2 className="text-sm font-bold uppercase tracking-wider text-[#111111]">
@@ -861,6 +1086,62 @@ export function McqUploadBankTab({
             </p>
           </button>
         </div>
+
+        {/* BCS Digest Page Coverage Map & Continue-Reading Strip */}
+        {(bcsCoverage.pages.length > 0 || bcsCoverage.todayCount > 0) && (
+          <div className="mt-4 rounded-xl border border-[#1E296B]/30 bg-[#FAF9F5] p-3.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="font-mono text-[11px] font-bold text-[#1E296B]">
+                BCS Digest Coverage: {bcsCoverage.pages.length} page
+                {bcsCoverage.pages.length === 1 ? "" : "s"} banked
+                {bcsCoverage.todayCount > 0
+                  ? ` • ${bcsCoverage.todayCount} today`
+                  : ""}
+                {bcsCoverage.maxPage > 0
+                  ? ` • Last: p.${bcsCoverage.maxPage} → Next: p.${bcsCoverage.maxPage + 1}`
+                  : ""}
+              </div>
+              {bcsCoverage.weakestNode && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onStartDrill(
+                      bcsCoverage.weakestNode!.nodeId,
+                      "smart_mix",
+                      undefined,
+                      `Weak Chapter: ${bcsCoverage.weakestNode!.title}`
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-md border border-[#DC2626] bg-[#FEF2F2] px-2.5 py-1 font-mono text-[10px] font-bold text-[#991B1B] hover:bg-[#FEE2E2]"
+                >
+                  Weak: {bcsCoverage.weakestNode.title} ({bcsCoverage.weakestNode.accuracy}%) • Drill →
+                </button>
+              )}
+            </div>
+            {bcsCoverage.pages.length > 0 && (
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {bcsCoverage.pages.slice(-14).map((p) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => {
+                      if (p.nodeId) setBankFilterNodeId(p.nodeId);
+                    }}
+                    title={`Scanned ${p.scannedDate} (${p.mcqCount} MCQs)`}
+                    className="rounded-md border border-[#16A34A]/50 bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-bold text-[#14532D] hover:border-[#111111]"
+                  >
+                    p.{p.pageNumber} ✓ ({p.mcqCount})
+                  </button>
+                ))}
+                {bcsCoverage.pages.length > 14 && (
+                  <span className="px-1.5 py-0.5 font-mono text-[10px] text-[#555555]">
+                    +{bcsCoverage.pages.length - 14} earlier
+                  </span>
+                )}
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Camera + Multi-Screenshot Dropzone */}
         <div className="mt-4 border-2 border-dashed border-[#111111] bg-[#FBFBF8] p-4">
@@ -976,6 +1257,16 @@ export function McqUploadBankTab({
                         Reading…
                       </div>
                     )}
+                    {img.status === "skipped_duplicate" && img.alreadyScannedRecord && (
+                      <div className="absolute inset-x-1.5 bottom-1.5 rounded border border-[#D97706] bg-[#FFFBEB]/95 px-2 py-1 font-mono text-[10px] font-bold text-[#92400E]">
+                        Already Scanned (
+                        {img.alreadyScannedRecord.pageNumber
+                          ? `p.${img.alreadyScannedRecord.pageNumber}`
+                          : img.alreadyScannedRecord.scannedDate}
+                        {" • "}
+                        {img.alreadyScannedRecord.mcqCount} MCQs) — 0 API calls
+                      </div>
+                    )}
                     {img.status === "done" && (
                       <div className="absolute bottom-1 right-1 border border-[#111111] bg-[#DCFCE7] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#14532D]">
                         ✓ {img.extractedCount}{" "}
@@ -994,7 +1285,29 @@ export function McqUploadBankTab({
                     )}
                   </div>
 
-                  <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  {img.pageAlreadyScannedWarning && (
+                    <div className="mt-2 rounded border border-[#D97706] bg-[#FFFBEB] px-2 py-1 font-mono text-[10px] font-semibold text-[#92400E]">
+                      p.{img.pageAlreadyScannedWarning.pageNumber} was scanned on{" "}
+                      {img.pageAlreadyScannedWarning.scannedDate} — repeats auto-unchecked
+                    </div>
+                  )}
+
+                  <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
+                    {img.status === "skipped_duplicate" && (
+                      <button
+                        type="button"
+                        disabled={extracting}
+                        onClick={() =>
+                          updateQueuedImage(img.id, {
+                            status: "queued",
+                            allowRescan: true,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 rounded-md border border-[#D97706] bg-[#FFFBEB] px-2.5 py-1.5 font-mono text-[11px] font-bold text-[#92400E] hover:bg-[#FEF3C7]"
+                      >
+                        Force Re-scan
+                      </button>
+                    )}
                     <button
                       type="button"
                       disabled={extracting}
@@ -1007,7 +1320,7 @@ export function McqUploadBankTab({
                             | 270),
                         })
                       }
-                      className="inline-flex items-center gap-1 border border-[#D4D4CE] bg-white px-2 py-1 font-mono text-[10px] font-semibold text-[#111111] hover:border-[#111111]"
+                      className="inline-flex items-center gap-1 rounded-md border border-[#D4D4CE] bg-white px-2.5 py-1.5 font-mono text-[11px] font-semibold text-[#111111] hover:border-[#111111]"
                     >
                       <RotateCw className="h-3 w-3" />
                       {img.rotation}°
@@ -1020,7 +1333,7 @@ export function McqUploadBankTab({
                           enhanceContrast: !img.enhanceContrast,
                         })
                       }
-                      className={`inline-flex items-center gap-1 border px-2 py-1 font-mono text-[10px] font-semibold ${
+                      className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 font-mono text-[11px] font-semibold ${
                         img.enhanceContrast
                           ? "border-[#111111] bg-[#111111] text-white"
                           : "border-[#D4D4CE] bg-white text-[#111111] hover:border-[#111111]"
@@ -1037,7 +1350,7 @@ export function McqUploadBankTab({
                           trimMargins: !img.trimMargins,
                         })
                       }
-                      className={`inline-flex items-center gap-1 border px-2 py-1 font-mono text-[10px] font-semibold ${
+                      className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1.5 font-mono text-[11px] font-semibold ${
                         img.trimMargins
                           ? "border-[#111111] bg-[#FACC15] text-[#111111]"
                           : "border-[#D4D4CE] bg-white text-[#111111] hover:border-[#111111]"
@@ -1050,14 +1363,14 @@ export function McqUploadBankTab({
 
                   {/* Optional secondary Hard/Trap Drill Generator */}
                   {img.status === "done" && (
-                    <div className="mt-2 flex gap-1.5 border-t border-[#ECECE6] pt-2">
+                    <div className="mt-2.5 flex border-t border-[#ECECE6] pt-2.5">
                       <button
                         type="button"
                         disabled={extracting}
                         onClick={() => handleGenerateMoreForPage(img, 5)}
-                        className="inline-flex flex-1 items-center justify-center gap-1 border border-[#D4D4CE] bg-[#FEF9C3] py-1 font-mono text-[10px] font-bold text-[#111111] hover:border-[#111111] hover:bg-[#FACC15] disabled:opacity-50"
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#D97706] bg-[#FFFBEB] px-3 py-2 font-mono text-[11px] font-bold text-[#92400E] transition-colors hover:bg-[#FEF3C7] disabled:opacity-50"
                       >
-                        <PlusCircle className="h-3 w-3" />
+                        <PlusCircle className="h-3.5 w-3.5" />
                         +5 Hard/Trap Qs from Info
                       </button>
                     </div>
@@ -1085,9 +1398,26 @@ export function McqUploadBankTab({
               {lastSavedIds.length > 0 && (
                 <button
                   type="button"
+                  onClick={() =>
+                    onStartDrill(
+                      lastSavedNodeIds[0] ?? null,
+                      "all",
+                      lastSavedIds,
+                      `Just Saved Page (${lastSavedIds.length} Qs)`
+                    )
+                  }
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#111111] bg-[#16A34A] px-3 py-1.5 font-mono text-[11px] font-bold text-white hover:bg-[#15803D]"
+                >
+                  <Play className="h-3.5 w-3.5" />
+                  Give Exam on These {lastSavedIds.length} Qs →
+                </button>
+              )}
+              {lastSavedIds.length > 0 && (
+                <button
+                  type="button"
                   onClick={handleBatchParallelSaved}
                   disabled={enrichingBatch}
-                  className="inline-flex items-center gap-1.5 border border-[#1E296B] bg-[#1E296B] px-2.5 py-1 font-mono text-[11px] font-bold text-white hover:bg-[#172054] disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#1E296B] bg-[#1E296B] px-2.5 py-1.5 font-mono text-[11px] font-bold text-white hover:bg-[#172054] disabled:opacity-60"
                 >
                   <GitBranch className="h-3.5 w-3.5 text-[#FACC15]" />
                   {enrichingBatch && enrichProgress
@@ -1100,7 +1430,7 @@ export function McqUploadBankTab({
                   type="button"
                   onClick={handleMarkChaptersRead}
                   disabled={markingChapterDone}
-                  className="inline-flex items-center gap-1.5 border border-[#111111] bg-[#FACC15] px-2.5 py-1 font-mono text-[11px] font-bold text-[#111111] hover:bg-[#FDE047] disabled:opacity-60"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[#111111] bg-[#FACC15] px-2.5 py-1.5 font-mono text-[11px] font-bold text-[#111111] hover:bg-[#FDE047] disabled:opacity-60"
                 >
                   {markingChapterDone ? (
                     <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1131,17 +1461,17 @@ export function McqUploadBankTab({
 
       {/* Extracted & Generated Drafts Staging Area */}
       {drafts.length > 0 && (
-        <section className="border-2 border-[#111111] bg-[#FBFBF8] p-4 sm:p-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#111111] pb-3">
+        <section className="rounded-xl border-2 border-[#111111] bg-[#FAF9F5] p-4 sm:p-6">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#DFDDD2] pb-3.5">
             <div>
-              <h3 className="text-sm font-bold uppercase tracking-wider text-[#111111]">
+              <h3 className="text-sm sm:text-base font-bold uppercase tracking-wider text-[#111111]">
                 Review Ready MCQs ({selectedDraftIds.size}/{drafts.length} Selected)
               </h3>
-              <p className="font-mono text-[11px] text-[#555555]">
+              <p className="mt-0.5 font-mono text-[11px] text-[#555555]">
                 Auto-routed via page number / AI topic. Near-duplicates are unchecked automatically.
               </p>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => {
@@ -1149,7 +1479,7 @@ export function McqUploadBankTab({
                   setSelectedDraftIds(new Set());
                   releaseAllImages();
                 }}
-                className="border border-[#111111] bg-white px-2.5 py-1.5 font-mono text-xs font-semibold text-[#111111]"
+                className="rounded-lg border border-[#111111] bg-white px-3 py-2 font-mono text-xs font-semibold text-[#111111] hover:bg-[#F4F4EE]"
               >
                 Clear All
               </button>
@@ -1157,7 +1487,7 @@ export function McqUploadBankTab({
                 type="button"
                 onClick={handleSaveSelectedDrafts}
                 disabled={savingDrafts || selectedDraftIds.size === 0}
-                className="inline-flex items-center gap-1.5 border border-[#111111] bg-[#16A34A] px-3.5 py-1.5 text-xs font-bold text-white hover:bg-[#15803D] disabled:opacity-50"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#111111] bg-[#16A34A] px-4 py-2 text-xs font-bold text-white hover:bg-[#15803D] disabled:opacity-50"
               >
                 {savingDrafts ? (
                   <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -1169,7 +1499,7 @@ export function McqUploadBankTab({
             </div>
           </div>
 
-          <div className="mt-3 space-y-3">
+          <div className="mt-4 space-y-4">
             {drafts.map((d, idx) => {
               const checked = selectedDraftIds.has(d.tempId);
               const isDup = Boolean(d.duplicateScore);
@@ -1179,13 +1509,13 @@ export function McqUploadBankTab({
               return (
                 <div
                   key={d.tempId}
-                  className={`rounded-xl border-2 p-3.5 ${
+                  className={`rounded-xl border-2 p-4 sm:p-5 space-y-3.5 shadow-sm ${
                     isDup
                       ? "border-[#D97706] bg-[#FFFBEB]"
                       : "border-[#1E296B] bg-white"
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
                     <label className="inline-flex cursor-pointer flex-wrap items-center gap-1.5 font-mono text-[11px] font-bold text-[#111111]">
                       <input
                         type="checkbox"
@@ -1206,7 +1536,7 @@ export function McqUploadBankTab({
                           : `CORE #${idx + 1}`}
                       </span>
                       <span
-                        className={`rounded border px-1.5 py-0.5 text-[10px] font-bold ${
+                        className={`rounded-md border px-2 py-0.5 text-[10px] font-bold ${
                           d.yieldTier === "must_know"
                             ? "border-[#B45309] bg-[#FEF3C7] text-[#92400E]"
                             : "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]"
@@ -1215,18 +1545,24 @@ export function McqUploadBankTab({
                         {d.yieldTier === "must_know" ? "MUST-KNOW" : "HIGH-YIELD"}
                       </span>
                       {(d.examTag || d.referenceSource) && (
-                        <span className="rounded-full border border-[#B45309] bg-[#FFFBEB] px-2 py-0.5 text-[10px] font-bold text-[#9A3412] font-bangla">
+                        <span className="rounded-full border border-[#B45309] bg-[#FFFBEB] px-2.5 py-0.5 text-[10px] font-bold text-[#9A3412] font-bangla">
                           {d.examTag || d.referenceSource}
                         </span>
                       )}
                       {d.suggestedReason && (
-                        <span className="rounded border border-[#16A34A] bg-[#DCFCE7] px-1.5 py-0.5 text-[10px] text-[#14532D]">
+                        <span className="rounded-md border border-[#16A34A] bg-[#DCFCE7] px-2 py-0.5 text-[10px] text-[#14532D]">
                           {d.suggestedReason}
                         </span>
                       )}
                       {isDup && (
-                        <span className="rounded border border-[#D97706] bg-[#FEF3C7] px-1.5 py-0.5 text-[10px] text-[#92400E]">
-                          Possible Duplicate ({Math.round((d.duplicateScore ?? 0) * 100)}%)
+                        <span className="rounded-md border border-[#D97706] bg-[#FEF3C7] px-2 py-0.5 text-[10px] font-bold text-[#92400E]">
+                          {d.duplicateReason === "exact"
+                            ? "Exact Repeat"
+                            : d.duplicateReason === "same_answer_paraphrase"
+                              ? "Paraphrase Dup"
+                              : d.duplicateReason === "same_source_fact"
+                                ? "Same Fact Dup"
+                                : `Similar ${Math.round((d.duplicateScore ?? 0) * 100)}%`}
                         </span>
                       )}
                     </label>
@@ -1242,7 +1578,7 @@ export function McqUploadBankTab({
                           )
                         )
                       }
-                      className="max-w-sm border border-[#1E296B] bg-white px-2 py-1 font-mono text-[11px] text-[#111111]"
+                      className="w-full sm:w-auto sm:max-w-md rounded-lg border border-[#1E296B] bg-white px-2.5 py-1.5 font-mono text-[11px] text-[#111111]"
                     >
                       {topicOptions.map((t) => (
                         <option key={t.id} value={t.id}>
@@ -1254,7 +1590,7 @@ export function McqUploadBankTab({
                   </div>
 
                   <p
-                    className={`mt-2.5 text-sm font-bold text-[#111111] ${
+                    className={`text-[15px] sm:text-[17px] font-bold leading-relaxed text-[#111111] ${
                       isBn ? "font-bangla" : ""
                     }`}
                   >
@@ -1262,7 +1598,7 @@ export function McqUploadBankTab({
                   </p>
 
                   <div
-                    className={`mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-4 ${
+                    className={`grid grid-cols-1 sm:grid-cols-2 gap-2.5 ${
                       isBn ? "font-bangla" : ""
                     }`}
                   >
@@ -1281,14 +1617,14 @@ export function McqUploadBankTab({
                               )
                             )
                           }
-                          className={`flex items-center gap-2 rounded-lg border px-2.5 py-1.5 text-left text-xs ${
+                          className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left text-[13.5px] sm:text-sm leading-snug transition-colors ${
                             isCorrect
                               ? "border-[#16A34A] bg-[#DCFCE7] font-bold text-[#14532D]"
                               : "border-[#E5E5E0] bg-[#FAF9F5] text-[#111111] hover:border-[#1E296B]"
                           }`}
                         >
                           <span
-                            className={`inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border text-[10px] font-bold ${
+                            className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
                               isCorrect
                                 ? "border-[#16A34A] bg-[#16A34A] text-white"
                                 : "border-[#1E296B] bg-white text-[#1E296B]"
@@ -1305,31 +1641,36 @@ export function McqUploadBankTab({
                   {/* Draft Explanation + All 3 Wrong Options Preview */}
                   {(d.explanation || d.bookSolutionMd || d.referenceSource) && (
                     <div
-                      className={`mt-2.5 space-y-1.5 rounded-lg border border-[#E4E2D8] bg-[#F3F2EC] p-2.5 text-xs ${
+                      className={`space-y-2.5 rounded-xl border border-[#DFDDD2] bg-[#F3F2EC] p-3.5 sm:p-4 text-[13px] sm:text-sm leading-[1.7] ${
                         isBn ? "font-bangla" : ""
                       }`}
                     >
-                      <p className="text-[#111111]">
+                      <p className="text-[#1F2937]">
                         <span className="font-bold text-[#9A3412]">ব্যাখ্যা: </span>
                         {d.explanation?.concept || d.bookSolutionMd}
-                        {d.referenceSource && (
-                          <span className="ml-2 inline-block rounded border border-[#E2D9C8] bg-[#FFFBEB] px-1.5 py-0.5 text-[10px] font-semibold text-[#9A3412]">
+                      </p>
+
+                      {d.referenceSource && (
+                        <div>
+                          <span className="inline-block rounded-md border border-[#E2D9C8] bg-[#FFFBEB] px-2.5 py-0.5 text-[11px] font-semibold text-[#9A3412]">
                             Ref: {d.referenceSource}
                           </span>
-                        )}
-                      </p>
+                        </div>
+                      )}
+
                       {d.explanation?.whyOthersWrong && (
-                        <div className="grid gap-1 sm:grid-cols-3 text-[11px] text-[#3F3F46]">
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 border-t border-[#E4E2D8] pt-2.5 text-xs leading-relaxed text-[#374151]">
                           {wrongKeys.map((wk) => {
                             const reason = d.explanation?.whyOthersWrong?.[wk];
                             if (!reason) return null;
                             return (
                               <div
                                 key={`${d.tempId}-${wk}`}
-                                className="rounded border border-[#E4E2D8] bg-white px-2 py-1"
+                                className="rounded-lg border border-[#FECACA]/70 bg-[#FFFBFB] px-3 py-2.5"
                               >
                                 <span className="font-bold text-[#B91C1C]">
-                                  {formatOptionLabel(wk, d.language)}) {d.options[wk]}:{" "}
+                                  {formatOptionLabel(wk, d.language)}){" "}
+                                  {cleanOptionHeading(d.options[wk])}:{" "}
                                 </span>
                                 <span>{reason}</span>
                               </div>
@@ -1347,14 +1688,14 @@ export function McqUploadBankTab({
       )}
 
       {/* Saved MCQ Bank — প্যারালাল ইউনিভার্স Editorial Sheet */}
-      <section className="border-2 border-[#1E296B] bg-white p-4 sm:p-5">
-        <div className="border-b-2 border-[#1E296B] pb-3">
-          <div className="flex flex-wrap items-end justify-between gap-2">
+      <section className="rounded-xl border-2 border-[#1E296B] bg-white p-4 sm:p-6">
+        <div className="border-b-2 border-[#1E296B] pb-4">
+          <div className="flex flex-wrap items-end justify-between gap-3">
             <div>
               <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#9A3412]">
                 SURESHOT LAST HOUR REVISION BANK
               </div>
-              <h3 className="font-bangla text-xl font-extrabold text-[#1E296B]">
+              <h3 className="font-bangla text-xl sm:text-2xl font-extrabold text-[#1E296B]">
                 প্যারালাল ইউনিভার্স{" "}
                 <span className="font-mono text-xs font-bold text-[#52525B]">
                   ({groupedBank.length} Clusters · {filteredBank.length} Total MCQs)
@@ -1366,7 +1707,7 @@ export function McqUploadBankTab({
               <button
                 type="button"
                 onClick={() => setHideBankAnswers((v) => !v)}
-                className={`inline-flex items-center gap-1.5 border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
+                className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-2 font-mono text-[11px] font-bold ${
                   hideBankAnswers
                     ? "border-[#111111] bg-[#FACC15] text-[#111111]"
                     : "border-[#1E296B] bg-[#FAF9F5] text-[#1E296B]"
@@ -1382,8 +1723,8 @@ export function McqUploadBankTab({
             </div>
           </div>
 
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-1 font-mono text-[10px]">
+          <div className="mt-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
               {(
                 [
                   { id: "all", label: `All (${mcqs.length})` },
@@ -1398,7 +1739,7 @@ export function McqUploadBankTab({
                   key={f.id}
                   type="button"
                   onClick={() => setBankSourceFilter(f.id)}
-                  className={`border px-2 py-0.5 font-bold ${
+                  className={`rounded-md border px-2.5 py-1 font-bold ${
                     bankSourceFilter === f.id
                       ? "border-[#1E296B] bg-[#1E296B] text-white"
                       : "border-[#D4D4CE] bg-[#FAF9F5] text-[#111111]"
@@ -1409,11 +1750,11 @@ export function McqUploadBankTab({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
               <select
                 value={bankFilterNodeId}
                 onChange={(e) => setBankFilterNodeId(e.target.value)}
-                className="max-w-[260px] border border-[#1E296B] bg-white px-2.5 py-1.5 font-mono text-xs text-[#111111]"
+                className="w-full sm:w-auto sm:max-w-[260px] rounded-lg border border-[#1E296B] bg-white px-2.5 py-2 font-mono text-xs text-[#111111]"
               >
                 <option value="all">All Topics ({mcqs.length})</option>
                 {topicOptions
@@ -1425,14 +1766,14 @@ export function McqUploadBankTab({
                   ))}
               </select>
 
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-[#666666]" />
+              <div className="relative w-full sm:w-56">
+                <Search className="pointer-events-none absolute left-2.5 top-2.5 h-3.5 w-3.5 text-[#666666]" />
                 <input
                   type="text"
                   value={bankSearch}
                   onChange={(e) => setBankSearch(e.target.value)}
                   placeholder="Search MCQs or ref…"
-                  className="w-44 border border-[#1E296B] bg-white py-1.5 pl-8 pr-2.5 font-mono text-xs text-[#111111] sm:w-56"
+                  className="w-full rounded-lg border border-[#1E296B] bg-white py-2 pl-8 pr-2.5 font-mono text-xs text-[#111111]"
                 />
               </div>
             </div>
@@ -1444,7 +1785,7 @@ export function McqUploadBankTab({
             No MCQs match this filter. Upload a printed MCQ page, digest info page, or mixed page above.
           </div>
         ) : (
-          <div className="mt-4 space-y-4">
+          <div className="mt-5 space-y-5">
             {groupedBank.slice(0, 50).map(({ core, parallels }, idx) => (
               <ParallelMcqGroupCard
                 key={core.id}

@@ -1,13 +1,20 @@
 import { NextRequest, NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { syllabusMcqs, syllabusNodes } from "@/db/schema";
+import {
+  scannedBookPages,
+  syllabusMcqs,
+  syllabusNodes,
+  userSettings,
+} from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
+import { getLogicalDateString } from "@/lib/utils";
 import { computeQuestionHash } from "@/lib/exams/gemini";
 import {
-  computeTextSimilarity,
   detectLanguage,
+  evaluateMcqDuplicate,
   normalizeOptionKey,
+  type DuplicateCompareTarget,
   type McqExplanationDTO,
   type McqYieldTier,
   type OptionKey,
@@ -30,6 +37,15 @@ interface SaveMcqInput {
   forceSave?: boolean;
 }
 
+interface ScannedPageMetaInput {
+  imageHash: string;
+  bookSource?: "bcs_digest" | "other_book";
+  pageNumber?: number | null;
+  fileName?: string | null;
+  nodeId?: string | null;
+  mcqCount?: number;
+}
+
 export async function POST(request: NextRequest) {
   const owner = await getApiOwner();
   if (!owner) {
@@ -37,9 +53,18 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    const body = (await request.json()) as { items?: SaveMcqInput[] };
+    const body = (await request.json()) as {
+      items?: SaveMcqInput[];
+      scannedPagesMeta?: ScannedPageMetaInput[];
+    };
     const items = Array.isArray(body.items) ? body.items : [];
-    if (items.length === 0) {
+    const scannedPagesMeta = Array.isArray(body.scannedPagesMeta)
+      ? body.scannedPagesMeta.filter(
+          (p) => typeof p?.imageHash === "string" && p.imageHash.trim().length > 0
+        )
+      : [];
+
+    if (items.length === 0 && scannedPagesMeta.length === 0) {
       return NextResponse.json(
         { error: "No MCQs provided to save." },
         { status: 400 }
@@ -47,24 +72,30 @@ export async function POST(request: NextRequest) {
     }
 
     const nodeIds = Array.from(new Set(items.map((i) => i.nodeId).filter(Boolean)));
-    const validNodes = await db
-      .select({ id: syllabusNodes.id })
-      .from(syllabusNodes)
-      .where(
-        and(
-          eq(syllabusNodes.userId, owner.userId),
-          inArray(syllabusNodes.id, nodeIds)
-        )
-      );
+    const validNodes =
+      nodeIds.length > 0
+        ? await db
+            .select({ id: syllabusNodes.id })
+            .from(syllabusNodes)
+            .where(
+              and(
+                eq(syllabusNodes.userId, owner.userId),
+                inArray(syllabusNodes.id, nodeIds)
+              )
+            )
+        : [];
     const validSet = new Set(validNodes.map((n) => n.id));
 
-    // Load existing questions in target nodes for fuzzy duplicate guard (>= 90% similarity)
+    // Layer 4 Guard: Load existing questions + correct answer + source fact per node
     const existingRows =
       nodeIds.length > 0
         ? await db
             .select({
               nodeId: syllabusMcqs.nodeId,
               questionText: syllabusMcqs.questionText,
+              optionsJson: syllabusMcqs.optionsJson,
+              correctOption: syllabusMcqs.correctOption,
+              bookSolutionMd: syllabusMcqs.bookSolutionMd,
             })
             .from(syllabusMcqs)
             .where(
@@ -74,10 +105,15 @@ export async function POST(request: NextRequest) {
               )
             )
         : [];
-    const existingByNode = new Map<string, string[]>();
+    const existingByNode = new Map<string, DuplicateCompareTarget[]>();
     for (const row of existingRows) {
       const list = existingByNode.get(row.nodeId) ?? [];
-      list.push(row.questionText);
+      list.push({
+        questionText: row.questionText,
+        correctAnswerText:
+          row.optionsJson?.[row.correctOption as OptionKey] ?? null,
+        bookSolutionMd: row.bookSolutionMd ?? null,
+      });
       existingByNode.set(row.nodeId, list);
     }
 
@@ -93,24 +129,30 @@ export async function POST(request: NextRequest) {
         continue;
       }
 
-      if (!item.forceSave) {
-        const nodeExisting = existingByNode.get(item.nodeId) ?? [];
-        const isFuzzyDup = nodeExisting.some(
-          (ex) => computeTextSimilarity(qText, ex) >= 0.9
-        );
-        if (isFuzzyDup) {
-          skipped += 1;
-          fuzzySkipped += 1;
-          continue;
-        }
-      }
-
       const opts: Record<OptionKey, string> = {
         a: (item.options?.a ?? "").trim(),
         b: (item.options?.b ?? "").trim(),
         c: (item.options?.c ?? "").trim(),
         d: (item.options?.d ?? "").trim(),
       };
+      const correctOpt = normalizeOptionKey(item.correctOption);
+
+      if (!item.forceSave) {
+        const nodeExisting = existingByNode.get(item.nodeId) ?? [];
+        const dup = evaluateMcqDuplicate(
+          {
+            questionText: qText,
+            correctAnswerText: opts[correctOpt],
+            bookSolutionMd: item.bookSolutionMd ?? null,
+          },
+          nodeExisting
+        );
+        if (dup.isDuplicate) {
+          skipped += 1;
+          fuzzySkipped += 1;
+          continue;
+        }
+      }
 
       const hash = computeQuestionHash(qText);
       const lang =
@@ -133,7 +175,7 @@ export async function POST(request: NextRequest) {
           language: lang,
           questionText: qText,
           optionsJson: opts,
-          correctOption: normalizeOptionKey(item.correctOption),
+          correctOption: correctOpt,
           examTag: item.examTag?.trim() || null,
           referenceSource: item.referenceSource?.trim() || null,
           bookSolutionMd: item.bookSolutionMd?.trim() || null,
@@ -153,10 +195,66 @@ export async function POST(request: NextRequest) {
         inserted += 1;
         insertedIds.push(res[0].id);
         const list = existingByNode.get(item.nodeId) ?? [];
-        list.push(qText);
+        list.push({
+          questionText: qText,
+          correctAnswerText: opts[correctOpt],
+          bookSolutionMd: item.bookSolutionMd ?? null,
+        });
         existingByNode.set(item.nodeId, list);
       } else {
         skipped += 1;
+      }
+    }
+
+    // Record scanned book page hashes & footer page numbers in ledger
+    if (scannedPagesMeta.length > 0) {
+      const [settings] = await db
+        .select({
+          timezone: userSettings.timezone,
+          dayCutoffHour: userSettings.dayCutoffHour,
+        })
+        .from(userSettings)
+        .where(eq(userSettings.userId, owner.userId))
+        .limit(1);
+
+      const todayLogical = getLogicalDateString(
+        settings?.timezone ?? "Asia/Dhaka",
+        settings?.dayCutoffHour ?? 4
+      );
+      const now = new Date();
+
+      for (const meta of scannedPagesMeta) {
+        const cleanHash = meta.imageHash.trim().slice(0, 128);
+        if (!cleanHash) continue;
+        const pageNum =
+          typeof meta.pageNumber === "number" && Number.isFinite(meta.pageNumber)
+            ? Math.round(meta.pageNumber)
+            : null;
+        const resolvedNodeId =
+          meta.nodeId && validSet.has(meta.nodeId) ? meta.nodeId : null;
+
+        await db
+          .insert(scannedBookPages)
+          .values({
+            userId: owner.userId,
+            bookSource: meta.bookSource === "other_book" ? "other_book" : "bcs_digest",
+            pageNumber: pageNum,
+            imageHash: cleanHash,
+            fileName: meta.fileName?.trim().slice(0, 200) || null,
+            nodeId: resolvedNodeId,
+            mcqCount: Math.max(0, Math.round(Number(meta.mcqCount) || 0)),
+            scannedDate: todayLogical,
+          })
+          .onConflictDoUpdate({
+            target: [scannedBookPages.userId, scannedBookPages.imageHash],
+            set: {
+              pageNumber: pageNum,
+              nodeId: resolvedNodeId,
+              mcqCount: Math.max(0, Math.round(Number(meta.mcqCount) || 0)),
+              scannedDate: todayLogical,
+              updatedAt: now,
+            },
+          });
       }
     }
 

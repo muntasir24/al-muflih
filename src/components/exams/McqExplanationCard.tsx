@@ -58,7 +58,7 @@ export function McqExplanationCard({
         : "Book + AI Verified";
 
   return (
-    <div className="mt-3 p-3.5 bg-[#FBFBF8] border-1.5 border-[#111111] space-y-3 text-xs leading-relaxed font-bangla">
+    <div className="mt-3 rounded-xl border-1.5 border-[#111111] bg-[#FBFBF8] p-4 sm:p-5 space-y-3.5 text-[13px] sm:text-sm leading-[1.7] font-bangla">
       {(referenceSource || explanation?.verificationMode) && (
         <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 border-b border-[#E4E4DF]">
           {referenceSource ? (
@@ -179,17 +179,18 @@ export function McqExplanationCard({
                   ? "কেন বাকি উত্তরগুলো হলো না (৩৬০° বিশ্লেষণ)"
                   : "Why Other Options Are Wrong (360° Dissection)"}
               </div>
-              <div className="space-y-1">
+              <div className="space-y-2">
                 {wrongKeys.map((k) => {
                   const reason = explanation.whyOthersWrong?.[k];
                   if (!reason) return null;
+                  const cleanOpt = options[k].trim().replace(/[.:।\s]+$/, "");
                   return (
                     <div
                       key={k}
-                      className="p-2 bg-white border border-[#E4E4DF] text-[#27272A]"
+                      className="rounded-lg border border-[#FECACA]/70 bg-[#FFFBFB] p-2.5 sm:p-3 text-xs leading-relaxed text-[#27272A]"
                     >
                       <span className="font-mono font-bold text-[#B91C1C] mr-1.5">
-                        ({formatOptionLabel(k, language)}) {options[k]}:
+                        ({formatOptionLabel(k, language)}) {cleanOpt}:
                       </span>
                       <span>{reason}</span>
                     </div>

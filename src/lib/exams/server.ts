@@ -3,6 +3,7 @@ import { db } from "@/db";
 import {
   geminiApiUsageLogs,
   mcqExamAttempts,
+  scannedBookPages,
   syllabusMcqs,
   syllabusNodes,
 } from "@/db/schema";
@@ -19,6 +20,7 @@ import {
   type MistakeReason,
   type MonthlyApiUsageDTO,
   type OptionKey,
+  type ScannedBookPageDTO,
   type SyllabusMcqDTO,
   type WeakTopicSummaryDTO,
 } from "./types";
@@ -34,7 +36,7 @@ export async function loadExamsWorkspace(
   await ensureSixRootSubjects(userId);
   const monthKey = getCurrentMonthKey(todayLogical);
 
-  const [nodeRows, mcqRows, attemptRows, usageRows] = await Promise.all([
+  const [nodeRows, mcqRows, attemptRows, usageRows, scannedPageRows] = await Promise.all([
     db
       .select({
         id: syllabusNodes.id,
@@ -70,6 +72,11 @@ export async function loadExamsWorkspace(
           eq(geminiApiUsageLogs.monthKey, monthKey)
         )
       ),
+    db
+      .select()
+      .from(scannedBookPages)
+      .where(eq(scannedBookPages.userId, userId))
+      .orderBy(desc(scannedBookPages.createdAt)),
   ]);
 
   const mcqCountByNode = new Map<string, number>();
@@ -237,6 +244,18 @@ export async function loadExamsWorkspace(
     totalOutputTokens,
   };
 
+  const scannedPages: ScannedBookPageDTO[] = scannedPageRows.map((p) => ({
+    id: p.id,
+    bookSource: p.bookSource === "other_book" ? "other_book" : "bcs_digest",
+    pageNumber: p.pageNumber ?? null,
+    imageHash: p.imageHash,
+    fileName: p.fileName ?? null,
+    nodeId: p.nodeId ?? null,
+    mcqCount: p.mcqCount,
+    scannedDate: p.scannedDate,
+    createdAt: p.createdAt.toISOString(),
+  }));
+
   const nowMs = Date.now();
   const dueTodayCount = mcqs.filter((m) =>
     isDueForReview(m.nextReviewAt, m.mistakeWeight, nowMs)
@@ -249,6 +268,7 @@ export async function loadExamsWorkspace(
     attempts,
     weakTopics,
     apiUsage,
+    scannedPages,
     dueTodayCount,
     keyStatus: getGeminiKeyStatus(),
   };

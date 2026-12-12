@@ -875,3 +875,33 @@ export const geminiApiUsageLogs = pgTable(
     index("gemini_usage_user_month_idx").on(table.userId, table.monthKey),
   ]
 );
+
+export const scannedBookPages = pgTable(
+  "scanned_book_pages",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    bookSource: text("book_source").notNull().default("bcs_digest"), // 'bcs_digest' | 'other_book'
+    pageNumber: integer("page_number"),
+    imageHash: text("image_hash").notNull(),
+    fileName: text("file_name"),
+    nodeId: uuid("node_id").references(() => syllabusNodes.id, {
+      onDelete: "set null",
+    }),
+    mcqCount: integer("mcq_count").notNull().default(0),
+    scannedDate: text("scanned_date").notNull(), // YYYY-MM-DD logical date
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("scanned_pages_user_hash_uidx").on(table.userId, table.imageHash),
+    index("scanned_pages_user_book_page_idx").on(
+      table.userId,
+      table.bookSource,
+      table.pageNumber
+    ),
+    index("scanned_pages_user_node_idx").on(table.userId, table.nodeId),
+  ]
+);

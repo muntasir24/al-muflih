@@ -34,6 +34,7 @@ export async function PATCH(
       mistakeWeight?: number;
       mistakeReason?: MistakeReason | null;
       markMastered?: boolean;
+      sendToMistakeVault?: boolean;
     };
 
     const [existing] = await db
@@ -84,13 +85,25 @@ export async function PATCH(
             : existing.bookSolutionMd,
         mistakeWeight: body.markMastered
           ? 0
-          : typeof body.mistakeWeight === "number"
-            ? Math.max(0, Math.round(body.mistakeWeight))
-            : existing.mistakeWeight,
-        srIntervalDays: body.markMastered ? 0 : existing.srIntervalDays,
-        nextReviewAt: body.markMastered ? null : existing.nextReviewAt,
-        mistakeReason:
-          body.mistakeReason !== undefined
+          : body.sendToMistakeVault
+            ? Math.max(3, existing.mistakeWeight + 3)
+            : typeof body.mistakeWeight === "number"
+              ? Math.max(0, Math.round(body.mistakeWeight))
+              : existing.mistakeWeight,
+        srIntervalDays: body.markMastered
+          ? 0
+          : body.sendToMistakeVault
+            ? 1
+            : existing.srIntervalDays,
+        nextReviewAt: body.markMastered
+          ? null
+          : body.sendToMistakeVault
+            ? new Date(Date.now() + 24 * 60 * 60 * 1000)
+            : existing.nextReviewAt,
+        lastMissedAt: body.sendToMistakeVault ? new Date() : existing.lastMissedAt,
+        mistakeReason: body.sendToMistakeVault
+          ? body.mistakeReason ?? existing.mistakeReason ?? "confused_options"
+          : body.mistakeReason !== undefined
             ? body.mistakeReason
             : existing.mistakeReason,
         updatedAt: new Date(),
