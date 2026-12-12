@@ -3,6 +3,7 @@ import { and, eq, gt, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import {
   syllabusHtmlFiles,
+  syllabusMcqs,
   syllabusNodes,
   syllabusYoutubeItems,
 } from "@/db/schema";
@@ -36,6 +37,7 @@ export async function rebuildDeptSyllabusForUser(userId: string): Promise<{
   inserted: number;
   preservedFiles: number;
   preservedYoutube: number;
+  preservedMcqs: number;
 }> {
   await ensureSixRootSubjects(userId);
 
@@ -74,10 +76,15 @@ export async function rebuildDeptSyllabusForUser(userId: string): Promise<{
   const oldChildren = existingDeptNodes.filter((n) => n.depth > 0);
   let preservedFiles = 0;
   let preservedYoutube = 0;
+  let preservedMcqs = 0;
+  const rescuedMcqs: Array<{ id: string; titleNorm: string }> = [];
   const now = new Date();
 
   if (oldChildren.length > 0) {
     const oldChildIds = oldChildren.map((n) => n.id);
+    const oldChildTitleNorm = new Map(
+      oldChildren.map((n) => [n.id, normalizeKey(n.title)])
+    );
 
     // Rescue any uploaded HTML files on old children by moving them to the Departmental root
     const attachedFiles = await db
@@ -118,6 +125,33 @@ export async function rebuildDeptSyllabusForUser(userId: string): Promise<{
         preservedYoutube += 1;
       } catch {
         // Ignore unique constraint collision if same video already on root
+      }
+    }
+
+    // Rescue any saved MCQs on old Departmental children by temporarily moving them to the Departmental root
+    const attachedMcqs = await db
+      .select({ id: syllabusMcqs.id, nodeId: syllabusMcqs.nodeId })
+      .from(syllabusMcqs)
+      .where(
+        and(
+          eq(syllabusMcqs.userId, userId),
+          inArray(syllabusMcqs.nodeId, oldChildIds)
+        )
+      );
+
+    for (const m of attachedMcqs) {
+      try {
+        await db
+          .update(syllabusMcqs)
+          .set({ nodeId: deptRoot.id, updatedAt: now })
+          .where(eq(syllabusMcqs.id, m.id));
+        preservedMcqs += 1;
+        rescuedMcqs.push({
+          id: m.id,
+          titleNorm: oldChildTitleNorm.get(m.nodeId) ?? "",
+        });
+      } catch {
+        // Ignore unique (userId, nodeId, questionHash) collision if already on root
       }
     }
 
@@ -201,6 +235,7 @@ export async function rebuildDeptSyllabusForUser(userId: string): Promise<{
   let inserted = 0;
   const sortedDepths = Array.from(rowsByDepth.keys()).sort((a, b) => a - b);
   const BATCH_SIZE = 100;
+  const newNodeByTitle = new Map<string, string>();
 
   for (const depth of sortedDepths) {
     const rows = rowsByDepth.get(depth) ?? [];
@@ -208,6 +243,26 @@ export async function rebuildDeptSyllabusForUser(userId: string): Promise<{
       const chunk = rows.slice(i, i + BATCH_SIZE);
       await db.insert(syllabusNodes).values(chunk);
       inserted += chunk.length;
+      for (const row of chunk) {
+        if (row.id) {
+          newNodeByTitle.set(normalizeKey(row.title), row.id);
+        }
+      }
+    }
+  }
+
+  // Re-attach rescued MCQs to matching new Departmental topic titles when present
+  for (const mcq of rescuedMcqs) {
+    if (!mcq.titleNorm) continue;
+    const targetNodeId = newNodeByTitle.get(mcq.titleNorm);
+    if (!targetNodeId) continue;
+    try {
+      await db
+        .update(syllabusMcqs)
+        .set({ nodeId: targetNodeId, updatedAt: now })
+        .where(eq(syllabusMcqs.id, mcq.id));
+    } catch {
+      // Leave safely on Departmental root if target already holds same questionHash
     }
   }
 
@@ -216,6 +271,7 @@ export async function rebuildDeptSyllabusForUser(userId: string): Promise<{
     inserted,
     preservedFiles,
     preservedYoutube,
+    preservedMcqs,
   };
 }
 

@@ -110,7 +110,7 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
   const handleSeedBcsSyllabus = useCallback(async () => {
     if (seedingBcs) return;
     const ok = window.confirm(
-      "Rebuild the unified Non-Departmental tree (Bangla, English, GK, Math, Academic) from the official 200-mark PSC Syllabus & বিসিএস প্রিলি ডাইজেস্ট?\n\nOld duplicate non-dept topics will be removed cleanly. Your 'Other Skill' folder and any uploaded HTML/YouTube files are preserved."
+      "Rebuild the unified Non-Departmental tree (Bangla, English, GK, Math, Academic) from the official 200-mark PSC Syllabus & বিসিএস প্রিলি ডাইজেস্ট?\n\nOld duplicate non-dept topics will be removed cleanly. Your 'Other Skill' folder, uploaded HTML/YouTube files, and saved MCQs are preserved."
     );
     if (!ok) return;
     setSeedingBcs(true);
@@ -128,14 +128,19 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
         inserted?: number;
         preservedFiles?: number;
         preservedYoutube?: number;
+        preservedMcqs?: number;
       };
       if (!res.ok) {
         throw new Error(data.error ?? "Failed to rebuild Non-Dept syllabus.");
       }
       setSelectedBranchId(null);
       await refreshWorkspace();
+      const mcqNote =
+        (data.preservedMcqs ?? 0) > 0
+          ? ` ${data.preservedMcqs} saved MCQ(s) preserved.`
+          : "";
       setNoticeBanner(
-        `Unified Non-Dept Tree rebuilt cleanly: ${data.removed ?? 0} old duplicates removed, ${data.inserted ?? 0} fresh chapters loaded.`
+        `Unified Non-Dept Tree rebuilt cleanly: ${data.removed ?? 0} old duplicates removed, ${data.inserted ?? 0} fresh chapters loaded.${mcqNote}`
       );
     } catch (err) {
       setErrorBanner(
@@ -149,7 +154,7 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
   const handleSeedDeptSyllabus = useCallback(async () => {
     if (seedingDept) return;
     const ok = window.confirm(
-      "Rebuild the Departmental (CSE / IT) tree from the unified exam blueprint (IT Topics + DU/BUET MSc + Assistant Programmer + Petrobangla AM)?\n\nYour Non-Dept (Bangla, English, GK, Math, Academic), 'Other Skill' folder, and any uploaded HTML/YouTube files are preserved."
+      "Rebuild the Departmental (CSE / IT) tree from the unified exam blueprint (IT Topics + DU/BUET MSc + Assistant Programmer + Petrobangla AM)?\n\nYour Non-Dept (Bangla, English, GK, Math, Academic), 'Other Skill' folder, uploaded HTML/YouTube files, and saved MCQs are preserved."
     );
     if (!ok) return;
     setSeedingDept(true);
@@ -167,14 +172,19 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
         inserted?: number;
         preservedFiles?: number;
         preservedYoutube?: number;
+        preservedMcqs?: number;
       };
       if (!res.ok) {
         throw new Error(data.error ?? "Failed to rebuild Departmental syllabus.");
       }
       setSelectedBranchId(null);
       await refreshWorkspace();
+      const mcqNote =
+        (data.preservedMcqs ?? 0) > 0
+          ? ` ${data.preservedMcqs} saved MCQ(s) preserved.`
+          : "";
       setNoticeBanner(
-        `Departmental Tree rebuilt cleanly: ${data.removed ?? 0} old nodes removed, ${data.inserted ?? 0} topics loaded.`
+        `Departmental Tree rebuilt cleanly: ${data.removed ?? 0} old nodes removed, ${data.inserted ?? 0} topics loaded.${mcqNote}`
       );
     } catch (err) {
       setErrorBanner(
@@ -642,6 +652,7 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
       <StudyRatingChart
         nodes={workspace.nodes}
         tasks={workspace.tasks}
+        examAttempts={workspace.examAttempts}
         scoringRules={workspace.scoringRules}
         todayLogical={workspace.todayLogical}
         selectedDate={selectedDate}
@@ -652,6 +663,7 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
       <StudyHeatmap
         nodes={workspace.nodes}
         tasks={workspace.tasks}
+        examAttempts={workspace.examAttempts}
         scoringRules={workspace.scoringRules}
         todayLogical={workspace.todayLogical}
         selectedDate={selectedDate}

@@ -25,13 +25,15 @@ import {
   normalizeScoringRules,
   type IbadahLogDTO,
 } from "@/lib/ibadah/types";
+import { isDueForReview } from "@/lib/exams/types";
 import { db } from "@/db";
 import {
   dailyActivityScores,
   dailyIbadahLogs,
   dailyStudyTasks,
-  exams,
+  mcqExamAttempts,
   syllabusHtmlFiles,
+  syllabusMcqs,
   syllabusNodes,
 } from "@/db/schema";
 import { SeedButton } from "./SeedButton";
@@ -53,7 +55,7 @@ export default async function DashboardPage() {
   );
   const historyStart = subtractDaysIso(todayLogical, 125);
 
-  const [todayIbadahRows, scoreRows, nodeCountRows, examCountRows, todayStudyTaskRows, htmlFileCountRows] =
+  const [todayIbadahRows, scoreRows, nodeCountRows, mcqRows, attemptCountRows, todayStudyTaskRows, htmlFileCountRows] =
     await Promise.all([
       db
         .select()
@@ -79,9 +81,16 @@ export default async function DashboardPage() {
         .from(syllabusNodes)
         .where(eq(syllabusNodes.userId, owner.userId)),
       db
+        .select({
+          mistakeWeight: syllabusMcqs.mistakeWeight,
+          nextReviewAt: syllabusMcqs.nextReviewAt,
+        })
+        .from(syllabusMcqs)
+        .where(eq(syllabusMcqs.userId, owner.userId)),
+      db
         .select({ value: count() })
-        .from(exams)
-        .where(eq(exams.userId, owner.userId)),
+        .from(mcqExamAttempts)
+        .where(eq(mcqExamAttempts.userId, owner.userId)),
       db
         .select({ isCompleted: dailyStudyTasks.isCompleted })
         .from(dailyStudyTasks)
@@ -98,7 +107,14 @@ export default async function DashboardPage() {
     ]);
 
   const nodeCount = Number(nodeCountRows[0]?.value ?? 0);
-  const examCount = Number(examCountRows[0]?.value ?? 0);
+  const mcqCount = mcqRows.length;
+  const dueTodayCount = mcqRows.filter((m) =>
+    isDueForReview(
+      m.nextReviewAt ? m.nextReviewAt.toISOString() : null,
+      m.mistakeWeight
+    )
+  ).length;
+  const attemptCount = Number(attemptCountRows[0]?.value ?? 0);
   const todayTasksTotal = todayStudyTaskRows.length;
   const todayTasksDone = todayStudyTaskRows.filter((t) => t.isCompleted).length;
   const htmlFileCount = Number(htmlFileCountRows[0]?.value ?? 0);
@@ -187,14 +203,14 @@ export default async function DashboardPage() {
     },
     {
       num: "03",
-      title: "Target Exams",
-      metric: String(examCount),
-      unit: "/exams",
-      subtitle: "Petrobangla · DU · M:N Sync",
-      desc: "Real-time SQL readiness calculation, marks weighting toggle, Mock Test log & SVAR Gantt chart (Phase 4).",
+      title: "AI MCQ & Exams",
+      metric: String(mcqCount),
+      unit: "/mcqs",
+      subtitle: `${attemptCount} Exams · ${dueTodayCount} Due Reviews · Free AI`,
+      desc: "AI book scanner (Free API), OMR exam runner, adaptive Mistake Vault & animated Visual Deep-Study.",
       href: "/exams",
       featured: false,
-      badge: null,
+      badge: "✓ LIVE • PHASE 4.5",
     },
     {
       num: "04",
@@ -221,7 +237,7 @@ export default async function DashboardPage() {
         </h1>
 
         <p className="mt-2 text-sm sm:text-base text-[#52525B]">
-          Phase 2 Daily Ibadah &amp; Phase 3 Syllabus Tree, HTML Notes, Target Chunks &amp; Study Rating Graph are live.
+          Phase 2 Ibadah, Phase 3 Syllabus Hub &amp; Phase 4.5 AI MCQ Bank &amp; OMR Exams are live.
         </p>
 
         <div className="mt-6 flex flex-wrap items-center justify-center gap-3">

@@ -4,6 +4,7 @@ import { db } from "@/db";
 import {
   dailyActivityScores,
   dailyStudyTasks,
+  mcqExamAttempts,
   syllabusChunks,
   syllabusHtmlFiles,
   syllabusYoutubeItems,
@@ -19,6 +20,7 @@ import {
   normalizeStudyScoringRules,
   SIX_ROOT_SUBJECTS,
   type DailyStudyTaskDTO,
+  type StudyExamAttemptSummaryDTO,
   type SyllabusChunkDTO,
   type SyllabusHtmlFileDTO,
   type SyllabusYoutubeItemDTO,
@@ -92,7 +94,7 @@ export async function loadSyllabusWorkspace(
   const historyStart = addDaysIso(todayLogical, -120);
   const tomorrowLogical = addDaysIso(todayLogical, 1);
 
-  const [nodeRows, chunkRows, fileRows, youtubeRows, taskRows, settingsRows] =
+  const [nodeRows, chunkRows, fileRows, youtubeRows, taskRows, attemptRows, settingsRows] =
     await Promise.all([
       db
         .select()
@@ -143,6 +145,24 @@ export async function loadSyllabusWorkspace(
           )
         )
         .orderBy(asc(dailyStudyTasks.sortOrder), asc(dailyStudyTasks.createdAt)),
+      db
+        .select({
+          id: mcqExamAttempts.id,
+          attemptDate: mcqExamAttempts.attemptDate,
+          scopeLabel: mcqExamAttempts.scopeLabel,
+          correctCount: mcqExamAttempts.correctCount,
+          totalQuestions: mcqExamAttempts.totalQuestions,
+          score: mcqExamAttempts.score,
+          maxScore: mcqExamAttempts.maxScore,
+        })
+        .from(mcqExamAttempts)
+        .where(
+          and(
+            eq(mcqExamAttempts.userId, userId),
+            gte(mcqExamAttempts.attemptDate, historyStart)
+          )
+        )
+        .orderBy(asc(mcqExamAttempts.createdAt)),
       db
         .select({ studyScoringRules: userSettings.studyScoringRules })
         .from(userSettings)
@@ -236,6 +256,16 @@ export async function loadSyllabusWorkspace(
     sortOrder: t.sortOrder,
   }));
 
+  const examAttempts: StudyExamAttemptSummaryDTO[] = attemptRows.map((a) => ({
+    id: a.id,
+    attemptDate: a.attemptDate,
+    scopeLabel: a.scopeLabel,
+    correctCount: a.correctCount,
+    totalQuestions: a.totalQuestions,
+    score: a.score,
+    maxScore: a.maxScore,
+  }));
+
   const scoringRules = normalizeStudyScoringRules(
     settingsRows[0]?.studyScoringRules
   );
@@ -245,6 +275,7 @@ export async function loadSyllabusWorkspace(
     tomorrowLogical,
     nodes,
     tasks,
+    examAttempts,
     scoringRules,
   };
 }
@@ -257,7 +288,7 @@ export async function syncDailyStudyScore(
   logDate: string,
   todayLogical: string
 ): Promise<void> {
-  const [dayTasks, dayChunks, dayTopics, dayFiles, settingsRows] =
+  const [dayTasks, dayChunks, dayTopics, dayFiles, dayExams, settingsRows] =
     await Promise.all([
       db
         .select()
@@ -309,6 +340,23 @@ export async function syncDailyStudyScore(
           )
         ),
       db
+        .select({
+          id: mcqExamAttempts.id,
+          attemptDate: mcqExamAttempts.attemptDate,
+          scopeLabel: mcqExamAttempts.scopeLabel,
+          correctCount: mcqExamAttempts.correctCount,
+          totalQuestions: mcqExamAttempts.totalQuestions,
+          score: mcqExamAttempts.score,
+          maxScore: mcqExamAttempts.maxScore,
+        })
+        .from(mcqExamAttempts)
+        .where(
+          and(
+            eq(mcqExamAttempts.userId, userId),
+            eq(mcqExamAttempts.attemptDate, logDate)
+          )
+        ),
+      db
         .select({ studyScoringRules: userSettings.studyScoringRules })
         .from(userSettings)
         .where(eq(userSettings.userId, userId))
@@ -347,6 +395,7 @@ export async function syncDailyStudyScore(
       uploadedDate: f.uploadedDate,
       createdAt: f.createdAt.toISOString(),
     })),
+    examAttemptsToday: dayExams,
     rules,
   });
 

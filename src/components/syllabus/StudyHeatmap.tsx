@@ -8,6 +8,7 @@ import {
 } from "@/lib/syllabus/scoring";
 import type {
   DailyStudyTaskDTO,
+  StudyExamAttemptSummaryDTO,
   StudyScoringRules,
   SyllabusNodeDTO,
 } from "@/lib/syllabus/types";
@@ -16,6 +17,7 @@ import { useUiLanguage } from "@/components/shell/LanguageProvider";
 interface StudyHeatmapProps {
   nodes: SyllabusNodeDTO[];
   tasks: DailyStudyTaskDTO[];
+  examAttempts?: StudyExamAttemptSummaryDTO[];
   scoringRules: StudyScoringRules;
   todayLogical: string;
   selectedDate: string;
@@ -33,6 +35,7 @@ const LEVEL_COLORS: Record<0 | 1 | 2 | 3 | 4, string> = {
 export function StudyHeatmap({
   nodes,
   tasks,
+  examAttempts = [],
   scoringRules,
   todayLogical,
   selectedDate,
@@ -45,10 +48,11 @@ export function StudyHeatmap({
       computeStudyHeatmapAndStreak({
         nodes,
         tasks,
+        examAttempts,
         rules: scoringRules,
         todayLogical,
       }),
-    [nodes, tasks, scoringRules, todayLogical]
+    [nodes, tasks, examAttempts, scoringRules, todayLogical]
   );
 
   const weeks = useMemo(() => {
@@ -131,7 +135,7 @@ export function StudyHeatmap({
                 const isSelected = cell.date === selectedDate;
                 const isToday = cell.date === todayLogical;
                 const title = info
-                  ? `${cell.date} • ${info.completedTasks}/${info.plannedTasks} todos • ${info.completedChunks} chunks • ${info.htmlUploads} HTML • +${info.netPoints} pts`
+                  ? `${cell.date} • ${info.completedTasks}/${info.plannedTasks} todos • ${info.completedChunks} chunks • ${info.htmlUploads} HTML • ${info.examAttempts} exams • +${info.netPoints} pts`
                   : `${cell.date} • No study logged`;
 
                 return (
@@ -164,7 +168,8 @@ export function StudyHeatmap({
             Viewing: <strong className="text-[#111111]">{selectedDate}</strong>{" "}
             · {selectedDay?.completedTasks ?? 0}/{selectedDay?.plannedTasks ?? 0}{" "}
             todos · {selectedDay?.completedChunks ?? 0} chunks ·{" "}
-            {selectedDay?.htmlUploads ?? 0} HTML
+            {selectedDay?.htmlUploads ?? 0} HTML ·{" "}
+            {selectedDay?.examAttempts ?? 0} exams
           </span>
           {selectedDate !== todayLogical && (
             <button

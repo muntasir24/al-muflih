@@ -15,6 +15,7 @@ import {
 } from "@/lib/syllabus/scoring";
 import type {
   DailyStudyTaskDTO,
+  StudyExamAttemptSummaryDTO,
   StudyScoringRules,
   SyllabusNodeDTO,
 } from "@/lib/syllabus/types";
@@ -23,6 +24,7 @@ import { useUiLanguage } from "@/components/shell/LanguageProvider";
 interface StudyRatingChartProps {
   nodes: SyllabusNodeDTO[];
   tasks: DailyStudyTaskDTO[];
+  examAttempts?: StudyExamAttemptSummaryDTO[];
   scoringRules: StudyScoringRules;
   todayLogical: string;
   selectedDate: string;
@@ -42,6 +44,7 @@ const CF_BANDS = [
 export function StudyRatingChart({
   nodes,
   tasks,
+  examAttempts = [],
   scoringRules,
   todayLogical,
   selectedDate,
@@ -58,11 +61,12 @@ export function StudyRatingChart({
       computeStudyRatingHistory({
         nodes,
         tasks,
+        examAttempts,
         rules: scoringRules,
         todayLogical,
         days: 30,
       }),
-    [nodes, tasks, scoringRules, todayLogical]
+    [nodes, tasks, examAttempts, scoringRules, todayLogical]
   );
 
   const latest = points[points.length - 1];
@@ -403,6 +407,8 @@ export function StudyRatingChart({
                         ? "Book Chapter Completed"
                         : item.kind === "html_upload"
                         ? "HTML Note Uploaded"
+                        : item.kind === "exam_attempt"
+                        ? "MCQ Exam Completed"
                         : "Zero Study Day"}
                     </div>
                   </div>

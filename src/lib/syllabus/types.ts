@@ -156,10 +156,27 @@ export interface DailyStudyTaskDTO {
   sortOrder: number;
 }
 
+export interface StudyExamAttemptSummaryDTO {
+  id: string;
+  attemptDate: string;
+  scopeLabel: string;
+  correctCount: number;
+  totalQuestions: number;
+  score: number;
+  maxScore: number;
+}
+
 export interface StudyDayBreakdownItem {
   key: string;
   label: string;
-  kind: "task_done" | "task_missed" | "chunk_done" | "topic_done" | "html_upload" | "zero_day";
+  kind:
+    | "task_done"
+    | "task_missed"
+    | "chunk_done"
+    | "topic_done"
+    | "html_upload"
+    | "exam_attempt"
+    | "zero_day";
   points: number;
 }
 
@@ -174,6 +191,7 @@ export interface StudyRatingPoint {
   missedTasks: number;
   completedChunks: number;
   htmlUploads: number;
+  examAttempts: number;
   participated: boolean;
   items: StudyDayBreakdownItem[];
 }
@@ -184,6 +202,7 @@ export interface StudyHeatmapDay {
   plannedTasks: number;
   completedChunks: number;
   htmlUploads: number;
+  examAttempts: number;
   netPoints: number;
   level: 0 | 1 | 2 | 3 | 4;
 }
@@ -193,6 +212,7 @@ export interface SyllabusWorkspacePayload {
   tomorrowLogical: string;
   nodes: SyllabusNodeDTO[];
   tasks: DailyStudyTaskDTO[];
+  examAttempts: StudyExamAttemptSummaryDTO[];
   scoringRules: StudyScoringRules;
 }
 

@@ -1,0 +1,134 @@
+import { NextRequest, NextResponse } from "next/server";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { syllabusMcqs } from "@/db/schema";
+import { getApiOwner } from "@/lib/auth/owner";
+import { computeQuestionHash } from "@/lib/exams/gemini";
+import {
+  detectLanguage,
+  normalizeOptionKey,
+  type MistakeReason,
+  type OptionKey,
+} from "@/lib/exams/types";
+
+export async function PATCH(
+  request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const owner = await getApiOwner();
+  if (!owner) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+
+  try {
+    const body = (await request.json()) as {
+      questionText?: string;
+      options?: Record<OptionKey, string>;
+      correctOption?: OptionKey;
+      examTag?: string | null;
+      referenceSource?: string | null;
+      nodeId?: string;
+      bookSolutionMd?: string | null;
+      mistakeWeight?: number;
+      mistakeReason?: MistakeReason | null;
+      markMastered?: boolean;
+    };
+
+    const [existing] = await db
+      .select()
+      .from(syllabusMcqs)
+      .where(
+        and(eq(syllabusMcqs.id, id), eq(syllabusMcqs.userId, owner.userId))
+      )
+      .limit(1);
+
+    if (!existing) {
+      return NextResponse.json({ error: "MCQ not found." }, { status: 404 });
+    }
+
+    const nextQuestion = body.questionText?.trim() || existing.questionText;
+    const nextOptions = body.options
+      ? {
+          a: body.options.a.trim(),
+          b: body.options.b.trim(),
+          c: body.options.c.trim(),
+          d: body.options.d.trim(),
+        }
+      : existing.optionsJson;
+    const nextCorrect = body.correctOption
+      ? normalizeOptionKey(body.correctOption)
+      : existing.correctOption;
+
+    const [updated] = await db
+      .update(syllabusMcqs)
+      .set({
+        questionText: nextQuestion,
+        optionsJson: nextOptions,
+        correctOption: nextCorrect,
+        language: detectLanguage(`${nextQuestion} ${nextOptions.a}`),
+        questionHash: computeQuestionHash(nextQuestion),
+        examTag:
+          body.examTag !== undefined
+            ? body.examTag?.trim() || null
+            : existing.examTag,
+        referenceSource:
+          body.referenceSource !== undefined
+            ? body.referenceSource?.trim() || null
+            : existing.referenceSource,
+        nodeId: body.nodeId || existing.nodeId,
+        bookSolutionMd:
+          body.bookSolutionMd !== undefined
+            ? body.bookSolutionMd?.trim() || null
+            : existing.bookSolutionMd,
+        mistakeWeight: body.markMastered
+          ? 0
+          : typeof body.mistakeWeight === "number"
+            ? Math.max(0, Math.round(body.mistakeWeight))
+            : existing.mistakeWeight,
+        srIntervalDays: body.markMastered ? 0 : existing.srIntervalDays,
+        nextReviewAt: body.markMastered ? null : existing.nextReviewAt,
+        mistakeReason:
+          body.mistakeReason !== undefined
+            ? body.mistakeReason
+            : existing.mistakeReason,
+        updatedAt: new Date(),
+      })
+      .where(
+        and(eq(syllabusMcqs.id, id), eq(syllabusMcqs.userId, owner.userId))
+      )
+      .returning();
+
+    return NextResponse.json({ ok: true, mcq: updated });
+  } catch (err) {
+    console.error("Failed to update MCQ:", err);
+    return NextResponse.json(
+      { error: "Failed to update MCQ." },
+      { status: 500 }
+    );
+  }
+}
+
+export async function DELETE(
+  _request: NextRequest,
+  context: { params: Promise<{ id: string }> }
+) {
+  const owner = await getApiOwner();
+  if (!owner) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const { id } = await context.params;
+
+  // Also delete attached Parallel Universe children when deleting a Core MCQ
+  await db
+    .delete(syllabusMcqs)
+    .where(and(eq(syllabusMcqs.parentMcqId, id), eq(syllabusMcqs.userId, owner.userId)));
+
+  await db
+    .delete(syllabusMcqs)
+    .where(and(eq(syllabusMcqs.id, id), eq(syllabusMcqs.userId, owner.userId)));
+
+  return NextResponse.json({ ok: true });
+}

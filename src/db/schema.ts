@@ -1,4 +1,5 @@
 import { relations } from "drizzle-orm";
+import type { McqExplanationDTO } from "@/lib/exams/types";
 import {
   pgTable,
   pgEnum,
@@ -744,5 +745,133 @@ export const quranPlaylistVideos = pgTable(
       table.youtubeVideoId
     ),
     index("quran_playlist_videos_user_pl_idx").on(table.userId, table.playlistId),
+  ]
+);
+
+// ============================================================================
+// 8. AI MCQ BANK, EXAM RUNNER, MISTAKE VAULT & GEMINI USAGE METER (TEXT/JSON ONLY)
+// ============================================================================
+
+export const syllabusMcqs = pgTable(
+  "syllabus_mcqs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id")
+      .notNull()
+      .references(() => syllabusNodes.id, { onDelete: "cascade" }),
+    parentMcqId: uuid("parent_mcq_id"),
+    bookSource: text("book_source").notNull().default("bcs_digest"), // 'bcs_digest' | 'other_book'
+    sourceType: text("source_type").notNull().default("extracted"), // 'extracted' | 'ai_generated'
+    yieldTier: text("yield_tier").notNull().default("must_know"), // 'must_know' | 'high_yield' | 'bonus'
+    language: text("language").notNull().default("en"), // 'en' | 'bn' 
+    questionText: text("question_text").notNull(),
+    optionsJson: jsonb("options_json")
+      .$type<{ a: string; b: string; c: string; d: string }>()
+      .notNull(),
+    correctOption: text("correct_option").notNull(), // 'a' | 'b' | 'c' | 'd'
+    examTag: text("exam_tag"), // e.g. '50th BCS', 'Petrobangla 2024'
+    referenceSource: text("reference_source"), // Exact book/page/heading or verified exam/article citation
+    bookSolutionMd: text("book_solution_md"), // Printed Solution box from book if present
+    explanationJson: jsonb("explanation_json").$type<McqExplanationDTO>(),
+    questionHash: text("question_hash").notNull(),
+    timesAttempted: integer("times_attempted").notNull().default(0),
+    timesWrong: integer("times_wrong").notNull().default(0),
+    consecutiveCorrect: integer("consecutive_correct").notNull().default(0),
+    mistakeWeight: integer("mistake_weight").notNull().default(0),
+    lastMissedAt: timestamp("last_missed_at", { withTimezone: true }),
+    srIntervalDays: integer("sr_interval_days").notNull().default(0),
+    nextReviewAt: timestamp("next_review_at", { withTimezone: true }),
+    mistakeReason: text("mistake_reason"), // 'forgot_fact' | 'confused_options' | 'silly_misread' | 'book_typo' 
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("syllabus_mcqs_user_node_hash_uidx").on(
+      table.userId,
+      table.nodeId,
+      table.questionHash
+    ),
+    index("syllabus_mcqs_user_node_idx").on(table.userId, table.nodeId),
+    index("syllabus_mcqs_user_parent_idx").on(table.userId, table.parentMcqId),
+    index("syllabus_mcqs_user_weight_idx").on(table.userId, table.mistakeWeight),
+  ]
+);
+
+export const mcqExamAttempts = pgTable(
+  "mcq_exam_attempts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    nodeId: uuid("node_id").references(() => syllabusNodes.id, {
+      onDelete: "set null",
+    }),
+    scopeLabel: text("scope_label").notNull(),
+    mode: text("mode").notNull().default("all"), // 'all' | 'mistakes' | 'smart_mix'
+    totalQuestions: integer("total_questions").notNull(),
+    marksPerQuestion: real("marks_per_question").notNull().default(1),
+    negativeMark: real("negative_mark").notNull().default(0),
+    score: real("score").notNull().default(0),
+    maxScore: real("max_score").notNull().default(0),
+    correctCount: integer("correct_count").notNull().default(0),
+    wrongCount: integer("wrong_count").notNull().default(0),
+    skippedCount: integer("skipped_count").notNull().default(0),
+    durationSeconds: integer("duration_seconds").notNull().default(0),
+    attemptDate: text("attempt_date").notNull(), // YYYY-MM-DD logical date (feeds Study Heatmap)
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("mcq_attempts_user_date_idx").on(table.userId, table.attemptDate),
+    index("mcq_attempts_user_node_idx").on(table.userId, table.nodeId),
+  ]
+);
+
+export const mcqAttemptAnswers = pgTable(
+  "mcq_attempt_answers",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    attemptId: uuid("attempt_id")
+      .notNull()
+      .references(() => mcqExamAttempts.id, { onDelete: "cascade" }),
+    mcqId: uuid("mcq_id")
+      .notNull()
+      .references(() => syllabusMcqs.id, { onDelete: "cascade" }),
+    selectedOption: text("selected_option"), // 'a' | 'b' | 'c' | 'd' | null (skipped)
+    isCorrect: boolean("is_correct").notNull().default(false),
+    mistakeType: mistakeTypeEnum("mistake_type"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("mcq_attempt_answers_attempt_idx").on(table.attemptId),
+    index("mcq_attempt_answers_user_mcq_idx").on(table.userId, table.mcqId),
+  ]
+);
+
+export const geminiApiUsageLogs = pgTable(
+  "gemini_api_usage_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    monthKey: text("month_key").notNull(), // YYYY-MM
+    keyTier: text("key_tier").notNull().default("pro"), // 'pro' | 'free'
+    model: text("model").notNull(),
+    action: text("action").notNull(), // 'extract' | 'explain' | 'fix'
+    inputTokens: integer("input_tokens").notNull().default(0),
+    outputTokens: integer("output_tokens").notNull().default(0),
+    searchGrounded: boolean("search_grounded").notNull().default(false),
+    estimatedCostUsd: real("estimated_cost_usd").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("gemini_usage_user_month_idx").on(table.userId, table.monthKey),
   ]
 );

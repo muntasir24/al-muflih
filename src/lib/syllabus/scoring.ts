@@ -2,6 +2,7 @@ import { getCodeforcesRank } from "@/lib/ibadah/scoring";
 import type {
   DailyStudyTaskDTO,
   StudyDayBreakdownItem,
+  StudyExamAttemptSummaryDTO,
   StudyHeatmapDay,
   StudyRatingPoint,
   StudyScoringRules,
@@ -165,9 +166,16 @@ export function computeDynamicTreeProgress(
   });
 }
 
+export function computeExamDayBonusPoints(
+  attempts: Array<{ correctCount: number }>
+): number {
+  const raw = attempts.reduce((sum, a) => sum + 15 + a.correctCount * 2, 0);
+  return Math.min(120, raw);
+}
+
 /**
  * Computes study points & breakdown for a single day.
- * Includes completed todos, missed todos, completed chunks, ticked chapters, and HTML uploads.
+ * Includes completed todos, missed todos, completed chunks, ticked chapters, HTML uploads, and MCQ exams.
  */
 export function computeStudyDayScore(params: {
   logDate: string;
@@ -176,6 +184,7 @@ export function computeStudyDayScore(params: {
   chunksCompletedToday: Array<SyllabusChunkDTO & { nodeTitle?: string }>;
   topicsCompletedToday?: Array<{ id: string; title: string; bookPage?: string | null }>;
   htmlFilesUploadedToday: Array<SyllabusHtmlFileDTO & { nodeTitle?: string }>;
+  examAttemptsToday?: StudyExamAttemptSummaryDTO[];
   rules: StudyScoringRules;
 }): {
   positivePoints: number;
@@ -185,6 +194,7 @@ export function computeStudyDayScore(params: {
   missedTasks: number;
   completedChunks: number;
   htmlUploads: number;
+  examAttempts: number;
   participated: boolean;
   items: StudyDayBreakdownItem[];
 } {
@@ -195,6 +205,7 @@ export function computeStudyDayScore(params: {
     chunksCompletedToday,
     topicsCompletedToday = [],
     htmlFilesUploadedToday,
+    examAttemptsToday = [],
     rules,
   } = params;
 
@@ -256,10 +267,29 @@ export function computeStudyDayScore(params: {
     });
   }
 
+  let examCapRemaining = 120;
+  for (const ex of examAttemptsToday) {
+    const rawPts = 15 + ex.correctCount * 2;
+    const pts = Math.min(examCapRemaining, rawPts);
+    examCapRemaining = Math.max(0, examCapRemaining - pts);
+    positivePoints += pts;
+    items.push({
+      key: `exam-${ex.id}`,
+      label: `Exam: ${ex.scopeLabel} (${ex.correctCount}/${ex.totalQuestions})`,
+      kind: "exam_attempt",
+      points: pts,
+    });
+  }
+
   const completedChunks = chunksCompletedToday.length + topicsCompletedToday.length;
   const htmlUploads = htmlFilesUploadedToday.length;
+  const examAttempts = examAttemptsToday.length;
   const participated =
-    completedTasks > 0 || completedChunks > 0 || htmlUploads > 0 || missedTasks > 0;
+    completedTasks > 0 ||
+    completedChunks > 0 ||
+    htmlUploads > 0 ||
+    examAttempts > 0 ||
+    missedTasks > 0;
 
   if (
     isPastDay &&
@@ -284,6 +314,7 @@ export function computeStudyDayScore(params: {
     missedTasks,
     completedChunks,
     htmlUploads,
+    examAttempts,
     participated,
     items,
   };
@@ -295,11 +326,12 @@ export function computeStudyDayScore(params: {
 export function computeStudyRatingHistory(params: {
   nodes: SyllabusNodeDTO[];
   tasks: DailyStudyTaskDTO[];
+  examAttempts?: StudyExamAttemptSummaryDTO[];
   rules: StudyScoringRules;
   todayLogical: string;
   days?: number;
 }): StudyRatingPoint[] {
-  const { nodes, tasks, rules, todayLogical, days = 30 } = params;
+  const { nodes, tasks, examAttempts = [], rules, todayLogical, days = 30 } = params;
 
   const chunksByDate = new Map<
     string,
@@ -314,6 +346,7 @@ export function computeStudyRatingHistory(params: {
     Array<SyllabusHtmlFileDTO & { nodeTitle?: string }>
   >();
   const tasksByDate = new Map<string, DailyStudyTaskDTO[]>();
+  const examsByDate = new Map<string, StudyExamAttemptSummaryDTO[]>();
 
   for (const n of nodes) {
     if (n.status === "completed" && n.completedDate && n.chunks.length === 0) {
@@ -343,6 +376,12 @@ export function computeStudyRatingHistory(params: {
     tasksByDate.set(t.taskDate, arr);
   }
 
+  for (const ex of examAttempts) {
+    const arr = examsByDate.get(ex.attemptDate) ?? [];
+    arr.push(ex);
+    examsByDate.set(ex.attemptDate, arr);
+  }
+
   const startDate = addDaysIso(todayLogical, -(days - 1));
   const points: StudyRatingPoint[] = [];
   let rating = 600;
@@ -355,12 +394,14 @@ export function computeStudyRatingHistory(params: {
     const dayChunks = chunksByDate.get(logDate) ?? [];
     const dayTopics = topicsByDate.get(logDate) ?? [];
     const dayFiles = filesByDate.get(logDate) ?? [];
+    const dayExams = examsByDate.get(logDate) ?? [];
 
     const hasAnyActivity =
       dayTasks.length > 0 ||
       dayChunks.length > 0 ||
       dayTopics.length > 0 ||
-      dayFiles.length > 0;
+      dayFiles.length > 0 ||
+      dayExams.length > 0;
     if (hasAnyActivity) hasStarted = true;
 
     const scored = computeStudyDayScore({
@@ -370,6 +411,7 @@ export function computeStudyRatingHistory(params: {
       chunksCompletedToday: dayChunks,
       topicsCompletedToday: dayTopics,
       htmlFilesUploadedToday: dayFiles,
+      examAttemptsToday: dayExams,
       rules,
     });
 
@@ -387,6 +429,7 @@ export function computeStudyRatingHistory(params: {
       missedTasks: scored.missedTasks,
       completedChunks: scored.completedChunks,
       htmlUploads: scored.htmlUploads,
+      examAttempts: scored.examAttempts,
       participated: scored.participated,
       items: scored.items,
     });
@@ -401,6 +444,7 @@ export function computeStudyRatingHistory(params: {
 export function computeStudyHeatmapAndStreak(params: {
   nodes: SyllabusNodeDTO[];
   tasks: DailyStudyTaskDTO[];
+  examAttempts?: StudyExamAttemptSummaryDTO[];
   rules: StudyScoringRules;
   todayLogical: string;
 }): {
@@ -410,11 +454,12 @@ export function computeStudyHeatmapAndStreak(params: {
   graceUsedRecently: boolean;
   totalActiveDays: number;
 } {
-  const { nodes, tasks, rules, todayLogical } = params;
+  const { nodes, tasks, examAttempts = [], rules, todayLogical } = params;
 
   const chunksByDate = new Map<string, number>();
   const filesByDate = new Map<string, number>();
   const tasksByDate = new Map<string, { done: number; total: number }>();
+  const examsByDate = new Map<string, StudyExamAttemptSummaryDTO[]>();
 
   for (const n of nodes) {
     if (n.status === "completed" && n.completedDate && n.chunks.length === 0) {
@@ -449,6 +494,12 @@ export function computeStudyHeatmapAndStreak(params: {
     });
   }
 
+  for (const ex of examAttempts) {
+    const arr = examsByDate.get(ex.attemptDate) ?? [];
+    arr.push(ex);
+    examsByDate.set(ex.attemptDate, arr);
+  }
+
   const daysMap: Record<string, StudyHeatmapDay> = {};
   const totalDays = 112;
   const startDate = addDaysIso(todayLogical, -(totalDays - 1));
@@ -467,11 +518,14 @@ export function computeStudyHeatmapAndStreak(params: {
     const tStats = tasksByDate.get(d) ?? { done: 0, total: 0 };
     const chunks = chunksByDate.get(d) ?? 0;
     const uploads = filesByDate.get(d) ?? 0;
-    const actions = tStats.done + chunks + uploads;
+    const dayExams = examsByDate.get(d) ?? [];
+    const examCount = dayExams.length;
+    const actions = tStats.done + chunks + uploads + examCount;
     const netPoints =
       tStats.done * rules.taskDonePoints +
       chunks * rules.chunkDonePoints +
-      uploads * rules.htmlUploadBonus;
+      uploads * rules.htmlUploadBonus +
+      computeExamDayBonusPoints(dayExams);
 
     let level: 0 | 1 | 2 | 3 | 4 = 0;
     if (actions > 0) {
@@ -489,6 +543,7 @@ export function computeStudyHeatmapAndStreak(params: {
       plannedTasks: tStats.total,
       completedChunks: chunks,
       htmlUploads: uploads,
+      examAttempts: examCount,
       netPoints,
       level,
     };
