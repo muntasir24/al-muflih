@@ -3,13 +3,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Clock,
   Flag,
   GitBranch,
   HelpCircle,
-  Keyboard,
   Loader2,
   Play,
   RotateCcw,
@@ -22,6 +19,7 @@ import {
   MISTAKE_REASON_OPTIONS,
   OPTION_KEYS,
   formatOptionLabel,
+  toBanglaDigits,
   type ExamAttemptDTO,
   type ExamMode,
   type ExamTreeNodeDTO,
@@ -205,7 +203,6 @@ export function TakeExamTab({
   const [activeQuestions, setActiveQuestions] = useState<ActiveQuestion[]>(
     () => initialDrillQuestions
   );
-  const [currentIdx, setCurrentIdx] = useState<number>(0);
   const [answers, setAnswers] = useState<Record<string, OptionKey>>({});
   const [flaggedIds, setFlaggedIds] = useState<Set<string>>(new Set());
   const [guessedIds, setGuessedIds] = useState<Set<string>>(new Set());
@@ -348,7 +345,6 @@ export function TakeExamTab({
       setRunMode(effMode);
 
       setActiveQuestions(built);
-      setCurrentIdx(0);
       setAnswers({});
       setFlaggedIds(new Set());
       setGuessedIds(new Set());
@@ -533,80 +529,6 @@ export function TakeExamTab({
     }, 1000);
     return () => clearInterval(id);
   }, [stage, runSecondsPerQuestion]);
-
-  // Keyboard shortcuts during live exam (A/B/C/D or 1-4, F flag, G guess, Left/Right/Enter move)
-  useEffect(() => {
-    if (stage !== "running" || activeQuestions.length === 0) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        target &&
-        (target.tagName === "INPUT" ||
-          target.tagName === "TEXTAREA" ||
-          target.tagName === "SELECT")
-      ) {
-        return;
-      }
-
-      const cur = activeQuestions[currentIdx];
-      if (!cur) return;
-
-      const key = e.key.toLowerCase();
-      const idxMap: Record<string, number> = {
-        a: 0,
-        "1": 0,
-        b: 1,
-        "2": 1,
-        c: 2,
-        "3": 2,
-        d: 3,
-        "4": 3,
-      };
-      if (key in idxMap) {
-        e.preventDefault();
-        const optKey = cur.optionOrder[idxMap[key]];
-        if (optKey) {
-          setAnswers((prev) => ({ ...prev, [cur.mcq.id]: optKey }));
-        }
-        return;
-      }
-      if (key === "f") {
-        e.preventDefault();
-        setFlaggedIds((prev) => {
-          const next = new Set(prev);
-          if (next.has(cur.mcq.id)) next.delete(cur.mcq.id);
-          else next.add(cur.mcq.id);
-          return next;
-        });
-        return;
-      }
-      if (key === "g") {
-        e.preventDefault();
-        setGuessedIds((prev) => {
-          const next = new Set(prev);
-          if (next.has(cur.mcq.id)) next.delete(cur.mcq.id);
-          else next.add(cur.mcq.id);
-          return next;
-        });
-        return;
-      }
-      if (e.key === "ArrowRight" || e.key === "Enter") {
-        if (currentIdx < activeQuestions.length - 1) {
-          e.preventDefault();
-          setCurrentIdx((i) => i + 1);
-        }
-        return;
-      }
-      if (e.key === "ArrowLeft") {
-        if (currentIdx > 0) {
-          e.preventDefault();
-          setCurrentIdx((i) => i - 1);
-        }
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [stage, activeQuestions, currentIdx]);
 
   const handleTagReason = async (mcqId: string, reason: MistakeReason) => {
     setTaggedReasons((prev) => ({ ...prev, [mcqId]: reason }));
@@ -1046,308 +968,355 @@ export function TakeExamTab({
     );
   }
 
-  // ===================== STAGE 2: LIVE EXAM + OMR PALETTE =====================
+  // ===================== STAGE 2: SINGLE-PAGE REAL BCS PAPER SHEET + OMR =====================
   if (stage === "running") {
-    const cur = activeQuestions[currentIdx];
-    const selectedOpt = cur ? answers[cur.mcq.id] ?? null : null;
-    const isFlagged = cur ? flaggedIds.has(cur.mcq.id) : false;
-    const isGuessed = cur ? guessedIds.has(cur.mcq.id) : false;
     const answeredCount = Object.keys(answers).length;
     const mins = Math.floor(remainingSeconds / 60);
     const secs = remainingSeconds % 60;
+    const totalPossibleMarks =
+      Math.round(activeQuestions.length * runMarksPerQuestion * 100) / 100;
+    const isMostlyBangla =
+      activeQuestions.filter((q) => q.mcq.language === "bn").length >=
+      Math.ceil(activeQuestions.length / 2);
+    const paperScopeTitle =
+      runScopeLabel ||
+      (scopeNodeId
+        ? nodes.find((n) => n.id === scopeNodeId)?.title ?? "Selected Topic"
+        : "All Syllabus Topics");
+    const totalTimeMinutes =
+      runSecondsPerQuestion > 0
+        ? Math.max(
+            1,
+            Math.round((activeQuestions.length * runSecondsPerQuestion) / 60)
+          )
+        : null;
 
     return (
-      <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
-        {/* Active Question Card */}
-        <div className="space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-2 border-[#111111] bg-white px-4 py-3">
-            <div className="font-mono text-xs font-bold text-[#111111]">
-              Q{currentIdx + 1} / {activeQuestions.length} • Answered{" "}
-              {answeredCount}/{activeQuestions.length}
-              {flaggedIds.size > 0 ? ` • ${flaggedIds.size} Flagged` : ""}
-              {guessedIds.size > 0 ? ` • ${guessedIds.size} Guessed` : ""}
-            </div>
-            <div className="flex items-center gap-2">
-              {runSecondsPerQuestion > 0 && (
-                <span
-                  className={`inline-flex items-center gap-1 border px-2 py-1 font-mono text-xs font-bold ${
-                    remainingSeconds <= 30
-                      ? "border-[#DC2626] bg-[#FEF2F2] text-[#991B1B]"
-                      : "border-[#111111] bg-[#FBFBF8] text-[#111111]"
-                  }`}
-                >
-                  <Clock className="h-3.5 w-3.5" />
-                  {String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={handleSubmitExam}
-                disabled={submitting}
-                className="inline-flex items-center gap-1.5 border border-[#111111] bg-[#16A34A] px-3 py-1.5 font-mono text-xs font-bold text-white hover:bg-[#15803D] disabled:opacity-60"
-              >
-                {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                Submit Exam
-              </button>
-            </div>
+      <div className="space-y-4 pb-20 md:pb-8">
+        {/* Sticky Live Exam Bar */}
+        <div className="sticky top-2 z-30 flex flex-wrap items-center justify-between gap-2 rounded-lg border-2 border-[#111111] bg-white/95 px-4 py-2.5 shadow-sm backdrop-blur-sm">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-xs font-bold text-[#111111]">
+            <span className="rounded border border-[#111111] bg-[#FACC15] px-2 py-0.5 text-[10px] font-extrabold uppercase">
+              BCS OMR Sheet
+            </span>
+            <span>
+              Answered {answeredCount}/{activeQuestions.length}
+            </span>
+            {flaggedIds.size > 0 && (
+              <span className="text-[#B45309]">• {flaggedIds.size} Flagged</span>
+            )}
+            {guessedIds.size > 0 && (
+              <span className="text-[#6D28D9]">• {guessedIds.size} Guessed</span>
+            )}
           </div>
 
-          {cur && (
-            <div className="border-2 border-[#111111] bg-white p-5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2 font-mono text-[11px]">
-                  <span className="border border-[#111111] bg-[#FBFBF8] px-2 py-0.5 font-bold">
-                    {cur.mcq.language === "bn" ? "ক/খ/গ/ঘ Sync" : "A/B/C/D Sync"}
-                  </span>
-                  {cur.mcq.sourceType === "ai_generated" && (
-                    <span className="border border-[#111111] bg-[#FACC15] px-1.5 py-0.5 font-extrabold">
-                      AI-GEN
-                    </span>
-                  )}
-                  {cur.mcq.examTag && (
-                    <span className="border border-[#111111] bg-[#FEF9C3] px-2 py-0.5 font-bold">
-                      {cur.mcq.examTag}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setGuessedIds((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(cur.mcq.id)) next.delete(cur.mcq.id);
-                        else next.add(cur.mcq.id);
-                        return next;
-                      })
-                    }
-                    className={`inline-flex items-center gap-1 border px-2.5 py-1 font-mono text-[11px] font-bold ${
-                      isGuessed
-                        ? "border-[#6D28D9] bg-[#EDE9FE] text-[#5B21B6]"
-                        : "border-[#D4D4CE] bg-white text-[#555555] hover:border-[#6D28D9]"
-                    }`}
-                  >
-                    <HelpCircle className="h-3.5 w-3.5" />
-                    {isGuessed ? "50/50 Guessed" : "Guess (G)"}
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setFlaggedIds((prev) => {
-                        const next = new Set(prev);
-                        if (next.has(cur.mcq.id)) next.delete(cur.mcq.id);
-                        else next.add(cur.mcq.id);
-                        return next;
-                      })
-                    }
-                    className={`inline-flex items-center gap-1 border px-2.5 py-1 font-mono text-[11px] font-bold ${
-                      isFlagged
-                        ? "border-[#111111] bg-[#FACC15] text-[#111111]"
-                        : "border-[#D4D4CE] bg-white text-[#555555] hover:border-[#111111]"
-                    }`}
-                  >
-                    <Flag className="h-3.5 w-3.5" />
-                    {isFlagged ? "Flagged" : "Flag (F)"}
-                  </button>
-                </div>
-              </div>
-
-              <p
-                className={`mt-4 text-base font-bold leading-relaxed text-[#111111] sm:text-lg ${
-                  cur.mcq.language === "bn" ? "font-bangla" : ""
+          <div className="flex items-center gap-2">
+            {runSecondsPerQuestion > 0 && (
+              <span
+                className={`inline-flex items-center gap-1 rounded border px-2.5 py-1 font-mono text-xs font-bold ${
+                  remainingSeconds <= 30
+                    ? "border-[#DC2626] bg-[#FEF2F2] text-[#991B1B]"
+                    : "border-[#111111] bg-[#FBFBF8] text-[#111111]"
                 }`}
               >
-                {cur.mcq.questionText}
-              </p>
-
-              <div
-                className={`mt-4 grid gap-2.5 sm:grid-cols-2 ${
-                  cur.mcq.language === "bn" ? "font-bangla" : ""
-                }`}
-              >
-                {cur.optionOrder.map((origKey, displayIdx) => {
-                  const displayKey = OPTION_KEYS[displayIdx];
-                  const isSelected = selectedOpt === origKey;
-                  return (
-                    <button
-                      key={origKey}
-                      type="button"
-                      onClick={() =>
-                        setAnswers((prev) => ({
-                          ...prev,
-                          [cur.mcq.id]: origKey,
-                        }))
-                      }
-                      className={`flex items-start gap-2.5 border-2 p-3 text-left text-sm transition ${
-                        isSelected
-                          ? "border-[#111111] bg-[#111111] font-bold text-white"
-                          : "border-[#D4D4CE] bg-[#FBFBF8] text-[#111111] hover:border-[#111111]"
-                      }`}
-                    >
-                      <span
-                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center border font-mono text-xs font-bold ${
-                          isSelected
-                            ? "border-white bg-white text-[#111111]"
-                            : "border-[#111111] bg-white text-[#111111]"
-                        }`}
-                      >
-                        {formatOptionLabel(displayKey, cur.mcq.language)}
-                      </span>
-                      <span className="pt-0.5">{cur.mcq.options[origKey]}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
-              {/* Desktop Navigation + Shortcut Hint */}
-              <div className="mt-5 flex flex-wrap items-center justify-between gap-2 border-t border-[#ECECE6] pt-4">
-                <button
-                  type="button"
-                  disabled={currentIdx === 0}
-                  onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-                  className="inline-flex items-center gap-1 border border-[#111111] bg-white px-3 py-1.5 font-mono text-xs font-bold disabled:opacity-40"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                  Previous
-                </button>
-
-                <span className="hidden items-center gap-1.5 font-mono text-[10px] text-[#666666] sm:inline-flex">
-                  <Keyboard className="h-3.5 w-3.5" />
-                  Keys: A–D / 1–4 pick • F flag • G guess • ←/→/Enter move
-                </span>
-
-                <button
-                  type="button"
-                  disabled={currentIdx >= activeQuestions.length - 1}
-                  onClick={() =>
-                    setCurrentIdx((i) =>
-                      Math.min(activeQuestions.length - 1, i + 1)
-                    )
-                  }
-                  className="inline-flex items-center gap-1 border border-[#111111] bg-[#111111] px-3 py-1.5 font-mono text-xs font-bold text-white disabled:opacity-40"
-                >
-                  Next
-                  <ChevronRight className="h-4 w-4" />
-                </button>
-              </div>
-            </div>
-          )}
-        </div>
-
-        {/* OMR Question Palette Sidebar */}
-        <aside className="border-2 border-[#111111] bg-white p-4">
-          <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[#111111]">
-            OMR Question Palette
-          </h3>
-          <div className="mt-3 grid grid-cols-5 gap-1.5">
-            {activeQuestions.map((q, idx) => {
-              const isCurrent = idx === currentIdx;
-              const isAns = Boolean(answers[q.mcq.id]);
-              const isFlag = flaggedIds.has(q.mcq.id);
-              const isGuess = guessedIds.has(q.mcq.id);
-              let cls = "border-[#D4D4CE] bg-white text-[#111111]";
-              if (isFlag) cls = "border-[#111111] bg-[#FACC15] text-[#111111]";
-              else if (isGuess) cls = "border-[#6D28D9] bg-[#EDE9FE] text-[#5B21B6]";
-              else if (isAns) cls = "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]";
-              if (isCurrent) cls += " ring-2 ring-[#111111]";
-              return (
-                <button
-                  key={q.mcq.id}
-                  type="button"
-                  onClick={() => setCurrentIdx(idx)}
-                  className={`border py-1.5 font-mono text-xs font-bold ${cls}`}
-                >
-                  {idx + 1}
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-4 space-y-1.5 border-t border-[#ECECE6] pt-3 font-mono text-[10px] text-[#555555]">
-            <div className="flex items-center gap-2">
-              <span className="h-3 w-3 border border-[#16A34A] bg-[#DCFCE7]" />
-              Answered ({answeredCount})
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="h-3 w-3 border border-[#6D28D9] bg-[#EDE9FE]" />
-              50/50 Guesses ({guessedIds.size})
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="h-3 w-3 border border-[#111111] bg-[#FACC15]" />
-              Flagged for Review ({flaggedIds.size})
-            </div>
-            <div className="flex items-center gap-2">
-              <span className="h-3 w-3 border border-[#D4D4CE] bg-white" />
-              Unanswered ({activeQuestions.length - answeredCount})
-            </div>
-          </div>
-        </aside>
-
-        {/* Sticky Mobile Bottom Bar during Exam */}
-        <div className="fixed inset-x-0 bottom-0 z-40 flex items-center gap-1.5 border-t-2 border-[#111111] bg-white px-3 py-2 md:hidden">
-          <button
-            type="button"
-            disabled={currentIdx === 0}
-            onClick={() => setCurrentIdx((i) => Math.max(0, i - 1))}
-            className="border border-[#111111] bg-white px-2.5 py-2 font-mono text-xs font-bold disabled:opacity-40"
-          >
-            Prev
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!cur) return;
-              setGuessedIds((prev) => {
-                const next = new Set(prev);
-                if (next.has(cur.mcq.id)) next.delete(cur.mcq.id);
-                else next.add(cur.mcq.id);
-                return next;
-              });
-            }}
-            className={`border px-2.5 py-2 font-mono text-xs font-bold ${
-              isGuessed
-                ? "border-[#6D28D9] bg-[#EDE9FE] text-[#5B21B6]"
-                : "border-[#111111] bg-white text-[#111111]"
-            }`}
-          >
-            Guess
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              if (!cur) return;
-              setFlaggedIds((prev) => {
-                const next = new Set(prev);
-                if (next.has(cur.mcq.id)) next.delete(cur.mcq.id);
-                else next.add(cur.mcq.id);
-                return next;
-              });
-            }}
-            className={`border border-[#111111] px-2.5 py-2 font-mono text-xs font-bold ${
-              isFlagged ? "bg-[#FACC15]" : "bg-white"
-            }`}
-          >
-            Flag
-          </button>
-          {currentIdx < activeQuestions.length - 1 ? (
-            <button
-              type="button"
-              onClick={() => setCurrentIdx((i) => i + 1)}
-              className="flex-1 border border-[#111111] bg-[#111111] py-2 font-mono text-xs font-bold text-white"
-            >
-              Next ({currentIdx + 2}/{activeQuestions.length})
-            </button>
-          ) : (
+                <Clock className="h-3.5 w-3.5" />
+                {String(mins).padStart(2, "0")}:{String(secs).padStart(2, "0")}
+              </span>
+            )}
             <button
               type="button"
               onClick={handleSubmitExam}
               disabled={submitting}
-              className="flex-1 border border-[#111111] bg-[#16A34A] py-2 font-mono text-xs font-bold text-white"
+              className="inline-flex items-center gap-1.5 rounded border border-[#111111] bg-[#16A34A] px-3.5 py-1.5 font-mono text-xs font-bold text-white hover:bg-[#15803D] disabled:opacity-60"
             >
-              Submit Exam
+              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Submit OMR Sheet
             </button>
-          )}
+          </div>
+        </div>
+
+        <div className="grid items-start gap-5 lg:grid-cols-[1fr_250px]">
+          {/* Authentic Printed BCS Preliminary Question Paper Sheet */}
+          <div className="overflow-hidden rounded-sm border-2 border-[#111111] bg-[#FFFEFA] shadow-sm">
+            {/* Official BPSC Header Block */}
+            <header className="border-b-4 border-double border-[#111111] bg-[#FAF9F2] px-4 py-4 sm:px-6">
+              <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-bold text-[#111111]">
+                <span className="border-2 border-[#111111] bg-white px-2.5 py-0.5">
+                  {isMostlyBangla ? "সেট কোড: ক (SET A)" : "SET CODE: A"}
+                </span>
+                <div className="flex flex-wrap items-center gap-3">
+                  <span>
+                    {isMostlyBangla
+                      ? `পূর্ণমান: ${toBanglaDigits(totalPossibleMarks)}`
+                      : `Full Marks: ${totalPossibleMarks}`}
+                  </span>
+                  <span>•</span>
+                  <span>
+                    {totalTimeMinutes
+                      ? isMostlyBangla
+                        ? `সময়: ${toBanglaDigits(totalTimeMinutes)} মিনিট`
+                        : `Time: ${totalTimeMinutes} min`
+                      : isMostlyBangla
+                        ? "সময়: উন্মুক্ত"
+                        : "Time: Untimed"}
+                  </span>
+                </div>
+              </div>
+
+              <div className="mt-3 text-center">
+                <h2 className="font-bangla text-lg font-extrabold tracking-wide text-[#111111] sm:text-xl">
+                  বাংলাদেশ সরকারি কর্ম কমিশন
+                </h2>
+                <div className="mt-0.5 font-mono text-[11px] font-bold uppercase tracking-widest text-[#3F3F46]">
+                  BCS PRELIMINARY QUESTION PAPER — MCQ TEST
+                </div>
+                <div className="mt-1.5 inline-block rounded border border-[#111111]/30 bg-white px-3 py-0.5 font-mono text-[11px] font-semibold text-[#1E296B]">
+                  {paperScopeTitle} ({activeQuestions.length} Questions)
+                </div>
+              </div>
+
+              <div className="mt-3 border-t border-[#111111]/40 pt-2 text-center font-bangla text-[11.5px] font-medium text-[#3F3F46]">
+                নির্দেশনা: প্রতিটি সঠিক উত্তরের জন্য +{runMarksPerQuestion} এবং ভুল উত্তরের জন্য{" "}
+                {runNegativeMark > 0 ? `-${runNegativeMark}` : "০"} নম্বর কাটা যাবে। সঠিক বৃত্তটি ক্লিক করে কালো করুন (পুনরায় ক্লিক করলে মুছে যাবে)।
+              </div>
+            </header>
+
+            {/* 2-Column Printed Booklet Body (1-Col on Mobile, 2-Col on Desktop) */}
+            <div className="grid grid-cols-1 lg:grid-cols-2 lg:[&>*:nth-child(odd)]:border-r lg:[&>*:nth-child(odd)]:border-[#D6D4C8]">
+              {activeQuestions.map((q, idx) => {
+                const selectedOpt = answers[q.mcq.id] ?? null;
+                const isFlagged = flaggedIds.has(q.mcq.id);
+                const isGuessed = guessedIds.has(q.mcq.id);
+                const isBn = q.mcq.language === "bn";
+                const qNumLabel = isBn
+                  ? `${toBanglaDigits(idx + 1)}।`
+                  : `${idx + 1}.`;
+
+                return (
+                  <article
+                    key={q.mcq.id}
+                    id={`bcs-q-${idx}`}
+                    className={`scroll-mt-24 border-b border-[#E5E3D8] p-4 sm:p-5 transition-colors ${
+                      isFlagged
+                        ? "bg-[#FEFCE8]/70"
+                        : selectedOpt
+                          ? "bg-[#FAF9F3]/60"
+                          : "bg-[#FFFEFA]"
+                    }`}
+                  >
+                    {/* Question Header Row */}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5 font-mono text-[10px]">
+                        <span className="text-xs font-extrabold text-[#1E296B]">
+                          {qNumLabel}
+                        </span>
+                        {q.mcq.sourceType === "ai_generated" && (
+                          <span className="border border-[#111111]/40 bg-[#FEF9C3] px-1.5 py-0.5 font-bold text-[#92400E]">
+                            AI-GEN
+                          </span>
+                        )}
+                        {q.mcq.examTag && (
+                          <span className="border border-[#B45309]/40 bg-[#FFFBEB] px-1.5 py-0.5 font-bold text-[#9A3412] font-bangla">
+                            {q.mcq.examTag}
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setGuessedIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(q.mcq.id)) next.delete(q.mcq.id);
+                              else next.add(q.mcq.id);
+                              return next;
+                            })
+                          }
+                          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                            isGuessed
+                              ? "border-[#6D28D9] bg-[#EDE9FE] text-[#5B21B6]"
+                              : "border-[#D4D4CE] bg-white text-[#666666] hover:border-[#6D28D9]"
+                          }`}
+                        >
+                          <HelpCircle className="h-3 w-3" />
+                          Guess
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setFlaggedIds((prev) => {
+                              const next = new Set(prev);
+                              if (next.has(q.mcq.id)) next.delete(q.mcq.id);
+                              else next.add(q.mcq.id);
+                              return next;
+                            })
+                          }
+                          className={`inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px] font-bold ${
+                            isFlagged
+                              ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                              : "border-[#D4D4CE] bg-white text-[#666666] hover:border-[#111111]"
+                          }`}
+                        >
+                          <Flag className="h-3 w-3" />
+                          Flag
+                        </button>
+                      </div>
+                    </div>
+
+                    {/* Question Stem */}
+                    <p
+                      className={`mt-2 text-[14.5px] sm:text-[15.5px] font-bold leading-relaxed text-[#111111] ${
+                        isBn ? "font-bangla" : ""
+                      }`}
+                    >
+                      {q.mcq.questionText}
+                    </p>
+
+                    {/* 4 Circular OMR Ink-Fill Options */}
+                    <div
+                      className={`mt-3 grid grid-cols-1 sm:grid-cols-2 gap-2 ${
+                        isBn ? "font-bangla" : ""
+                      }`}
+                    >
+                      {q.optionOrder.map((origKey, displayIdx) => {
+                        const displayKey = OPTION_KEYS[displayIdx];
+                        const isSelected = selectedOpt === origKey;
+                        return (
+                          <button
+                            key={origKey}
+                            type="button"
+                            onClick={() =>
+                              setAnswers((prev) => {
+                                const next = { ...prev };
+                                if (next[q.mcq.id] === origKey) {
+                                  delete next[q.mcq.id];
+                                } else {
+                                  next[q.mcq.id] = origKey;
+                                }
+                                return next;
+                              })
+                            }
+                            className={`flex items-start gap-2.5 rounded-lg border px-2.5 py-2 text-left text-[13px] sm:text-[13.5px] leading-snug transition cursor-pointer ${
+                              isSelected
+                                ? "border-[#111111] bg-[#F3F2EA] font-bold text-[#111111]"
+                                : "border-[#E5E3D8] bg-white text-[#1F2937] hover:border-[#111111]/60 hover:bg-[#FAF9F2]"
+                            }`}
+                          >
+                            <span
+                              className={`mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-[1.5px] font-mono text-[10px] font-bold transition ${
+                                isSelected
+                                  ? "border-[#111111] bg-[#111111] text-white ring-2 ring-[#111111]/20"
+                                  : "border-[#111111] bg-white text-[#111111]"
+                              }`}
+                            >
+                              {formatOptionLabel(displayKey, q.mcq.language)}
+                            </span>
+                            <span className="leading-snug">{q.mcq.options[origKey]}</span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </article>
+                );
+              })}
+            </div>
+
+            {/* Paper Sheet Footer */}
+            <footer className="flex flex-wrap items-center justify-between gap-3 bg-[#FAF9F2] px-4 py-4 sm:px-6">
+              <div className="font-mono text-xs font-semibold text-[#555555]">
+                Answered {answeredCount} of {activeQuestions.length} • Unanswered{" "}
+                {activeQuestions.length - answeredCount}
+              </div>
+              <button
+                type="button"
+                onClick={handleSubmitExam}
+                disabled={submitting}
+                className="inline-flex items-center gap-2 rounded border-2 border-[#111111] bg-[#16A34A] px-5 py-2.5 font-mono text-xs font-bold text-white hover:bg-[#15803D] disabled:opacity-60"
+              >
+                {submitting && <Loader2 className="h-4 w-4 animate-spin" />}
+                Submit OMR Sheet &amp; Grade Exam
+              </button>
+            </footer>
+          </div>
+
+          {/* Sticky OMR Jump Palette Sidebar */}
+          <aside className="rounded-lg border-2 border-[#111111] bg-white p-4 lg:sticky lg:top-20">
+            <h3 className="font-mono text-xs font-bold uppercase tracking-wider text-[#111111]">
+              OMR Jump Sheet
+            </h3>
+            <div className="mt-3 grid grid-cols-5 gap-1.5">
+              {activeQuestions.map((q, idx) => {
+                const isAns = Boolean(answers[q.mcq.id]);
+                const isFlag = flaggedIds.has(q.mcq.id);
+                const isGuess = guessedIds.has(q.mcq.id);
+                let cls = "border-[#D4D4CE] bg-white text-[#111111]";
+                if (isFlag) cls = "border-[#111111] bg-[#FACC15] text-[#111111]";
+                else if (isGuess) cls = "border-[#6D28D9] bg-[#EDE9FE] text-[#5B21B6]";
+                else if (isAns) cls = "border-[#111111] bg-[#111111] text-white";
+                return (
+                  <button
+                    key={q.mcq.id}
+                    type="button"
+                    onClick={() =>
+                      document
+                        .getElementById(`bcs-q-${idx}`)
+                        ?.scrollIntoView({ behavior: "smooth", block: "center" })
+                    }
+                    className={`rounded border py-1.5 font-mono text-xs font-bold ${cls}`}
+                  >
+                    {idx + 1}
+                  </button>
+                );
+              })}
+            </div>
+            <div className="mt-4 space-y-1.5 border-t border-[#ECECE6] pt-3 font-mono text-[10px] text-[#555555]">
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-full border border-[#111111] bg-[#111111]" />
+                Filled / Answered ({answeredCount})
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-full border border-[#6D28D9] bg-[#EDE9FE]" />
+                50/50 Guesses ({guessedIds.size})
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-full border border-[#111111] bg-[#FACC15]" />
+                Flagged ({flaggedIds.size})
+              </div>
+              <div className="flex items-center gap-2">
+                <span className="h-3 w-3 rounded-full border border-[#D4D4CE] bg-white" />
+                Unanswered ({activeQuestions.length - answeredCount})
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={handleSubmitExam}
+              disabled={submitting}
+              className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded border border-[#111111] bg-[#16A34A] py-2 font-mono text-xs font-bold text-white hover:bg-[#15803D] disabled:opacity-60"
+            >
+              {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+              Submit OMR Sheet
+            </button>
+          </aside>
+        </div>
+
+        {/* Sticky Mobile Bottom Bar */}
+        <div className="fixed inset-x-0 bottom-0 z-40 flex items-center justify-between gap-2 border-t-2 border-[#111111] bg-white px-3 py-2 md:hidden">
+          <div className="font-mono text-xs font-bold text-[#111111]">
+            {answeredCount}/{activeQuestions.length} Filled
+            {runSecondsPerQuestion > 0
+              ? ` • ${String(mins).padStart(2, "0")}:${String(secs).padStart(2, "0")}`
+              : ""}
+          </div>
+          <button
+            type="button"
+            onClick={handleSubmitExam}
+            disabled={submitting}
+            className="inline-flex items-center gap-1.5 rounded border border-[#111111] bg-[#16A34A] px-4 py-2 font-mono text-xs font-bold text-white disabled:opacity-60"
+          >
+            {submitting && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            Submit OMR Sheet
+          </button>
         </div>
       </div>
     );

@@ -10,6 +10,7 @@ import {
   GitBranch,
   Lightbulb,
   Loader2,
+  RotateCcw,
   Sparkles,
   Trash2,
   Wand2,
@@ -70,8 +71,10 @@ export function ParallelMcqGroupCard({
   const [editForm, setEditForm] = useState<InlineMcqEditPayload | null>(null);
   const [localReveal, setLocalReveal] = useState(false);
   const [showWrongDissection, setShowWrongDissection] = useState(true);
+  const [practicePicks, setPracticePicks] = useState<Record<string, OptionKey>>({});
 
   const answersVisible = !hideAnswers || localReveal;
+  const hasAnyPracticePick = Object.keys(practicePicks).length > 0;
   const isBangla = core.language === "bn";
   const coreNumLabel = isBangla
     ? `মূল প্রশ্ন ${toBanglaDigits(coreIndex + 1)}`
@@ -233,6 +236,16 @@ export function ParallelMcqGroupCard({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5 font-mono">
+          {hasAnyPracticePick && (
+            <button
+              type="button"
+              onClick={() => setPracticePicks({})}
+              className="inline-flex items-center gap-1 rounded-lg border border-[#111111] bg-[#FACC15] px-2.5 py-1.5 text-[11px] font-bold text-[#111111] hover:bg-[#FDE047]"
+            >
+              <RotateCcw className="h-3 w-3" />
+              Reset Picks
+            </button>
+          )}
           <button
             type="button"
             disabled={coreBusy}
@@ -332,30 +345,92 @@ export function ParallelMcqGroupCard({
               }`}
             >
               {OPTION_KEYS.map((k) => {
-                const isRight = answersVisible && core.correctOption === k;
+                const picked = practicePicks[core.id];
+                const isPickedMode = picked !== undefined;
+                const isRightOption = core.correctOption === k;
+                const isPickedWrong = isPickedMode && picked === k && !isRightOption;
+                const showGreen = isPickedMode
+                  ? isRightOption
+                  : answersVisible && isRightOption;
+
                 return (
-                  <div
+                  <button
                     key={k}
-                    className={`flex items-center gap-3 rounded-xl border px-3.5 py-2.5 text-[13.5px] sm:text-sm leading-snug ${
-                      isRight
-                        ? "border-[#16A34A] bg-[#ECFDF3] font-bold text-[#14532D]"
-                        : "border-[#E5E5E0] bg-[#FAF9F5] text-[#1F2937]"
+                    type="button"
+                    onClick={() =>
+                      setPracticePicks((prev) => ({ ...prev, [core.id]: k }))
+                    }
+                    className={`flex items-center justify-between gap-2 rounded-xl border px-3.5 py-2.5 text-left text-[13.5px] sm:text-sm leading-snug transition cursor-pointer ${
+                      showGreen
+                        ? "border-[#16A34A] bg-[#DCFCE7] font-bold text-[#14532D]"
+                        : isPickedWrong
+                          ? "border-[#DC2626] bg-[#FEF2F2] font-bold text-[#991B1B]"
+                          : isPickedMode
+                            ? "border-[#E5E5E0] bg-[#FAF9F5] text-[#6B7280]"
+                            : "border-[#E5E5E0] bg-[#FAF9F5] text-[#1F2937] hover:border-[#1E296B] hover:bg-[#F3F4F6]"
                     }`}
                   >
-                    <span
-                      className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
-                        isRight
-                          ? "border-[#16A34A] bg-[#16A34A] text-white"
-                          : "border-[#1E296B] bg-white text-[#1E296B]"
-                      }`}
-                    >
-                      {formatOptionLabel(k, core.language)}
+                    <span className="flex items-center gap-3 min-w-0">
+                      <span
+                        className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full border text-[11px] font-bold ${
+                          showGreen
+                            ? "border-[#16A34A] bg-[#16A34A] text-white"
+                            : isPickedWrong
+                              ? "border-[#DC2626] bg-[#DC2626] text-white"
+                              : "border-[#1E296B] bg-white text-[#1E296B]"
+                        }`}
+                      >
+                        {formatOptionLabel(k, core.language)}
+                      </span>
+                      <span className="leading-snug">{core.options[k]}</span>
                     </span>
-                    <span className="leading-snug">{core.options[k]}</span>
-                  </div>
+                    {isPickedMode && isRightOption && (
+                      <span className="shrink-0 font-mono text-xs font-extrabold text-[#16A34A]">
+                        ✓
+                      </span>
+                    )}
+                    {isPickedWrong && (
+                      <span className="shrink-0 font-mono text-xs font-extrabold text-[#DC2626]">
+                        ✗
+                      </span>
+                    )}
+                  </button>
                 );
               })}
             </div>
+            {practicePicks[core.id] !== undefined && (
+              <div
+                className={`mt-2.5 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-1.5 text-xs font-semibold ${
+                  practicePicks[core.id] === core.correctOption
+                    ? "border-[#16A34A]/50 bg-[#ECFDF3] text-[#14532D]"
+                    : "border-[#DC2626]/50 bg-[#FEF2F2] text-[#991B1B]"
+                } ${isBangla ? "font-bangla" : ""}`}
+              >
+                <span>
+                  {practicePicks[core.id] === core.correctOption
+                    ? isBangla
+                      ? "✓ সঠিক উত্তর!"
+                      : "✓ Correct!"
+                    : `${isBangla ? "✗ ভুল — সঠিক উত্তর:" : "✗ Wrong — Correct:"} ${formatOptionLabel(
+                        core.correctOption,
+                        core.language
+                      )}) ${core.options[core.correctOption]}`}
+                </span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPracticePicks((prev) => {
+                      const next = { ...prev };
+                      delete next[core.id];
+                      return next;
+                    })
+                  }
+                  className="font-mono text-[10px] underline hover:opacity-80"
+                >
+                  Clear
+                </button>
+              </div>
+            )}
           </>
         )}
       </div>
@@ -442,24 +517,83 @@ export function ParallelMcqGroupCard({
                       }`}
                     >
                       {OPTION_KEYS.map((k) => {
-                        const isRight = answersVisible && p.correctOption === k;
+                        const picked = practicePicks[p.id];
+                        const isPickedMode = picked !== undefined;
+                        const isRightOption = p.correctOption === k;
+                        const isPickedWrong = isPickedMode && picked === k && !isRightOption;
+                        const showGreen = isPickedMode
+                          ? isRightOption
+                          : answersVisible && isRightOption;
                         return (
-                          <div
+                          <button
                             key={k}
-                            className={`rounded-lg px-2 py-1 text-[13px] leading-relaxed ${
-                              isRight
-                                ? "bg-[#ECFDF3] font-bold text-[#15803D]"
-                                : "text-[#374151]"
+                            type="button"
+                            onClick={() =>
+                              setPracticePicks((prev) => ({ ...prev, [p.id]: k }))
+                            }
+                            className={`flex items-center justify-between gap-1.5 rounded-lg px-2 py-1 text-left text-[13px] leading-relaxed transition cursor-pointer ${
+                              showGreen
+                                ? "bg-[#DCFCE7] font-bold text-[#15803D] ring-1 ring-[#16A34A]/50"
+                                : isPickedWrong
+                                  ? "bg-[#FEF2F2] font-bold text-[#991B1B] ring-1 ring-[#DC2626]/50"
+                                  : isPickedMode
+                                    ? "text-[#6B7280]"
+                                    : "text-[#374151] hover:bg-[#F3F4F6]"
                             }`}
                           >
-                            <span className="mr-1.5 font-bold">
-                              {formatOptionLabel(k, p.language)})
+                            <span>
+                              <span className="mr-1.5 font-bold">
+                                {formatOptionLabel(k, p.language)})
+                              </span>
+                              <span>{p.options[k]}</span>
                             </span>
-                            <span>{p.options[k]}</span>
-                          </div>
+                            {isPickedMode && isRightOption && (
+                              <span className="shrink-0 font-mono text-[11px] font-extrabold text-[#16A34A]">
+                                ✓
+                              </span>
+                            )}
+                            {isPickedWrong && (
+                              <span className="shrink-0 font-mono text-[11px] font-extrabold text-[#DC2626]">
+                                ✗
+                              </span>
+                            )}
+                          </button>
                         );
                       })}
                     </div>
+                    {practicePicks[p.id] !== undefined && (
+                      <div
+                        className={`mt-2 flex items-center justify-between gap-2 rounded-md border px-2.5 py-1 text-[11px] font-semibold ${
+                          practicePicks[p.id] === p.correctOption
+                            ? "border-[#16A34A]/40 bg-[#ECFDF3] text-[#14532D]"
+                            : "border-[#DC2626]/40 bg-[#FEF2F2] text-[#991B1B]"
+                        } ${pBangla ? "font-bangla" : ""}`}
+                      >
+                        <span>
+                          {practicePicks[p.id] === p.correctOption
+                            ? pBangla
+                              ? "✓ সঠিক!"
+                              : "✓ Correct!"
+                            : `${pBangla ? "✗ সঠিক:" : "✗ Ans:"} ${formatOptionLabel(
+                                p.correctOption,
+                                p.language
+                              )}) ${p.options[p.correctOption]}`}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setPracticePicks((prev) => {
+                              const next = { ...prev };
+                              delete next[p.id];
+                              return next;
+                            })
+                          }
+                          className="font-mono text-[10px] underline hover:opacity-80"
+                        >
+                          Clear
+                        </button>
+                      </div>
+                    )}
                   </>
                 )}
               </div>
@@ -468,8 +602,8 @@ export function ParallelMcqGroupCard({
         </div>
       )}
 
-      {/* 3. সমাধান ও ব্যাখ্যা PANEL (Active Recall Hideable) */}
-      {!answersVisible ? (
+      {/* 3. সমাধান ও ব্যাখ্যা PANEL (Active Recall Hideable; auto-reveals once self-test option is clicked) */}
+      {!(answersVisible || hasAnyPracticePick) ? (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#DFDDD2] bg-[#F3F2EC] p-4 text-xs sm:text-sm">
           <span className="font-bangla font-semibold text-[#52525B]">
             Active Recall চলছে — আগে নিজে উত্তর ভাবুন, তারপর সমাধান দেখুন।
