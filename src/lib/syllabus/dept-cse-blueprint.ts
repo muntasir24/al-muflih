@@ -1,14 +1,12 @@
 import type { SyllabusBlueprintNode } from "./bcs-non-dept-blueprint";
 
 /**
- * Unified Departmental (CSE / IT / ICT) Syllabus Blueprint
+ * Unified Departmental (CSE) Syllabus Blueprint — DU & BUET MSc in CSE Focus
  *
  * Grounded in:
- *  1) IT_Topics_Subject_Wise.pdf (17 sections, pp. 1–8)
+ *  1) Core CSE Topics Blueprint (16 core sections)
  *  2) DU MSc in CSE Admission Test (Probability, Bayes, Modular Congruence, 2's Complement Overflow, C Pointers/Bitwise, Automata/Turing Machine, Architecture, OS, DBMS)
  *  3) BUET MSc in CSE Admission Test (Pointer Arithmetic, Linked-List Queue, Max Heap, Dijkstra/MST, B+ Tree, Cache Write-Through/Back, Superscalar/Pipelining, OS Page Fault/Deadlock, RAID, Relational Algebra, K-Map Don't Care, D Flip-Flop Clock Div, CFG/NFA-to-DFA, Factory Pattern, Use Case, NAT/PAT)
- *  4) BPSC Assistant Programmer & Govt/Bank IT (C/C++, Python/PHP/JS basics, Linux Admin & Commands, Client-Server, TCP/UDP Sockets, ICMP/DNS/SMTP/POP/FTP/HTTP, 2FA/Crypto)
- *  5) Petrobangla Assistant Manager (ICT / CSE / IT) (C output tracing, Java Access Specifiers, SQL, Subnetting/VLSM, OS/Security, Telecom)
  *
  * Design notes:
  * - Ordered by core exam priority first (C, OOP, DS, Algo, DBMS, Networks, OS+Linux, Security, Data Comm, Architecture, SE, DLD, Compiler/TOC, Discrete Math, AI, Fundamentals/Cloud).
@@ -24,13 +22,13 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
     title: "1. C & Python Programming",
     priority: "urgent",
     notesMd:
-      "Core Priority (IT Topics PDF p.1). High-frequency written & MCQ output tracing in Petrobangla AM, BPSC Assistant Programmer, DU MSc & BUET MSc.",
+      "Core Priority (IT Topics PDF p.1). High-frequency written & MCQ output tracing in DU MSc & BUET MSc CSE.",
     children: [
       {
         title: "C Basics, Control Flow & Output Tracing",
         priority: "urgent",
         notesMd:
-          "Petrobangla AM (2024) & BPSC AP: sequential `if` vs `else-if` output tracing, `switch`, `while` vs `do-while` (executes at least once), assignment `=` vs `==`, prime/palindrome/factorial loops.",
+          "DU & BUET MSc CSE: sequential `if` vs `else-if` output tracing, `switch`, `while` vs `do-while` (executes at least once), assignment `=` vs `==`, prime/palindrome/factorial loops.",
       },
       {
         title: "Increment / Decrement & Bitwise Operators",
@@ -42,7 +40,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
         title: "Recursion & Recurrence Tracing",
         priority: "urgent",
         notesMd:
-          "Ref: IT Topics PDF p.1. Base case, stack frames, recursive factorial/Fibonacci/tower-of-Hanoi output tracing (BPSC AP / Bank IT written).",
+          "Ref: IT Topics PDF p.1. Base case, stack frames, recursive factorial/Fibonacci/tower-of-Hanoi output tracing (DU & BUET MSc CSE).",
       },
       {
         title: "Pointers & Pointer Arithmetic",
@@ -60,7 +58,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
         title: "Python & Web Scripting Basics",
         priority: "medium",
         notesMd:
-          "BPSC Assistant Programmer: Python `def` functions, list/dict basics, PHP/JavaScript client vs server-side scripting.",
+          "Core CSE Scripting: Python `def` functions, list/dict basics, client vs server-side scripting.",
       },
     ],
   },
@@ -72,7 +70,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
     title: "2. Object-Oriented Programming (OOP)",
     priority: "urgent",
     notesMd:
-      "Ref: IT Topics PDF p.4. Frequently tested in Petrobangla AM (Java access specifiers) & BUET MSc (design/class modeling).",
+      "Ref: IT Topics PDF p.4. Frequently tested in BUET MSc & DU MSc CSE (Java/C++ OOP & design modeling).",
     children: [
       {
         title: "Abstraction & Encapsulation",
@@ -84,7 +82,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
         title: "Inheritance & Access Specifiers",
         priority: "urgent",
         notesMd:
-          "Ref: IT Topics PDF p.4 & Petrobangla AM (2024). Java `public`, `private`, `protected`, default visibility matrix (within class / package / subclass outside package / outside package).",
+          "Ref: IT Topics PDF p.4. Java/C++ `public`, `private`, `protected`, default visibility matrix (within class / package / subclass outside package / outside package).",
       },
       {
         title: "Polymorphism (Overloading & Overriding)",
@@ -120,7 +118,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
     title: "3. Data Structures",
     priority: "urgent",
     notesMd:
-      "Core Priority (IT Topics PDF pp.1–2). Heavy focus in BUET MSc, DU MSc & Govt IT written exams.",
+      "Core Priority (IT Topics PDF pp.1–2). Heavy focus in BUET MSc & DU MSc CSE admission exams.",
     children: [
       {
         title: "Time & Space Complexity Analysis",
@@ -150,7 +148,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
         title: "Searching Algorithms (Linear & Binary Search)",
         priority: "high",
         notesMd:
-          "Ref: IT Topics PDF p.1, DU MSc & BPSC AP. Binary search $O(\\log n)$ time complexity and minimum/maximum comparisons on sorted arrays.",
+          "Ref: IT Topics PDF p.1 & DU MSc. Binary search $O(\\log n)$ time complexity and minimum/maximum comparisons on sorted arrays.",
       },
       {
         title: "Sorting Algorithms & Stability",
@@ -198,7 +196,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
     title: "4. Algorithms",
     priority: "urgent",
     notesMd:
-      "Core Priority (IT Topics PDF p.2). Essential for BUET MSc, DU MSc & Assistant Programmer.",
+      "Core Priority (IT Topics PDF p.2). Essential for BUET MSc & DU MSc CSE.",
     children: [
       {
         title: "Recurrence Relations & Master Theorem",
@@ -264,7 +262,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
     title: "5. Database Management Systems (DBMS)",
     priority: "urgent",
     notesMd:
-      "Core Priority (IT Topics PDF p.3). Top-weighted subject across Petrobangla, BPSC AP, DU MSc & BUET MSc.",
+      "Core Priority (IT Topics PDF p.3). Top-weighted subject across DU MSc & BUET MSc CSE.",
     children: [
       {
         title: "Database vs File System & Generalization/Specialization",
@@ -384,13 +382,13 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
         title: "TCP vs UDP, Sockets & Congestion Control",
         priority: "high",
         notesMd:
-          "BPSC AP & BUET MSc: 3-way handshake, TCP flow/congestion control (AIMD, Slow Start), UDP header & use cases, sockets.",
+          "BUET MSc & DU MSc: 3-way handshake, TCP flow/congestion control (AIMD, Slow Start), UDP header & use cases, sockets.",
       },
       {
         title: "Application & Utility Protocols (DNS, DHCP, NAT, PAT, ARP, ICMP, HTTP, SMTP, FTP)",
         priority: "urgent",
         notesMd:
-          "Ref: IT Topics PDF p.4, BUET MSc & BPSC AP. Port numbers, ARP/RARP, DHCP DORA, NAT vs PAT (BUET MSc favorite), ICMP ping/traceroute, Firewall & VPN.",
+          "Ref: IT Topics PDF p.4 & BUET MSc. Port numbers, ARP/RARP, DHCP DORA, NAT vs PAT (BUET MSc favorite), ICMP ping/traceroute, Firewall & VPN.",
       },
     ],
   },
@@ -468,13 +466,13 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
         title: "File Systems (FAT, NTFS, ext4) & Windows vs UNIX",
         priority: "medium",
         notesMd:
-          "Ref: IT Topics PDF p.6 & BPSC AP. FAT32 vs NTFS limits/features, UNIX inode structure.",
+          "Ref: IT Topics PDF p.6. FAT32 vs NTFS limits/features, UNIX inode structure.",
       },
       {
         title: "Linux Administration & Essential Commands",
         priority: "urgent",
         notesMd:
-          "Ref: IT Topics PDF p.6 (Red-box core) & BPSC AP (10% weightage). `chmod`, `chown`, `grep`, `awk`, `sed`, `ps`, `kill`, `top`, `df`, `du`, `find`, `ssh`, `tar`, pipe/redirection.",
+          "Ref: IT Topics PDF p.6 (Red-box core). `chmod`, `chown`, `grep`, `awk`, `sed`, `ps`, `kill`, `top`, `df`, `du`, `find`, `ssh`, `tar`, pipe/redirection.",
       },
     ],
   },
@@ -498,7 +496,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
         title: "Authentication, 2FA & HTTP GET vs POST Security",
         priority: "high",
         notesMd:
-          "Ref: IT Topics PDF p.6 & BPSC AP (2026). Strong authentication (2FA/MFA), GET vs POST parameter exposure, HTTPS/TLS.",
+          "Ref: IT Topics PDF p.6. Strong authentication (2FA/MFA), GET vs POST parameter exposure, HTTPS/TLS.",
       },
       {
         title: "Classical & Symmetric Cryptography (Caesar, DES, AES)",
@@ -534,7 +532,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
     title: "9. Data Communication & Telecom",
     priority: "high",
     notesMd:
-      "Core Priority (IT Topics PDF p.3 & p.8). Math-heavy section in Govt IT & Telecom exams.",
+      "Core Priority (IT Topics PDF p.3 & p.8). Math-heavy section in CSE & Data Comm.",
     children: [
       {
         title: "Transmission Modes, Media & Topologies",
@@ -642,7 +640,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
     title: "11. Software Engineering & System Design",
     priority: "high",
     notesMd:
-      "Ref: IT Topics PDF p.7. Key written & MCQ questions in BUET MSc & Govt IT.",
+      "Ref: IT Topics PDF p.7. Key written & MCQ questions in BUET MSc & DU MSc CSE.",
     children: [
       {
         title: "SDLC & Process Models (Waterfall, Agile, Spiral)",
@@ -684,7 +682,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
     title: "12. Digital Logic Design (DLD & DSD)",
     priority: "high",
     notesMd:
-      "Ref: IT Topics PDF p.7 & p.8. Classic BUET MSc & Assistant Engineer/Programmer hardware questions.",
+      "Ref: IT Topics PDF p.7 & p.8. Classic BUET MSc & DU MSc CSE hardware/logic questions.",
     children: [
       {
         title: "Boolean Algebra, Logic Gates & K-Map (with Don't Care)",
@@ -846,7 +844,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
     title: "16. Computer Fundamentals & Cloud Infra",
     priority: "medium",
     notesMd:
-      "Ref: IT Topics PDF p.1 & p.8 + Assistant Programmer general IT awareness.",
+      "Ref: IT Topics PDF p.1 & p.8. Core computer architecture & cloud fundamentals.",
     children: [
       {
         title: "Computer Memory Systems & Number Systems",
@@ -864,7 +862,7 @@ export const DEPT_CSE_BLUEPRINT: SyllabusBlueprintNode[] = [
         title: "Data Center, Server & Client-Server Architecture",
         priority: "medium",
         notesMd:
-          "Ref: IT Topics PDF p.8 & BPSC AP. Tiered data centers, web/app/DB servers, load balancing, distributed client-server model.",
+          "Ref: IT Topics PDF p.8. Tiered data centers, web/app/DB servers, load balancing, distributed client-server model.",
       },
     ],
   },

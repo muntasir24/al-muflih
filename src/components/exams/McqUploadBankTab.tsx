@@ -13,7 +13,6 @@ import {
   GitBranch,
   Loader2,
   Play,
-  PlusCircle,
   RotateCcw,
   RotateCw,
   Save,
@@ -628,83 +627,6 @@ export function McqUploadBankTab({
     }
   };
 
-  /**
-   * Generate additional non-repeating MCQs from an already-staged Info Page before discarding the photo.
-   */
-  const handleGenerateMoreForPage = async (item: QueuedImage, count = 5) => {
-    if (extracting) return;
-    setExtracting(true);
-    setErrorMsg(null);
-    updateQueuedImage(item.id, { status: "extracting" });
-    setProgressText(`Generating ${count} more unique MCQs from ${item.name}…`);
-
-    try {
-      const processed = await processImageForGemini(item);
-      const excludeQuestions = [
-        ...drafts.map((d) => d.questionText),
-        ...mcqs.slice(0, 20).map((m) => m.questionText),
-      ].slice(0, 35);
-
-      const res = await fetch("/api/exams/extract", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          images: [processed],
-          bookSource,
-          forceRescan: true,
-          captureMode: "info_generate",
-          infoQuestionCount: count,
-          infoStyle,
-          excludeQuestions,
-          model: extractModel,
-        }),
-      });
-      const data = (await res.json()) as {
-        ok?: boolean;
-        error?: string;
-        mcqs?: ExtractedMcqDraft[];
-        detectedPageNumber?: number | null;
-      };
-      if (!res.ok || !data.ok) {
-        throw new Error(data.error ?? "Could not generate more MCQs.");
-      }
-
-      const stamped = (data.mcqs ?? []).map((m) => ({
-        ...m,
-        sourceImageHash: item.imageHash,
-        sourcePageNumber: data.detectedPageNumber ?? item.detectedPage ?? null,
-      }));
-      const fresh = tagDuplicates(stamped, drafts);
-      setDrafts((prev) => [...fresh, ...prev]);
-      setSelectedDraftIds((prev) => {
-        const next = new Set(prev);
-        for (const d of fresh) {
-          if (!d.duplicateScore) next.add(d.tempId);
-        }
-        return next;
-      });
-      updateQueuedImage(item.id, {
-        status: "done",
-        extractedCount: (item.extractedCount ?? 0) + fresh.length,
-        detectedPage: data.detectedPageNumber ?? item.detectedPage ?? null,
-        detectedPageType: "info_page",
-      });
-      setExtractBanner(
-        `Generated +${fresh.length} more unique MCQs from ${item.name} (Free API $0).`
-      );
-      await onRefresh();
-    } catch (e) {
-      updateQueuedImage(item.id, {
-        status: "error",
-        errorMsg: e instanceof Error ? e.message : "Failed",
-      });
-      setErrorMsg(e instanceof Error ? e.message : "Failed to generate more MCQs.");
-    } finally {
-      setExtracting(false);
-      setProgressText(null);
-    }
-  };
-
   const handleSaveSelectedDrafts = async () => {
     const chosen = drafts.filter((d) => selectedDraftIds.has(d.tempId));
     if (chosen.length === 0) return;
@@ -835,25 +757,6 @@ export function McqUploadBankTab({
         await onRefresh();
       } else {
         setErrorMsg(data.error ?? "AI Fix failed.");
-      }
-    } finally {
-      setBusyMcqId(null);
-    }
-  };
-
-  const handleExplainMcq = async (id: string, force = false) => {
-    setBusyMcqId(id);
-    try {
-      const res = await fetch(`/api/exams/mcqs/${id}/explain`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ model: explainModel, force }),
-      });
-      if (res.ok) {
-        await onRefresh();
-      } else {
-        const data = (await res.json().catch(() => ({}))) as { error?: string };
-        setErrorMsg(data.error ?? "Could not enrich explanation.");
       }
     } finally {
       setBusyMcqId(null);
@@ -1397,21 +1300,6 @@ export function McqUploadBankTab({
                       Trim 5%
                     </button>
                   </div>
-
-                  {/* Optional secondary Hard/Trap Drill Generator */}
-                  {img.status === "done" && (
-                    <div className="mt-2.5 flex border-t border-[#ECECE6] pt-2.5">
-                      <button
-                        type="button"
-                        disabled={extracting}
-                        onClick={() => handleGenerateMoreForPage(img, 5)}
-                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-[#D97706] bg-[#FFFBEB] px-3 py-2 font-mono text-[11px] font-bold text-[#92400E] transition-colors hover:bg-[#FEF3C7] disabled:opacity-50"
-                      >
-                        <PlusCircle className="h-3.5 w-3.5" />
-                        +5 Hard/Trap Qs from Info
-                      </button>
-                    </div>
-                  )}
                 </div>
               ))}
             </div>
@@ -1889,7 +1777,6 @@ export function McqUploadBankTab({
                 aiFixNotice={aiFixNotice}
                 onSaveEdit={handleSaveInlineEdit}
                 onAiFix={handleAiFix}
-                onExplain={handleExplainMcq}
                 onGenerateParallel={handleGenerateParallelForOne}
                 onDelete={handleDeleteMcq}
               />

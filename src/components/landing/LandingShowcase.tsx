@@ -50,7 +50,7 @@ export function LandingShowcase({ envStatus }: LandingShowcaseProps) {
       title: lang === "en" ? "Exam Mapping" : "পরীক্ষার প্রস্তুতি",
       metric: "M:N",
       unit: "/dynamic",
-      subtitle: "Petrobangla · DU · Custom Targets",
+      subtitle: "BCS Preli · DU / BUET MSc CSE",
       desc: "Link shared topics once. Marking DLD done recalculates every target exam in real time.",
       featured: false,
       href: "/exams",
@@ -118,7 +118,7 @@ export function LandingShowcase({ envStatus }: LandingShowcaseProps) {
 
         <p className="mt-4 text-sm sm:text-base text-[#52525B] leading-relaxed">
           {lang === "en"
-            ? "Track your 5 daily prayers, Tahajjud, Surahs, and Quran reflections alongside your nested syllabus tree, Pomodoro timer, FSRS memory health, and dynamic Petrobangla / DU exam readiness."
+            ? "Track your 5 daily prayers, Tahajjud, Surahs, and Quran reflections alongside your nested syllabus tree, Pomodoro timer, FSRS memory health, and dynamic BCS Preliminary & MSc CSE readiness."
             : "৫ ওয়াক্ত নামাজ, তাহাজ্জুদ, দৈনিক সূরা ও কুরআন রিফ্লেকশনের সাথে আপনার বাংলা, ইংরেজি, জিকে এবং ডিপার্টমেন্টাল পরীক্ষার প্রস্তুতি ট্র্যাক করুন।"}
         </p>
 
@@ -165,7 +165,7 @@ export function LandingShowcase({ envStatus }: LandingShowcaseProps) {
             {
               num: "03",
               title: lang === "en" ? "Track Live Exam Readiness" : "পরীক্ষার প্রস্তুতি দেখুন",
-              body: "Share topics across Petrobangla and DU exams. One update dynamically recalculates your readiness and heatmap.",
+              body: "Track BCS Preliminary (200-mark Digest) and DU/BUET MSc CSE topics cleanly. One update dynamically recalculates your readiness and heatmap.",
             },
           ].map((step) => (
             <div key={step.num} className="p-8 text-center">

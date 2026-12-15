@@ -9,7 +9,6 @@ import {
   BookOpen,
   History,
   Target,
-  RefreshCw,
 } from "lucide-react";
 import {
   formatOptionLabel,
@@ -18,7 +17,6 @@ import {
   type McqLanguage,
   type OptionKey,
 } from "@/lib/exams/types";
-import { McqVisualStage } from "./McqVisualStage";
 
 interface McqExplanationCardProps {
   language: McqLanguage;
@@ -27,8 +25,6 @@ interface McqExplanationCardProps {
   referenceSource?: string | null;
   bookSolutionMd?: string | null;
   explanation?: McqExplanationDTO | null;
-  onUpgradeVisual?: () => void;
-  upgrading?: boolean;
 }
 
 export function McqExplanationCard({
@@ -38,17 +34,11 @@ export function McqExplanationCard({
   referenceSource,
   bookSolutionMd,
   explanation,
-  onUpgradeVisual,
-  upgrading = false,
 }: McqExplanationCardProps) {
   if (!referenceSource && !bookSolutionMd && !explanation) return null;
 
   const wrongKeys = OPTION_KEYS.filter((k) => k !== correctOption);
   const isBangla = language === "bn";
-  const isLegacyCache =
-    Boolean(explanation) &&
-    !explanation?.visual &&
-    (!explanation?.deepHistoryBullets || explanation.deepHistoryBullets.length === 0);
 
   const verificationLabel =
     explanation?.verificationMode === "google_search"
@@ -97,30 +87,7 @@ export function McqExplanationCard({
 
       {explanation && (
         <>
-          {/* 1. Animated Visual Stage (Map / Timeline / Flow / Compare) */}
-          {explanation.visual && explanation.visual.type !== "none" && (
-            <McqVisualStage visual={explanation.visual} />
-          )}
-
-          {/* Legacy cache upgrade banner */}
-          {isLegacyCache && onUpgradeVisual && (
-            <div className="p-2 bg-[#FEF9C3] border border-[#111111] flex items-center justify-between gap-2">
-              <span className="text-[11px] font-mono text-[#111111]">
-                Older cached note — upgrade to add Animated Map/Visual &amp; Deep BCS History
-              </span>
-              <button
-                type="button"
-                onClick={onUpgradeVisual}
-                disabled={upgrading}
-                className="inline-flex items-center gap-1 px-2 py-1 bg-[#111111] text-[#FACC15] font-mono text-[10px] font-bold disabled:opacity-50 shrink-0"
-              >
-                <RefreshCw className={`w-3 h-3 ${upgrading ? "animate-spin" : ""}`} />
-                {upgrading ? "Upgrading..." : "Upgrade Visual"}
-              </button>
-            </div>
-          )}
-
-          {/* 2. Core Concept + Why Correct */}
+          {/* Core Concept + Why Correct */}
           <div>
             <div className="inline-flex items-center gap-1.5 font-mono text-[10px] font-bold uppercase text-[#15803D] mb-1">
               <Sparkles className="w-3 h-3" />

@@ -528,8 +528,6 @@ export function MistakeBoxTab({
                         options={mcq.options}
                         language={mcq.language}
                         referenceSource={mcq.referenceSource}
-                        onUpgradeVisual={() => handleExplain(mcq.id, true)}
-                        upgrading={busyId === mcq.id}
                       />
                     </div>
                   )}

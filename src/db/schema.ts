@@ -772,7 +772,7 @@ export const syllabusMcqs = pgTable(
       .$type<{ a: string; b: string; c: string; d: string }>()
       .notNull(),
     correctOption: text("correct_option").notNull(), // 'a' | 'b' | 'c' | 'd'
-    examTag: text("exam_tag"), // e.g. '50th BCS', 'Petrobangla 2024'
+    examTag: text("exam_tag"), // e.g. '45th BCS', '50th BCS'
     referenceSource: text("reference_source"), // Exact book/page/heading or verified exam/article citation
     bookSolutionMd: text("book_solution_md"), // Printed Solution box from book if present
     explanationJson: jsonb("explanation_json").$type<McqExplanationDTO>(),

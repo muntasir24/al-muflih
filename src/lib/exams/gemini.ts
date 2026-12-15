@@ -559,101 +559,12 @@ const EXPLAIN_RESPONSE_SCHEMA = {
     },
     bcsAngles: {
       type: "ARRAY",
-      description: "2-3 high-yield extra exam facts that BCS/Bank examiners frequently turn into follow-up questions from this topic.",
+      description: "2-3 high-yield extra exam facts that BPSC BCS examiners frequently turn into follow-up questions from this topic.",
       items: { type: "STRING" },
-    },
-    visual: {
-      type: "OBJECT",
-      nullable: true,
-      description: "Structured Dual-Coding visual aid. ALWAYS use type='map' if the question involves ANY place, country, city, river, border, strait, corridor, HQ, or region.",
-      properties: {
-        type: { type: "STRING", enum: ["map", "timeline", "flow", "compare", "none"] },
-        title: { type: "STRING" },
-        caption: { type: "STRING", nullable: true },
-        region: {
-          type: "STRING",
-          enum: ["world", "bangladesh", "south_asia", "middle_east", "europe"],
-          nullable: true,
-        },
-        pins: {
-          type: "ARRAY",
-          nullable: true,
-          items: {
-            type: "OBJECT",
-            properties: {
-              label: { type: "STRING" },
-              lat: { type: "NUMBER" },
-              lng: { type: "NUMBER" },
-              role: { type: "STRING", enum: ["primary", "related", "chokepoint"] },
-              note: { type: "STRING" },
-            },
-            required: ["label", "lat", "lng", "role", "note"],
-          },
-        },
-        routes: {
-          type: "ARRAY",
-          nullable: true,
-          items: {
-            type: "OBJECT",
-            properties: {
-              fromIndex: { type: "INTEGER" },
-              toIndex: { type: "INTEGER" },
-              label: { type: "STRING" },
-            },
-            required: ["fromIndex", "toIndex", "label"],
-          },
-        },
-        events: {
-          type: "ARRAY",
-          nullable: true,
-          items: {
-            type: "OBJECT",
-            properties: {
-              year: { type: "STRING" },
-              title: { type: "STRING" },
-              detail: { type: "STRING" },
-              highlight: { type: "BOOLEAN", nullable: true },
-            },
-            required: ["year", "title", "detail"],
-          },
-        },
-        steps: {
-          type: "ARRAY",
-          nullable: true,
-          items: {
-            type: "OBJECT",
-            properties: {
-              label: { type: "STRING" },
-              detail: { type: "STRING" },
-              highlight: { type: "BOOLEAN", nullable: true },
-            },
-            required: ["label", "detail"],
-          },
-        },
-        columns: {
-          type: "ARRAY",
-          nullable: true,
-          items: { type: "STRING" },
-        },
-        rows: {
-          type: "ARRAY",
-          nullable: true,
-          items: {
-            type: "OBJECT",
-            properties: {
-              label: { type: "STRING" },
-              values: { type: "ARRAY", items: { type: "STRING" } },
-              highlight: { type: "BOOLEAN", nullable: true },
-            },
-            required: ["label", "values"],
-          },
-        },
-      },
-      required: ["type", "title"],
     },
     memoryHook: { type: "STRING", description: "Short 1-line mnemonic or recall hook." },
   },
-  required: ["concept", "whyCorrect", "whyOthersWrong", "deepHistoryBullets", "bcsAngles", "visual", "memoryHook"],
+  required: ["concept", "whyCorrect", "whyOthersWrong", "deepHistoryBullets", "bcsAngles", "memoryHook"],
 };
 
 const VALID_VISUAL_TYPES = new Set<McqVisualType>(["map", "timeline", "flow", "compare", "none"]);
@@ -904,8 +815,8 @@ export async function extractMcqsFromImages(params: {
 
   const yieldTargetRule =
     infoQuestionCount <= 0
-      ? "SMART HIGH-YIELD AUTO: Adapt naturally to page density — extract ALL genuinely exam-worthy BCS/NSI/Petrobangla/CSE facts from every table, bullet list, and fact box (typically 4–7 on a sparse page, 12–22 on a dense multi-table page). ZERO weak filler questions, ZERO missed core facts. Tag core staples as yieldTier='must_know' and supporting facts as 'high_yield'."
-      : `Generate up to ${infoQuestionCount} high-yield BCS/Bank/Govt exam MCQs derived STRICTLY from the facts printed on this image (fewer if the page has fewer real facts — never invent filler). Tag core staples as yieldTier='must_know'.`;
+      ? "SMART HIGH-YIELD AUTO: Adapt naturally to page density — extract ALL genuinely exam-worthy BCS Preliminary & CSE facts from every table, bullet list, and fact box (typically 4–7 on a sparse page, 12–22 on a dense multi-table page). ZERO weak filler questions, ZERO missed core facts. Tag core staples as yieldTier='must_know' and supporting facts as 'high_yield'."
+      : `Generate up to ${infoQuestionCount} high-yield BCS Preliminary MCQs derived STRICTLY from the facts printed on this image (fewer if the page has fewer real facts — never invent filler). Tag core staples as yieldTier='must_know'.`;
 
   const explanationMandate = `MANDATORY FOR EVERY SINGLE MCQ (both extracted & generated):
 - "referenceSource": Proper concise reference (e.g. "বিসিএস প্রিলি ডাইজেস্ট • পৃ. ৪৮৯ • স্বাক্ষরিত চুক্তিসমূহ" or printed exam tag like "৪৩ ও ৪৫তম বিসিএস").
@@ -937,7 +848,7 @@ export async function extractMcqsFromImages(params: {
   * If the page contains BOTH printed 4-option MCQs AND digest info tables/boxes/notes (mixed page), set "detectedPageType" to "mixed_page": extract ALL printed MCQs verbatim with sourceType="extracted" AND generate Smart High-Yield MCQs from the info tables/notes with sourceType="ai_generated" (${yieldTargetRule}).
 - ${explanationMandate}${excludeBlock}`;
 
-  const prompt = `You are a precision MCQ extractor and exam question generator for Bangladesh competitive exam books (BCS, NSI, Petrobangla AM ICT, Assistant Programmer, DU/BUET MSc).
+  const prompt = `You are a precision MCQ extractor and exam question generator for BCS Preliminary (বিসিএস প্রিলি ডাইজেস্ট) and DU/BUET MSc CSE preparation.
 
 ${modeInstructions}
 
@@ -1216,7 +1127,7 @@ export async function explainMcqWithWebSearch(params: {
       ? "Write the explanation in clear, easy, natural Bangla (using standard English technical/literary terms where appropriate)."
       : "Write the explanation in crisp, clear English (add brief Bangla glosses only if helpful for Bangla literature/grammar terms).";
 
-  const prompt = `You are an elite BCS Cadre & Bangladesh competitive exam mentor (BCS, NSI, Petrobangla AM ICT, DU/BUET MSc).
+  const prompt = `You are an elite BCS Cadre & DU/BUET MSc CSE mentor.
 Use Google Search (or provided Wikipedia reference context) to verify facts and build a visual, high-retention "More Info & Deep Study" breakdown.
 Remember: BCS questions are original and frequently come from the EXPLANATION, HISTORY, and WRONG OPTIONS of a topic!
 
@@ -1232,16 +1143,6 @@ ${selectedOption && selectedOption !== correctOption ? `User Mistakenly Chose: (
 ${bookSolutionMd ? `Book Solution Note: ${bookSolutionMd}` : ""}
 
 ${langInstruction}
-
-VISUALIZATION RULES (Dual Coding — CRITICAL):
-1. MAP PRIORITY: If this question or its topic mentions ANY geographic place, country, capital, city, river, sea, strait, corridor, border, enclave, conflict zone, treaty city, or organization headquarters, ALWAYS set visual.type = "map"!
-   - Pick the tightest matching region: "bangladesh" (if all pins are inside Bangladesh), "south_asia", "middle_east", "europe", or "world".
-   - Provide 2 to 5 accurate real-world lat/lng pins (mark the main answer location role="primary", strategic straits/corridors role="chokepoint", neighboring/related places role="related") with short exam-useful notes.
-   - Add "routes" connecting pins if it involves a corridor, strait, treaty alliance, border, or journey.
-2. TIMELINE: If not primarily geographic and the topic is historical, political, constitutional, or treaty/event-based, set visual.type = "timeline" with 3-5 chronological events (set highlight=true on the event tested by this MCQ).
-3. FLOW: If it is science, ICT, space/orbits, economics, or a step-by-step constitutional/legal mechanism, set visual.type = "flow" with 3-5 ordered steps.
-4. COMPARE: If the MCQ tests easily confused entities (e.g., defense systems, treaties, literary works, organizations), set visual.type = "compare" with 2-3 columns and 3-4 rows.
-5. NONE: Only set visual.type = "none" for pure grammar, spelling, vocabulary, or arithmetic where a graphic would be decorative clutter.
 
 CONTENT RULES:
 - "concept": 2-3 crisp, easy sentences explaining the core concept & story behind the question.
@@ -1290,7 +1191,6 @@ CONTENT RULES:
     bcsAngles: Array.isArray(parsed.bcsAngles)
       ? parsed.bcsAngles.map((b) => String(b).trim()).filter(Boolean).slice(0, 4)
       : [],
-    visual: sanitizeMcqVisual(parsed.visual),
     memoryHook: parsed.memoryHook?.trim() || "",
     sources: res.sources,
     verificationMode: res.verificationMode,
@@ -1536,18 +1436,18 @@ export async function generateParallelUniverseForMcq(params: {
           .join("\n")}`
       : "";
 
-  const prompt = `You are building a "প্যারালাল ইউনিভার্স (Parallel Universe) Last-Hour Revision Bank" cluster for Bangladesh competitive exams (BCS, NSI, Petrobangla AM ICT, DU/BUET MSc).
+  const prompt = `You are building a "প্যারালাল ইউনিভার্স (Parallel Universe) Last-Hour Revision Bank" cluster for BCS Preliminary (and DU/BUET MSc CSE for Departmental CSE topics).
 Given ONE Core MCQ ("মূল প্রশ্ন"), do TWO things using Google Search (or provided Wikipedia reference context):
 
 1. **Enrich Core Question ("coreExplanation" & "coreReferenceSource"):**
    - Easy, memorable 2-3 sentence "concept" + "whyCorrect".
    - Explain ALL 3 wrong options (${wrongKeys.join(", ")}) in "whyOthersWrong" (both why wrong here AND what each option actually refers to).
-   - "deepHistoryBullets" (3-4 crisp facts), "bcsAngles" (2-3 follow-up angles), "visual" (map/timeline/flow/compare per Dual-Coding rules), and "memoryHook".
+   - "deepHistoryBullets" (3-4 crisp facts), "bcsAngles" (2-3 follow-up angles), and "memoryHook".
 
 2. **Generate 4 Parallel Relevant Follow-up MCQs ("parallelMcqs": 3 to 5 MCQs, Q-১..Q-৫):**
    - Follow the exact "প্যারালাল ইউনিভার্স" strategy:
      * Spin off MCQs directly from the Core Question's **wrong options** (e.g., if Core asks about UNCAC and options have UNCLOS/UNCTAD/CEDAW, create parallel MCQs testing UNCLOS, UNCTAD, CEDAW, full forms, adoption/effective years, Bangladesh accession, HQ, or neighboring constitutional articles/treaties!).
-     * Include high-frequency BCS / NSI / Govt job angles from the exact same micro-topic.
+     * Include high-frequency BCS Preliminary angles from the exact same micro-topic.
    - ANTI-FLAW RULES: NEVER use 'None of the above', 'All of the above', 'উপরের কোনোটিই নয়', or 'সবগুলোই সঠিক'. All 4 options must be distinct, plausible, and roughly parallel in length.
    - MANDATORY ON EVERY PARALLEL MCQ:
      * "referenceSource": Proper concise reference (e.g., "বাংলাদেশ সংবিধান অনুচ্ছেদ ২৭" or "UNODC • ২০০৩ সালে গৃহীত" or "${referenceSource || topicBreadcrumb}").
@@ -1639,7 +1539,6 @@ ${langInstruction}`;
           .filter(Boolean)
           .slice(0, 4)
       : [],
-    visual: sanitizeMcqVisual(parsed.coreExplanation?.visual),
     memoryHook: parsed.coreExplanation?.memoryHook?.trim() || "",
     sources: res.sources,
     verificationMode: res.verificationMode,

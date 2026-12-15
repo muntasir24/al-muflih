@@ -649,7 +649,7 @@ export function TakeExamTab({
           <section className="rounded-xl border-2 border-[#1E296B] bg-[#FAF9F5] p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <span className="font-mono text-[10px] font-bold uppercase tracking-wider text-[#1E296B]">
-                1-Click Exam Presets (BCS / NSI / Petrobangla / MSc CSE)
+                1-Click Exam Presets (BCS Preli &amp; MSc CSE)
               </span>
               <span className="font-mono text-[10px] text-[#555555]">
                 Tap Today&apos;s Pages or Retention Mix to start immediately
@@ -712,26 +712,6 @@ export function TakeExamTab({
                 }`}
               >
                 BCS Preli (-0.50 • 36s)
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
-                  setActivePresetId("nsi");
-                  setScopeNodeId(null);
-                  setMode("smart_mix");
-                  setQuestionCount(25);
-                  setMarksPerQuestion(1);
-                  setNegativeMark(0.25);
-                  setSecondsPerQuestion(40);
-                }}
-                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
-                  activePresetId === "nsi"
-                    ? "border-[#111111] bg-[#FACC15] text-[#111111]"
-                    : "border-[#111111] bg-white text-[#111111] hover:bg-[#FEF9C3]"
-                }`}
-              >
-                NSI / Petrobangla (-0.25 • 40s)
               </button>
 
               <button
@@ -859,7 +839,7 @@ export function TakeExamTab({
                   className="mt-1 w-full border border-[#111111] bg-white px-2.5 py-1.5 font-mono text-xs font-bold"
                 >
                   <option value={0}>0 (None)</option>
-                  <option value={0.25}>-0.25 (Bank)</option>
+                  <option value={0.25}>-0.25</option>
                   <option value={0.5}>-0.50 (BCS)</option>
                   <option value={1}>-1.00</option>
                 </select>
@@ -877,7 +857,7 @@ export function TakeExamTab({
                   <option value={0}>Untimed</option>
                   <option value={30}>30s / Q</option>
                   <option value={36}>36s / Q (BCS)</option>
-                  <option value={40}>40s / Q (NSI/ICT)</option>
+                  <option value={40}>40s / Q</option>
                   <option value={45}>45s / Q</option>
                   <option value={60}>60s / Q</option>
                 </select>

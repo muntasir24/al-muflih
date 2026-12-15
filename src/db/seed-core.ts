@@ -35,27 +35,27 @@ export async function seedStarterWorkspaceForUser(userId: string): Promise<{
     )
     .limit(2);
 
-  const petrobanglaId = randomUUID();
-  const duExamId = randomUUID();
+  const bcsExamId = randomUUID();
+  const mscExamId = randomUUID();
 
   await db.insert(exams).values([
     {
-      id: petrobanglaId,
+      id: bcsExamId,
       userId,
-      name: "Petrobangla Exam",
-      notes: "Bangla, English, GK, Math & Academic syllabus",
+      name: "BCS Preliminary",
+      notes: "200-mark BPSC Preliminary syllabus (বিসিএস প্রিলি ডাইজেস্ট)",
     },
     {
-      id: duExamId,
+      id: mscExamId,
       userId,
-      name: "DU Exam",
-      notes: "Academic & Core focus",
+      name: "MSc in CSE (DU / BUET)",
+      notes: "Departmental CSE core topics",
     },
   ]);
 
   if (karokRows[0]) {
     await db.insert(examTopics).values([
-      { userId, examId: petrobanglaId, nodeId: karokRows[0].id, weight: 1.0 },
+      { userId, examId: bcsExamId, nodeId: karokRows[0].id, weight: 1.0 },
     ]);
   }
 

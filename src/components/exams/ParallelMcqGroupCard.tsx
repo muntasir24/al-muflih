@@ -11,7 +11,6 @@ import {
   Lightbulb,
   Loader2,
   RotateCcw,
-  Sparkles,
   Trash2,
   Wand2,
 } from "lucide-react";
@@ -22,7 +21,6 @@ import {
   type OptionKey,
   type SyllabusMcqDTO,
 } from "@/lib/exams/types";
-import { McqVisualStage } from "./McqVisualStage";
 
 function cleanOptionHeading(text: string): string {
   return text.trim().replace(/[.:।\s]+$/, "");
@@ -47,7 +45,6 @@ interface ParallelMcqGroupCardProps {
   aiFixNotice: Record<string, string>;
   onSaveEdit: (id: string, payload: InlineMcqEditPayload) => Promise<void>;
   onAiFix: (id: string) => Promise<void>;
-  onExplain: (id: string, force?: boolean) => Promise<void>;
   onGenerateParallel: (id: string) => Promise<void>;
   onDelete: (id: string) => Promise<void>;
 }
@@ -63,7 +60,6 @@ export function ParallelMcqGroupCard({
   aiFixNotice,
   onSaveEdit,
   onAiFix,
-  onExplain,
   onGenerateParallel,
   onDelete,
 }: ParallelMcqGroupCardProps) {
@@ -282,16 +278,6 @@ export function ParallelMcqGroupCard({
           >
             <Wand2 className="h-3 w-3" />
             AI Fix
-          </button>
-
-          <button
-            type="button"
-            disabled={coreBusy}
-            onClick={() => void onExplain(core.id, Boolean(core.explanation))}
-            className="inline-flex items-center gap-1 rounded-lg border border-[#D4D4CE] bg-white px-2.5 py-1.5 text-[11px] font-semibold text-[#111111] hover:border-[#111111] disabled:opacity-50"
-          >
-            <Sparkles className="h-3 w-3 text-[#16A34A]" />
-            {core.explanation?.visual ? "Refresh" : "Visual + Web"}
           </button>
 
           <button
@@ -737,11 +723,6 @@ export function ParallelMcqGroupCard({
               );
             })}
           </div>
-
-          {/* Core MCQ Visual Deep-Study Stage (Map / Timeline / Flow / Compare) */}
-          {core.explanation?.visual && core.explanation.visual.type !== "none" && (
-            <McqVisualStage visual={core.explanation.visual} />
-          )}
 
           {/* Grounded Web Sources */}
           {core.explanation?.sources && core.explanation.sources.length > 0 && (

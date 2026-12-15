@@ -154,7 +154,7 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
   const handleSeedDeptSyllabus = useCallback(async () => {
     if (seedingDept) return;
     const ok = window.confirm(
-      "Rebuild the Departmental (CSE / IT) tree from the unified exam blueprint (IT Topics + DU/BUET MSc + Assistant Programmer + Petrobangla AM)?\n\nYour Non-Dept (Bangla, English, GK, Math, Academic), 'Other Skill' folder, uploaded HTML/YouTube files, and saved MCQs are preserved."
+      "Rebuild the Departmental (CSE) tree from the DU / BUET MSc CSE & Core CSE blueprint?\n\nYour Non-Dept BCS tree (Bangla, English, GK, Math, Academic), 'Other Skill' folder, uploaded HTML/YouTube files, and saved MCQs are preserved."
     );
     if (!ok) return;
     setSeedingDept(true);
