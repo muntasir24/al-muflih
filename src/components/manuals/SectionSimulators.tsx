@@ -1,14 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
-import {
-  CheckCircle2,
-  Eye,
-  Lock,
-  RotateCcw,
-  ShieldAlert,
-  Sparkles,
-} from "lucide-react";
+import { useState } from "react";
+import { Check, HelpCircle, RotateCcw, Sparkles, X } from "lucide-react";
 import { computeNextFsrsIntervalDays, type FsrsRating } from "@/lib/exams/fsrs";
 import { detectInflectedUsage } from "@/lib/vocab/types";
 import {
@@ -17,727 +10,1091 @@ import {
 } from "@/lib/constitution/types";
 import type { ManualSectionKey } from "./manual-content";
 
-/* ============================================================================
- * 1. IBADAH SANDBOX SIMULATOR (100% Pure Ibadah)
- * ============================================================================ */
-type SimPrayer = "none" | "masjid" | "on_time" | "qada" | "missed";
+type SalahStatus = "jamaat" | "on_time" | "qada" | "missed";
+type MumMode = "yes" | "no" | null;
 
-export function IbadahManualSim() {
-  const [prayers, setPrayers] = useState<Record<string, SimPrayer>>({
-    Fajr: "masjid",
-    Dhuhr: "on_time",
-    Asr: "none",
-    Maghrib: "none",
-    Isha: "none",
-  });
-  const [muminun, setMuminun] = useState<{
-    khushu: "yes" | "no" | null;
-    idleTalk: "yes" | "no" | null;
-  }>({ khushu: null, idleTalk: null });
-  const [sunnahFast, setSunnahFast] = useState(false);
-
-  const stats = useMemo(() => {
-    let waktDone = 0;
-    let pts = 0;
-    for (const st of Object.values(prayers)) {
-      if (st === "masjid") {
-        waktDone += 1;
-        pts += 25;
-      } else if (st === "on_time") {
-        waktDone += 1;
-        pts += 20;
-      } else if (st === "qada") {
-        pts += 8;
-      } else if (st === "missed") {
-        pts -= 15;
-      }
-    }
-    if (muminun.khushu === "yes") pts += 10;
-    if (muminun.idleTalk === "yes") pts += 10;
-    if (sunnahFast) pts += 15;
-
-    const baseMet = waktDone === 5 || (muminun.khushu === "yes" && muminun.idleTalk === "yes");
-    const tier = baseMet && sunnahFast ? "BONUS ★" : baseMet ? "BASE ✓" : "NONE";
-    return { waktDone, pts, tier };
-  }, [prayers, muminun, sunnahFast]);
-
+function SandboxHeader({
+  title,
+  onReset,
+}: {
+  title: string;
+  onReset: () => void;
+}) {
   return (
-    <div className="space-y-4 text-xs">
-      <div className="border border-[#16A34A] bg-[#ECFDF3] p-3 flex flex-wrap items-center justify-between gap-2">
-        <span className="font-mono font-bold text-[#14532D]">
-          SANDBOX PREVIEW (Safe — does not touch your real Ibadah log)
-        </span>
-        <div className="flex items-center gap-2 font-mono font-extrabold">
-          <span className="border border-[#111111] bg-white px-2 py-0.5">
-            {stats.waktDone}/5 WAKT
-          </span>
-          <span className="border border-[#111111] bg-[#FACC15] px-2 py-0.5">
-            {stats.pts >= 0 ? `+${stats.pts}` : stats.pts} PTS
-          </span>
-          <span className="border border-[#16A34A] bg-[#16A34A] text-white px-2 py-0.5">
-            TIER: {stats.tier}
-          </span>
-        </div>
-      </div>
+    <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-zinc-200">
+      <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-zinc-700">
+        {title}
+      </span>
+      <button
+        type="button"
+        onClick={onReset}
+        className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono font-bold uppercase border border-zinc-900 bg-white hover:bg-zinc-100 cursor-pointer"
+      >
+        <RotateCcw className="w-3 h-3" /> Reset Step
+      </button>
+    </div>
+  );
+}
 
-      <div className="space-y-2">
-        <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
-          Step A: Tap Salah Statuses (Try Masjid ★ vs Missed)
-        </div>
-        <div className="grid gap-2 sm:grid-cols-5">
-          {Object.entries(prayers).map(([name, val]) => (
-            <div key={name} className="border border-[#111111] bg-[#FBFBF8] p-2 space-y-1.5">
-              <div className="font-bold text-[#111111]">{name}</div>
-              <select
-                value={val}
-                onChange={(e) =>
-                  setPrayers((p) => ({ ...p, [name]: e.target.value as SimPrayer }))
-                }
-                className="w-full border border-[#111111] bg-white px-1.5 py-1 font-mono text-[11px]"
-              >
-                <option value="none">Unset</option>
-                <option value="masjid">Masjid ★ (+25)</option>
-                <option value="on_time">On-Time ✓ (+20)</option>
-                <option value="qada">Qada (+8)</option>
-                <option value="missed">Missed (-15)</option>
-              </select>
+/* -------------------------------------------------------------------------- */
+/* 1. IBADAH (4 STEP SIMULATORS)                                              */
+/* -------------------------------------------------------------------------- */
+
+function IbadahStepSim({ stepIndex }: { stepIndex: number }) {
+  // Step 0: 5 Wakt Salah
+  const [salah, setSalah] = useState<Record<string, SalahStatus>>({
+    Fajr: "jamaat",
+    Dhuhr: "on_time",
+    Asr: "on_time",
+    Maghrib: "qada",
+    Isha: "missed",
+  });
+
+  // Step 1: 8 Al-Mu'minun traits
+  const [traits, setTraits] = useState<Record<string, MumMode>>({
+    "Khashi'un (Humble Salah)": "yes",
+    "Avoid Laghw (Idle Talk)": "yes",
+    "Gaze & Modesty Guard": "no",
+    "Trusts & Promises Kept": null,
+  });
+
+  // Step 2: Daily Surahs & Fasting Bonus
+  const [surahs, setSurahs] = useState<Record<string, boolean>>({
+    "Surah Al-Mulk (Night)": true,
+    "Ayat al-Kursi (After Salah)": true,
+    "Morning/Evening Adhkar": false,
+  });
+  const [fasting, setFasting] = useState(false);
+
+  // Step 3: Tafseer playlist
+  const [watched, setWatched] = useState<Record<string, boolean>>({
+    "Ep 1: Surah Al-Mu'minun (1-11)": true,
+    "Ep 2: Guarding Salah & Laghw": false,
+    "Ep 3: Surah Al-Mulk Reflection": false,
+  });
+
+  if (stepIndex === 0) {
+    const score = Object.values(salah).reduce((acc, s) => {
+      if (s === "jamaat") return acc + 20;
+      if (s === "on_time") return acc + 15;
+      if (s === "qada") return acc + 6;
+      return acc;
+    }, 0);
+
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 1 Practice: Tap Salah Statuses"
+          onReset={() =>
+            setSalah({
+              Fajr: "jamaat",
+              Dhuhr: "on_time",
+              Asr: "on_time",
+              Maghrib: "qada",
+              Isha: "missed",
+            })
+          }
+        />
+        <div className="space-y-1.5">
+          {Object.entries(salah).map(([name, status]) => (
+            <div
+              key={name}
+              className="flex flex-wrap items-center justify-between gap-2 bg-white border border-zinc-300 px-2.5 py-1.5"
+            >
+              <span className="text-xs font-bold text-zinc-900">{name}</span>
+              <div className="flex flex-wrap gap-1">
+                {(
+                  [
+                    ["jamaat", "Jama'at"],
+                    ["on_time", "On Time"],
+                    ["qada", "Qada"],
+                    ["missed", "Missed"],
+                  ] as const
+                ).map(([val, label]) => (
+                  <button
+                    key={val}
+                    type="button"
+                    onClick={() => setSalah((p) => ({ ...p, [name]: val }))}
+                    className={`px-2 py-0.5 text-[10px] font-mono font-bold border cursor-pointer ${
+                      status === val
+                        ? val === "missed"
+                          ? "bg-rose-600 text-white border-rose-700"
+                          : val === "qada"
+                          ? "bg-amber-400 text-zinc-900 border-amber-600"
+                          : "bg-emerald-600 text-white border-emerald-700"
+                        : "bg-zinc-50 text-zinc-700 border-zinc-300 hover:bg-zinc-100"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
           ))}
         </div>
+        <div className="flex items-center justify-between bg-emerald-50 border border-emerald-700 px-3 py-2 text-xs font-mono">
+          <span className="font-bold text-emerald-950">Salah Score Preview</span>
+          <span className="font-extrabold text-emerald-800">{score}% / 100%</span>
+        </div>
       </div>
+    );
+  }
 
-      <div className="grid gap-3 sm:grid-cols-2">
-        <div className="border border-[#111111] bg-white p-3 space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
-              Step B: Al-Mu&apos;minun Lock Demo
-            </span>
-            <button
-              type="button"
-              onClick={() => setMuminun({ khushu: null, idleTalk: null })}
-              className="inline-flex items-center gap-1 font-mono text-[10px] underline cursor-pointer"
+  if (stepIndex === 1) {
+    const yesCount = Object.values(traits).filter((v) => v === "yes").length;
+    const total = Object.keys(traits).length;
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 2 Practice: Toggle YES / NO Self-Audit"
+          onReset={() =>
+            setTraits({
+              "Khashi'un (Humble Salah)": "yes",
+              "Avoid Laghw (Idle Talk)": "yes",
+              "Gaze & Modesty Guard": "no",
+              "Trusts & Promises Kept": null,
+            })
+          }
+        />
+        <div className="space-y-1.5">
+          {Object.entries(traits).map(([label, val]) => (
+            <div
+              key={label}
+              className="flex items-center justify-between gap-2 bg-white border border-zinc-300 px-2.5 py-1.5"
             >
-              <RotateCcw className="w-3 h-3" /> Unlock Demo
-            </button>
-          </div>
-
-          {(
-            [
-              { key: "khushu" as const, label: "23:2 — Prayed with Khushu today?" },
-              { key: "idleTalk" as const, label: "23:3 — Avoided idle talk (Laghw)?" },
-            ] as const
-          ).map((q) => {
-            const ans = muminun[q.key];
-            return (
-              <div
-                key={q.key}
-                className="flex items-center justify-between gap-2 border border-[#E4E4DF] bg-[#FBFBF8] p-2"
-              >
-                <span className="font-semibold text-[#111111]">{q.label}</span>
-                {ans ? (
-                  <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold border border-[#111111] bg-[#ECFDF3] px-2 py-0.5 text-[#14532D]">
-                    <Lock className="w-3 h-3" /> {ans.toUpperCase()} LOCKED
-                  </span>
-                ) : (
-                  <div className="flex gap-1 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setMuminun((m) => ({ ...m, [q.key]: "yes" }))}
-                      className="border border-[#16A34A] bg-[#DCFCE7] px-2 py-0.5 font-mono text-[10px] font-bold cursor-pointer"
-                    >
-                      YES
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setMuminun((m) => ({ ...m, [q.key]: "no" }))}
-                      className="border border-[#DC2626] bg-[#FEE2E2] px-2 py-0.5 font-mono text-[10px] font-bold cursor-pointer"
-                    >
-                      NO
-                    </button>
-                  </div>
-                )}
+              <span className="text-xs font-semibold text-zinc-900">{label}</span>
+              <div className="flex gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setTraits((p) => ({ ...p, [label]: "yes" }))}
+                  className={`px-2.5 py-0.5 text-[10px] font-mono font-bold border cursor-pointer ${
+                    val === "yes"
+                      ? "bg-emerald-600 text-white border-emerald-700"
+                      : "bg-white text-zinc-700 border-zinc-300"
+                  }`}
+                >
+                  YES
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setTraits((p) => ({ ...p, [label]: "no" }))}
+                  className={`px-2.5 py-0.5 text-[10px] font-mono font-bold border cursor-pointer ${
+                    val === "no"
+                      ? "bg-rose-600 text-white border-rose-700"
+                      : "bg-white text-zinc-700 border-zinc-300"
+                  }`}
+                >
+                  NO
+                </button>
               </div>
+            </div>
+          ))}
+        </div>
+        <div className="bg-zinc-900 text-white px-3 py-2 text-xs font-mono flex items-center justify-between">
+          <span>Traits Honored Today:</span>
+          <span className="font-bold text-emerald-300">
+            {yesCount} / {total} (Only &ldquo;YES&rdquo; earns credit)
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (stepIndex === 2) {
+    const doneCount = Object.values(surahs).filter(Boolean).length;
+    const basePts = Math.round((doneCount / 3) * 100);
+    const totalPts = Math.min(100, basePts + (fasting ? 15 : 0));
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 3 Practice: Surahs + Sunnah Fasting Bonus"
+          onReset={() => {
+            setSurahs({
+              "Surah Al-Mulk (Night)": true,
+              "Ayat al-Kursi (After Salah)": true,
+              "Morning/Evening Adhkar": false,
+            });
+            setFasting(false);
+          }}
+        />
+        <div className="space-y-1.5">
+          {Object.entries(surahs).map(([label, checked]) => (
+            <button
+              key={label}
+              type="button"
+              onClick={() => setSurahs((p) => ({ ...p, [label]: !p[label] }))}
+              className={`w-full flex items-center justify-between px-3 py-1.5 border text-xs font-semibold cursor-pointer ${
+                checked
+                  ? "bg-emerald-50 border-emerald-700 text-emerald-950"
+                  : "bg-white border-zinc-300 text-zinc-700"
+              }`}
+            >
+              <span>{label}</span>
+              <span className="font-mono text-[10px] font-bold">
+                {checked ? "✓ DONE" : "TAP TO TICK"}
+              </span>
+            </button>
+          ))}
+        </div>
+        <button
+          type="button"
+          onClick={() => setFasting((f) => !f)}
+          className={`w-full flex items-center justify-between px-3 py-2 border-2 text-xs font-bold cursor-pointer ${
+            fasting
+              ? "bg-amber-100 border-amber-700 text-amber-950"
+              : "bg-white border-zinc-900 text-zinc-800"
+          }`}
+        >
+          <span>🌙 Voluntary Sunnah Fast (Mon/Thu/Ayyam al-Bid)</span>
+          <span className="font-mono text-[10px]">
+            {fasting ? "+15% BONUS ACTIVE" : "Optional (+0% penalty if off)"}
+          </span>
+        </button>
+        <div className="bg-emerald-950 text-emerald-100 px-3 py-2 text-xs font-mono flex items-center justify-between">
+          <span>Daily Surah &amp; Adhkar + Bonus Score</span>
+          <span className="font-bold text-emerald-300">{totalPts}%</span>
+        </div>
+      </div>
+    );
+  }
+
+  const watchedCount = Object.values(watched).filter(Boolean).length;
+  return (
+    <div className="space-y-3">
+      <SandboxHeader
+        title="Step 4 Practice: Track Tafseer Lecture Progress"
+        onReset={() =>
+          setWatched({
+            "Ep 1: Surah Al-Mu'minun (1-11)": true,
+            "Ep 2: Guarding Salah & Laghw": false,
+            "Ep 3: Surah Al-Mulk Reflection": false,
+          })
+        }
+      />
+      <div className="space-y-1.5">
+        {Object.entries(watched).map(([ep, done]) => (
+          <button
+            key={ep}
+            type="button"
+            onClick={() => setWatched((p) => ({ ...p, [ep]: !p[ep] }))}
+            className={`w-full flex items-center justify-between px-3 py-2 border text-xs font-semibold cursor-pointer ${
+              done
+                ? "bg-emerald-50 border-emerald-700 text-emerald-950"
+                : "bg-white border-zinc-300 text-zinc-800"
+            }`}
+          >
+            <span>▶ {ep}</span>
+            <span className="font-mono text-[10px] font-bold">
+              {done ? "✓ WATCHED" : "MARK WATCHED"}
+            </span>
+          </button>
+        ))}
+      </div>
+      <div className="bg-zinc-100 border border-zinc-300 px-3 py-2 text-xs font-mono flex items-center justify-between">
+        <span>Playlist Completion (Pure Ibadah, separate from BCS):</span>
+        <span className="font-bold text-emerald-800">{watchedCount} / 3</span>
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 2. SYLLABUS (4 STEP SIMULATORS)                                            */
+/* -------------------------------------------------------------------------- */
+
+function SyllabusStepSim({ stepIndex }: { stepIndex: number }) {
+  // Step 0: 4-Stage Pipeline
+  const [stage, setStage] = useState(0);
+  const stages = [
+    "1. Lecture Video",
+    "2. Lecture PDF/Notes",
+    "3. Digest Read",
+    "4. MCQ Tested",
+  ];
+
+  // Step 1: Digest tree & notes
+  const [digestItems, setDigestItems] = useState<Record<string, boolean>>({
+    "Digest Sec 1: Language Movement 1952": true,
+    "Digest Sec 2: 6-Point Demand 1966": false,
+    "Digest Sec 3: Mass Upsurge 1969": false,
+  });
+  const [noteLink, setNoteLink] = useState("https://youtube.com/watch?v=bcs-sample");
+
+  // Step 2: Today's Todo & Confidence Rating
+  const [pushedToToday, setPushedToToday] = useState(false);
+  const [confidence, setConfidence] = useState<1 | 2 | 3 | 4>(3);
+
+  // Step 3: Cognitive Triage
+  const [triageSubject, setTriageSubject] = useState<"Constitution" | "Vocab" | "General">(
+    "Constitution"
+  );
+
+  if (stepIndex === 0) {
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 1 Practice: Advance a Topic Through 4 Stages"
+          onReset={() => setStage(0)}
+        />
+        <div className="text-xs font-bold text-zinc-900">
+          Topic: Liberation War 1971 &amp; Mujibnagar Govt
+        </div>
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+          {stages.map((label, idx) => {
+            const active = idx <= stage;
+            return (
+              <button
+                key={label}
+                type="button"
+                onClick={() => setStage(idx)}
+                className={`px-2 py-2 text-[11px] font-mono font-bold border-2 text-left cursor-pointer ${
+                  active
+                    ? "bg-indigo-600 text-white border-indigo-800"
+                    : "bg-white text-zinc-700 border-zinc-300 hover:border-zinc-900"
+                }`}
+              >
+                {active ? "✓ " : "○ "}
+                {label}
+              </button>
             );
           })}
         </div>
+        <div className="bg-indigo-50 border border-indigo-700 px-3 py-2 text-xs font-mono text-indigo-950">
+          Mastery: <strong>{Math.round(((stage + 1) / 4) * 100)}%</strong> — Notice
+          no study hours timer exists; completion is purely topic-stage driven.
+        </div>
+      </div>
+    );
+  }
 
-        <div className="border border-[#111111] bg-white p-3 space-y-2 flex flex-col justify-between">
-          <div>
-            <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
-              Step C: Bonus Tier Trigger
-            </div>
-            <label className="mt-2 flex items-center gap-2 border border-[#111111] bg-[#FBFBF8] p-2.5 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={sunnahFast}
-                onChange={(e) => setSunnahFast(e.target.checked)}
-                className="w-4 h-4 accent-[#16A34A]"
-              />
-              <span className="font-bold text-[#111111]">
-                Sunnah Fast (+15 Bonus → unlocks ★ BONUS TIER when 5/5 Wakt)
+  if (stepIndex === 1) {
+    const done = Object.values(digestItems).filter(Boolean).length;
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 2 Practice: Tick Digest Tree & Attach Note Link"
+          onReset={() => {
+            setDigestItems({
+              "Digest Sec 1: Language Movement 1952": true,
+              "Digest Sec 2: 6-Point Demand 1966": false,
+              "Digest Sec 3: Mass Upsurge 1969": false,
+            });
+            setNoteLink("https://youtube.com/watch?v=bcs-sample");
+          }}
+        />
+        <div className="space-y-1">
+          {Object.entries(digestItems).map(([item, checked]) => (
+            <button
+              key={item}
+              type="button"
+              onClick={() => setDigestItems((p) => ({ ...p, [item]: !p[item] }))}
+              className={`w-full flex items-center justify-between px-2.5 py-1.5 border text-xs font-semibold cursor-pointer ${
+                checked
+                  ? "bg-emerald-50 border-emerald-700 text-emerald-950"
+                  : "bg-white border-zinc-300 text-zinc-700"
+              }`}
+            >
+              <span>{item}</span>
+              <span className="font-mono text-[10px] font-bold">
+                {checked ? "✓ DIGESTED" : "TICK"}
               </span>
-            </label>
+            </button>
+          ))}
+        </div>
+        <div className="space-y-1">
+          <label className="block text-[10px] font-mono font-bold uppercase text-zinc-600">
+            Attached YouTube / HTML Note URL (Sandbox)
+          </label>
+          <input
+            type="text"
+            value={noteLink}
+            onChange={(e) => setNoteLink(e.target.value)}
+            className="w-full px-2.5 py-1.5 text-xs font-mono border border-zinc-900 bg-white"
+          />
+        </div>
+        <div className="text-[11px] font-mono text-zinc-700">
+          Digest Tree Progress: <strong>{done}/3</strong> sub-topics done
+        </div>
+      </div>
+    );
+  }
+
+  if (stepIndex === 2) {
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 3 Practice: Push to Today's Todos & Rate Retention"
+          onReset={() => {
+            setPushedToToday(false);
+            setConfidence(3);
+          }}
+        />
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-zinc-900 p-2.5">
+          <div>
+            <div className="text-xs font-bold text-zinc-900">
+              Topic: Bangladesh Economy &amp; 5-Year Plans
+            </div>
+            <div className="text-[11px] text-zinc-600">
+              No rigid daily hours — add only what you will finish today.
+            </div>
           </div>
-          <p className="text-[11px] text-[#52525B]">
-            <strong>Forgiving Streak:</strong> Missing 1 day uses a &ldquo;Never Miss Twice&rdquo; grace shield; 2 consecutive misses reset the streak.
-          </p>
+          <button
+            type="button"
+            onClick={() => setPushedToToday((p) => !p)}
+            className={`px-3 py-1.5 text-xs font-mono font-bold border-2 cursor-pointer ${
+              pushedToToday
+                ? "bg-emerald-600 text-white border-emerald-800"
+                : "bg-zinc-900 text-white border-zinc-900"
+            }`}
+          >
+            {pushedToToday ? "✓ In Today's Todos" : "+ Push to Today"}
+          </button>
         </div>
-      </div>
-    </div>
-  );
-}
-
-/* ============================================================================
- * 2. SYLLABUS & UTTORON SANDBOX SIMULATOR
- * ============================================================================ */
-export function SyllabusManualSim() {
-  const [stages, setStages] = useState({
-    preRead: true,
-    liveClass: false,
-    dailyMcq: false,
-    fsrs: false,
-  });
-  const [chapters, setChapters] = useState({
-    ch1: true,
-    ch2: false,
-  });
-
-  const treePct =
-    ((chapters.ch1 ? 100 : 0) + (chapters.ch2 ? 100 : 0)) / 2;
-  const studyPts =
-    (chapters.ch1 ? 15 : 0) +
-    (chapters.ch2 ? 15 : 0) +
-    (stages.dailyMcq ? 20 : 0);
-
-  return (
-    <div className="space-y-4 text-xs">
-      <div className="border border-[#111111] bg-[#FBFBF8] p-3 flex flex-wrap items-center justify-between gap-2 font-mono">
-        <span className="font-bold text-[#111111]">
-          SANDBOX: Topic Matters Only (Dynamic Tree % + Study Rating)
-        </span>
-        <div className="flex items-center gap-2 font-extrabold">
-          <span className="border border-[#16A34A] bg-[#DCFCE7] text-[#14532D] px-2 py-0.5">
-            Parent Subject: {treePct}%
-          </span>
-          <span className="border border-[#111111] bg-[#FACC15] px-2 py-0.5">
-            +{studyPts} Study Rating Pts
-          </span>
-        </div>
-      </div>
-
-      <div className="border border-[#111111] bg-white p-3.5 space-y-2.5">
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="font-mono font-extrabold bg-[#111111] text-white px-2 py-0.5">
-            BL-01
-          </span>
-          <strong className="font-bangla text-sm">বাংলা সাহিত্য-০১</strong>
-          <span className="border border-[#16A34A] bg-[#DCFCE7] px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#14532D]">
-            HIGH-SRS (60%)
-          </span>
-        </div>
-        <p className="text-[#52525B] font-bangla">
-          Tick the 4 deliverables in order as you complete the topic (no hour timer):
-        </p>
-        <div className="flex flex-wrap gap-2">
-          {(
-            [
-              { key: "preRead" as const, label: "1. Pre-Read (pp. 104–115)" },
-              { key: "liveClass" as const, label: "2. 7PM Live Class" },
-              { key: "dailyMcq" as const, label: "3. 20-MCQ (-0.50)" },
-              { key: "fsrs" as const, label: "4. FSRS Encoded" },
-            ] as const
-          ).map((s) => (
-            <button
-              key={s.key}
-              type="button"
-              onClick={() => setStages((prev) => ({ ...prev, [s.key]: !prev[s.key] }))}
-              className={`inline-flex items-center gap-1 border px-2.5 py-1.5 font-mono text-[11px] font-bold cursor-pointer ${
-                stages[s.key]
-                  ? "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]"
-                  : "border-[#111111] bg-white text-[#111111]"
-              }`}
-            >
-              {stages[s.key] && <CheckCircle2 className="w-3.5 h-3.5 text-[#16A34A]" />}
-              <span>{s.label}</span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      <div className="border border-[#111111] bg-white p-3.5 space-y-2">
-        <div className="font-mono text-[10px] font-bold uppercase text-[#52525B]">
-          Digest Tree Live Auto-Calculation (Bangla Literature → প্রাচীন ও মধ্যযুগ: {treePct}%)
-        </div>
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label className="flex items-center gap-2 border border-[#111111] bg-[#FBFBF8] p-2.5 cursor-pointer font-bangla">
-            <input
-              type="checkbox"
-              checked={chapters.ch1}
-              onChange={(e) => setChapters((c) => ({ ...c, ch1: e.target.checked }))}
-              className="w-4 h-4 accent-[#16A34A]"
-            />
-            <span>অধ্যায় ০১: প্রাচীন যুগ ও চর্যাপদ (p.104–110)</span>
-          </label>
-          <label className="flex items-center gap-2 border border-[#111111] bg-[#FBFBF8] p-2.5 cursor-pointer font-bangla">
-            <input
-              type="checkbox"
-              checked={chapters.ch2}
-              onChange={(e) => setChapters((c) => ({ ...c, ch2: e.target.checked }))}
-              className="w-4 h-4 accent-[#16A34A]"
-            />
-            <span>অধ্যায় ০২: মধ্যযুগ ও শ্রীকৃষ্ণকীর্তন (p.111–118)</span>
-          </label>
-        </div>
-      </div>
-    </div>
-  );
-}
-
-/* ============================================================================
- * 3. EXAMS & FSRS-6 SANDBOX SIMULATOR
- * ============================================================================ */
-export function ExamsManualSim() {
-  const [eliminated, setEliminated] = useState<0 | 1 | 2 | 3>(2);
-  const [dr, setDr] = useState<0.8 | 0.85 | 0.9>(0.85);
-  const [revealed, setRevealed] = useState(false);
-  const [lastGrade, setLastGrade] = useState<{
-    rating: FsrsRating;
-    days: number;
-  } | null>(null);
-
-  const evInfo = useMemo(() => {
-    const remaining = 4 - eliminated;
-    const p = 1 / remaining;
-    const ev = Math.round((p * 1 - (1 - p) * 0.5) * 1000) / 1000;
-    const rule =
-      eliminated >= 3
-        ? "100% Certain → Mark Immediately (Pass 1)"
-        : eliminated === 2
-          ? "50/50 Choice (+0.25 EV) → Mark Confidently (Pass 2)"
-          : eliminated === 1
-            ? "1-of-3 (0.00 EV) → Skip (Pure Variance)"
-            : "Blind Guess (-0.125 EV) → NEVER GUESS (Strictly Skip)";
-    return { remaining, ev, rule };
-  }, [eliminated]);
-
-  const sampleStability = 10;
-  const previews = useMemo(
-    () => ({
-      again: 1,
-      hard: Math.max(1, Math.round(computeNextFsrsIntervalDays(sampleStability, dr) * 0.65)),
-      good: computeNextFsrsIntervalDays(sampleStability, dr),
-      easy: Math.min(365, Math.round(computeNextFsrsIntervalDays(sampleStability, dr) * 1.38)),
-    }),
-    [dr]
-  );
-
-  return (
-    <div className="space-y-4 text-xs">
-      {/* EV Math Simulator */}
-      <div className="border-2 border-[#111111] bg-[#FBFBF8] p-3.5 space-y-2.5">
-        <div className="font-mono text-[10px] font-bold uppercase text-[#111111]">
-          1. Interactive -0.50 Expected-Value (EV) Decision Simulator
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-[#52525B]">Wrong options you eliminated:</span>
-          {([0, 1, 2, 3] as const).map((n) => (
-            <button
-              key={n}
-              type="button"
-              onClick={() => setEliminated(n)}
-              className={`border px-2.5 py-1 font-mono font-bold cursor-pointer ${
-                eliminated === n
-                  ? "border-[#111111] bg-[#111111] text-white"
-                  : "border-[#111111] bg-white text-[#111111]"
-              }`}
-            >
-              {n} eliminated ({4 - n} left)
-            </button>
-          ))}
-        </div>
-        <div
-          className={`border p-2.5 font-mono font-bold ${
-            evInfo.ev > 0
-              ? "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]"
-              : evInfo.ev === 0
-                ? "border-[#D97706] bg-[#FEF3C7] text-[#92400E]"
-                : "border-[#DC2626] bg-[#FEE2E2] text-[#991B1B]"
-          }`}
-        >
-          EV = {evInfo.ev >= 0 ? `+${evInfo.ev}` : evInfo.ev} → {evInfo.rule}
-        </div>
-      </div>
-
-      {/* FSRS-6 Interval Simulator */}
-      <div className="border-2 border-[#111111] bg-white p-3.5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-[10px] font-bold uppercase text-[#111111]">
-            2. Interactive FSRS-6 (w20=0.1542) Scheduler (Card S=10d)
-          </span>
-          <div className="inline-flex border border-[#111111] font-mono text-[10px]">
-            {([0.8, 0.85, 0.9] as const).map((d) => (
+        <div>
+          <div className="text-[11px] font-mono font-bold uppercase text-zinc-700 mb-1">
+            Rate Your Study Confidence (1 = Weak, 4 = Mastered):
+          </div>
+          <div className="grid grid-cols-4 gap-1.5">
+            {([1, 2, 3, 4] as const).map((r) => (
               <button
-                key={d}
+                key={r}
                 type="button"
-                onClick={() => setDr(d)}
-                className={`px-2 py-0.5 font-bold cursor-pointer ${
-                  dr === d ? "bg-[#16A34A] text-white" : "bg-white text-[#111111]"
+                onClick={() => setConfidence(r)}
+                className={`py-1.5 text-xs font-mono font-bold border-2 cursor-pointer ${
+                  confidence === r
+                    ? "bg-indigo-600 text-white border-indigo-800"
+                    : "bg-white text-zinc-800 border-zinc-300"
                 }`}
               >
-                DR {Math.round(d * 100)}%
+                {r}/4
               </button>
             ))}
           </div>
         </div>
+      </div>
+    );
+  }
 
-        <div className="border border-[#E4E4DF] bg-[#FBFBF8] p-3 font-bangla">
-          <strong>Sample Mistake Card:</strong> অ্যাটর্নি জেনারেল (অনুচ্ছেদ ৬৪) সংবিধানের কোন বিভাগের অংশ?
-        </div>
-
-        {!revealed ? (
+  return (
+    <div className="space-y-3">
+      <SandboxHeader
+        title="Step 4 Practice: Cognitive Triage Router"
+        onReset={() => setTriageSubject("Constitution")}
+      />
+      <div className="text-xs text-zinc-700">
+        Select a topic type to see which dedicated spaced-repetition engine handles it:
+      </div>
+      <div className="grid grid-cols-3 gap-1.5">
+        {(["Constitution", "Vocab", "General"] as const).map((s) => (
           <button
+            key={s}
             type="button"
-            onClick={() => setRevealed(true)}
-            className="btn-primary px-3.5 py-1.5 text-xs"
+            onClick={() => setTriageSubject(s)}
+            className={`py-2 text-xs font-mono font-bold border-2 cursor-pointer ${
+              triageSubject === s
+                ? "bg-zinc-900 text-white border-zinc-900"
+                : "bg-white text-zinc-800 border-zinc-300"
+            }`}
           >
-            <Eye className="w-3.5 h-3.5" />
-            <span>Reveal Answer &amp; Try FSRS Buttons</span>
+            {s}
           </button>
-        ) : (
-          <div className="space-y-2">
-            <div className="border border-[#16A34A] bg-[#ECFDF3] p-2 font-bangla font-bold text-[#14532D]">
-              ✓ নির্বাহী বিভাগ (Part IV Executive) — 46th BCS Trap!
-            </div>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px]">
-              {(
-                [
-                  { r: "again" as FsrsRating, lbl: "Again", d: previews.again, cls: "border-[#DC2626] bg-[#FEE2E2] text-[#991B1B]" },
-                  { r: "hard" as FsrsRating, lbl: "Hard", d: previews.hard, cls: "border-[#D97706] bg-[#FEF3C7] text-[#92400E]" },
-                  { r: "good" as FsrsRating, lbl: "Good", d: previews.good, cls: "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]" },
-                  { r: "easy" as FsrsRating, lbl: "Easy", d: previews.easy, cls: "border-[#2563EB] bg-[#EFF6FF] text-[#1E3A8A]" },
-                ] as const
-              ).map((b) => (
-                <button
-                  key={b.r}
-                  type="button"
-                  onClick={() => setLastGrade({ rating: b.r, days: b.d })}
-                  className={`border p-2 font-bold cursor-pointer ${b.cls}`}
-                >
-                  {b.lbl} · {b.d}d
-                </button>
-              ))}
-            </div>
-            {lastGrade && (
-              <div className="font-mono text-[11px] font-bold text-[#15803D]">
-                Scheduled next review in {lastGrade.days} day(s) at {Math.round(dr * 100)}% Desired Retention!
-              </div>
-            )}
-          </div>
-        )}
+        ))}
+      </div>
+      <div className="bg-zinc-900 text-white p-3 text-xs font-mono">
+        {triageSubject === "Constitution" &&
+          "→ Routes to /constitution: FSRS-6 article cards, 4-Block Memory Palace, & Blue-Ink Written Lab."}
+        {triageSubject === "Vocab" &&
+          "→ Routes to /vocab: TOPRA Stage 1→2, Pre-Sleep Pass, & Greek/Latin Root Matrix."}
+        {triageSubject === "General" &&
+          "→ Stays in Syllabus Tracker: 4-Stage Uttoron Pipeline + Digest Tree + Exam OMR."}
       </div>
     </div>
   );
 }
 
-/* ============================================================================
- * 4. VOCABULARY TOPRA & WRITTEN SANDBOX SIMULATOR
- * ============================================================================ */
-export function VocabManualSim() {
-  const [stage, setStage] = useState<"stage1" | "stage2">("stage1");
-  const [typedWord, setTypedWord] = useState("");
-  const [checkedSpelling, setCheckedSpelling] = useState<boolean | null>(null);
-  const [synUnlocked, setSynUnlocked] = useState(false);
-  const [writtenSample, setWrittenSample] = useState(
-    "Coastal embankments mitigated cyclone damage."
-  );
+/* -------------------------------------------------------------------------- */
+/* 3. EXAMS & FSRS (4 STEP SIMULATORS)                                        */
+/* -------------------------------------------------------------------------- */
 
-  const usedMitigate = detectInflectedUsage(writtenSample, "mitigate");
-  const usedAlacrity = detectInflectedUsage(writtenSample, "alacrity");
+function ExamsStepSim({ stepIndex }: { stepIndex: number }) {
+  // Step 0: AI Scan Preview
+  const [scanned, setScanned] = useState(false);
 
-  return (
-    <div className="space-y-4 text-xs">
-      <div className="border-2 border-[#111111] bg-white p-3.5 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="font-mono text-[10px] font-bold uppercase text-[#111111]">
-            1. Barcroft Two-Stage TOPRA Simulator
-          </span>
-          <div className="inline-flex border border-[#111111] font-mono text-[10px]">
-            <button
-              type="button"
-              onClick={() => setStage("stage1")}
-              className={`px-2 py-1 font-bold cursor-pointer ${
-                stage === "stage1" ? "bg-[#111111] text-white" : "bg-white"
-              }`}
-            >
-              Stage 1 (Days 1–3)
-            </button>
-            <button
-              type="button"
-              onClick={() => setStage("stage2")}
-              className={`px-2 py-1 font-bold cursor-pointer ${
-                stage === "stage2" ? "bg-[#16A34A] text-white" : "bg-white"
-              }`}
-            >
-              Stage 2 (Day 4+ Cloze)
-            </button>
-          </div>
-        </div>
+  // Step 1: EV & OMR
+  const [selectedOpt, setSelectedOpt] = useState<number | null>(null);
+  const [guessed, setGuessed] = useState(false);
 
-        {stage === "stage1" ? (
-          <div className="border border-[#E4E4DF] bg-[#FBFBF8] p-3 space-y-1">
-            <div className="text-base font-extrabold text-[#111111]">alacrity</div>
-            <p className="text-[#3F3F46]">
-              The team accepted the administrative reform with{" "}
-              <mark className="bg-[#FEF08A] px-1 font-bold">alacrity</mark>.
-            </p>
-            <p className="text-[11px] font-mono text-[#15803D]">
-              → Days 1–3 protect spelling from premature output overload (EN→BN + Audio).
-            </p>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <div className="border border-[#16A34A] bg-[#ECFDF3] px-2.5 py-1.5 font-bangla">
-              <strong>CUE:</strong> সততাপূর্ণ আগ্রহ / সানন্দ তৎপরতা (n.)
-            </div>
-            <div className="border border-[#E4E4DF] bg-[#FBFBF8] p-2.5">
-              The team accepted the administrative reform with [ ________ ].
-            </div>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={typedWord}
-                onChange={(e) => {
-                  setTypedWord(e.target.value);
-                  setCheckedSpelling(null);
-                }}
-                placeholder="Type exact spelling (alacrity)..."
-                className="input-minimal font-mono text-xs"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  setCheckedSpelling(typedWord.trim().toLowerCase() === "alacrity")
-                }
-                className="btn-outline-ink px-3 py-1.5 text-xs shrink-0"
-              >
-                Check
-              </button>
-            </div>
-            {checkedSpelling !== null && (
-              <div
-                className={`font-mono font-bold ${
-                  checkedSpelling ? "text-[#15803D]" : "text-[#DC2626]"
-                }`}
-              >
-                {checkedSpelling
-                  ? "✓ Exact spelling locked!"
-                  : "✗ Try typing: alacrity"}
-              </div>
-            )}
-          </div>
-        )}
+  // Step 2: FSRS-6 DR slider
+  const [dr, setDr] = useState(0.85);
+  const [rating, setRating] = useState<FsrsRating>("good");
 
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E4E4DF] pt-2">
-          <span className="font-mono text-[11px]">
-            {synUnlocked
-              ? "🔓 Stability ≥ 7d: Synonyms unlocked (enthusiasm, eagerness · Ant: apathy)"
-              : "🔒 Stability < 7d: Synonyms hidden to prevent semantic-cluster confusion"}
-          </span>
-          <button
-            type="button"
-            onClick={() => setSynUnlocked((v) => !v)}
-            className="border border-[#111111] bg-[#FBFBF8] px-2 py-0.5 font-mono text-[10px] font-bold cursor-pointer"
-          >
-            Toggle 7d Lock
-          </button>
-        </div>
-      </div>
+  // Step 3: Recovery cap & Leech
+  const [cap, setCap] = useState<50 | 100 | 200>(100);
+  const [lapses, setLapses] = useState(5);
 
-      {/* Inflection-Aware Written Chip Simulator */}
-      <div className="border-2 border-[#111111] bg-white p-3.5 space-y-2">
-        <div className="font-mono text-[10px] font-bold uppercase text-[#111111]">
-          2. Stage-2 Written Lab: Inflection-Aware Chip Tester (0 API)
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <span
-            className={`inline-flex items-center gap-1 border px-2 py-0.5 font-bold ${
-              usedMitigate
-                ? "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]"
-                : "border-[#111111] bg-[#FBFBF8]"
-            }`}
-          >
-            {usedMitigate && <CheckCircle2 className="w-3 h-3 text-[#16A34A]" />}
-            mitigate
-          </span>
-          <span
-            className={`inline-flex items-center gap-1 border px-2 py-0.5 font-bold ${
-              usedAlacrity
-                ? "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]"
-                : "border-[#111111] bg-[#FBFBF8]"
-            }`}
-          >
-            {usedAlacrity && <CheckCircle2 className="w-3 h-3 text-[#16A34A]" />}
-            alacrity
-          </span>
-        </div>
-        <input
-          type="text"
-          value={writtenSample}
-          onChange={(e) => setWrittenSample(e.target.value)}
-          className="input-minimal text-xs"
-          placeholder="Try adding 'with alacrity' to watch the second chip turn green..."
+  if (stepIndex === 0) {
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 1 Practice: Simulate Free AI Book-Page Scan ($0)"
+          onReset={() => setScanned(false)}
         />
-      </div>
-    </div>
-  );
-}
-
-/* ============================================================================
- * 5. CONSTITUTION PALACE, 2026 VERDICT & BLUE-INK SANDBOX SIMULATOR
- * ============================================================================ */
-export function ConstitutionManualSim() {
-  const [rangePick, setRangePick] = useState<string | null>(null);
-  const [artInput, setArtInput] = useState("");
-  const [artResult, setArtResult] = useState<boolean | null>(null);
-  const [writtenDraft, setWrittenDraft] = useState(
-    "Because Art. 70 bars conscience votes, Art. 96 SJC protects judicial independence."
-  );
-
-  const detectedBlue = detectConstitutionCitations(writtenDraft, [
-    "70",
-    "96",
-    "16th",
-    "July Charter",
-  ]);
-
-  return (
-    <div className="space-y-4 text-xs">
-      {/* 4-Block Range Elimination Mini-Game */}
-      <div className="border-2 border-[#111111] bg-white p-3.5 space-y-2">
-        <div className="font-mono text-[10px] font-bold uppercase text-[#111111]">
-          1. 4-Block Range-Elimination Mini-Game (+0.25 to +1.00 EV)
+        <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-zinc-900 p-2.5">
+          <div className="text-xs">
+            <strong>Mock Page:</strong> Digest_Bangla_Lit_p42.jpg (4 MCQs detected)
+          </div>
+          <button
+            type="button"
+            onClick={() => setScanned(true)}
+            className="px-3 py-1.5 text-xs font-mono font-bold bg-zinc-900 text-white border-2 border-zinc-900 cursor-pointer"
+          >
+            {scanned ? "✓ Parsed via Free AI" : "⚡ Run AI Scan"}
+          </button>
         </div>
-        <p className="text-[#111111] font-semibold">
-          Even without memorizing Tier-3 Article 110, knowing{" "}
-          <span className="font-mono bg-[#FACC15] px-1">Part VI (Judiciary) = 94–117</span>{" "}
-          solves: &ldquo;Which article governs Supreme Court rulemaking?&rdquo;
-        </p>
-        <div className="grid grid-cols-4 gap-2 font-mono">
-          {["Art. 73", "Art. 88", "Art. 110", "Art. 131"].map((opt) => (
+        {scanned ? (
+          <div className="bg-emerald-50 border border-emerald-700 p-2.5 text-xs space-y-1">
+            <div className="font-mono font-bold text-emerald-900">
+              Extracted Question Preview (Ready to save to Q-Bank):
+            </div>
+            <div className="text-zinc-800">
+              Q: &ldquo;চর্যাপদের কোন কবি নিজেকে বাঙালি বলে দাবি করেছেন?&rdquo; → Ans:{" "}
+              <strong>ভুসুকুপা</strong>
+            </div>
+          </div>
+        ) : (
+          <div className="text-[11px] font-mono text-zinc-500">
+            Click &ldquo;Run AI Scan&rdquo; to preview instant question extraction.
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  if (stepIndex === 1) {
+    const isCorrect = selectedOpt === 2;
+    const score =
+      selectedOpt === null ? 0 : isCorrect ? 1.0 : guessed ? -0.5 : -0.5;
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 2 Practice: BCS OMR & -0.50 Negative Marking Math"
+          onReset={() => {
+            setSelectedOpt(null);
+            setGuessed(false);
+          }}
+        />
+        <div className="text-xs font-bold text-zinc-900">
+          Q: Which constitutional amendment restored the Caretaker Government? (Dummy)
+        </div>
+        <div className="grid grid-cols-2 gap-1.5">
+          {["12th", "13th", "14th", "15th"].map((opt, idx) => (
             <button
               key={opt}
               type="button"
-              onClick={() => setRangePick(opt)}
-              className={`border py-1.5 font-bold cursor-pointer ${
-                rangePick === opt
-                  ? opt === "Art. 110"
-                    ? "border-[#16A34A] bg-[#DCFCE7] text-[#14532D]"
-                    : "border-[#DC2626] bg-[#FEE2E2] text-[#991B1B]"
-                  : "border-[#111111] bg-[#FBFBF8]"
+              onClick={() => setSelectedOpt(idx + 1)}
+              className={`px-2.5 py-1.5 text-xs font-mono font-bold border-2 text-left cursor-pointer ${
+                selectedOpt === idx + 1
+                  ? idx + 1 === 2
+                    ? "bg-emerald-600 text-white border-emerald-800"
+                    : "bg-rose-600 text-white border-rose-800"
+                  : "bg-white text-zinc-800 border-zinc-300"
               }`}
             >
-              {opt}
+              {String.fromCharCode(65 + idx)}. {opt}
             </button>
           ))}
         </div>
-        {rangePick && (
-          <div className="font-mono text-[11px] font-bold text-[#15803D]">
-            {rangePick === "Art. 110"
-              ? "✓ Instant +1.00! 73 & 88 sit in Part V (65–93); 131 sits in Part VIII (127–132)."
-              : "✗ Outside 94–117! Only Art. 110 lives inside Part VI (Judiciary)."}
-          </div>
-        )}
-      </div>
-
-      {/* Bilingual Digit Target + 2026 Dual-Status Preview */}
-      <div className="border-2 border-[#111111] bg-white p-3.5 space-y-2">
-        <div className="font-mono text-[10px] font-bold uppercase text-[#111111]">
-          2. Bilingual Digit Recall (Type ২৯, 29, or Art. 29)
-        </div>
-        <div className="bg-[#FBFBF8] border border-[#E4E4DF] p-2.5 font-bangla font-bold">
-          «সরকারি নিয়োগ-লাভে সুযোগের সমতা» — সংবিধানের কত নং অনুচ্ছেদ?
-        </div>
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={artInput}
-            onChange={(e) => {
-              setArtInput(e.target.value);
-              setArtResult(null);
-            }}
-            placeholder="Type ২৯ or 29..."
-            className="input-minimal font-mono text-xs"
-          />
-          <button
-            type="button"
-            onClick={() => setArtResult(matchesConstitutionTarget(artInput, "29"))}
-            className="btn-outline-ink px-3 py-1.5 text-xs shrink-0"
-          >
-            Check
-          </button>
-        </div>
-        {artResult !== null && (
-          <div
-            className={`font-mono font-bold ${
-              artResult ? "text-[#15803D]" : "text-[#DC2626]"
-            }`}
-          >
-            {artResult
-              ? "✓ Matched Art. 29 (Part III — 47th BCS)!"
-              : "✗ Try typing ২৯ or 29"}
-          </div>
-        )}
-        <div className="border border-[#DC2626] bg-[#FEF2F2] p-2 text-[11px] text-[#991B1B] flex items-start gap-1.5">
-          <ShieldAlert className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono bg-zinc-100 border border-zinc-300 px-3 py-2">
           <span>
-            <strong>Dual-Status Dec 2026 Alert:</strong> Cards like 7A, 7B, 44(2), 58B–58E, 96, 116 &amp; 142 automatically show both <em>bdlaws printed text</em> and <em>2024–2026 SC operative status</em>.
+            Net Mark:{" "}
+            <strong className={score >= 0 ? "text-emerald-700" : "text-rose-700"}>
+              {selectedOpt === null ? "0.00 (Skipped = 0)" : score.toFixed(2)}
+            </strong>
+          </span>
+          <label className="inline-flex items-center gap-1 cursor-pointer">
+            <input
+              type="checkbox"
+              checked={guessed}
+              onChange={(e) => setGuessed(e.target.checked)}
+            />
+            Blind Guess? (EV = -0.125/Q)
+          </label>
+        </div>
+      </div>
+    );
+  }
+
+  if (stepIndex === 2) {
+    const baseStability = rating === "again" ? 1 : rating === "hard" ? 5 : rating === "good" ? 10 : 18;
+    const nextDays = computeNextFsrsIntervalDays(baseStability, dr);
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 3 Practice: FSRS-6 Mistake Vault & Retention Target"
+          onReset={() => {
+            setDr(0.85);
+            setRating("good");
+          }}
+        />
+        <div className="flex flex-wrap gap-1.5">
+          {([0.85, 0.9, 0.95] as const).map((val) => (
+            <button
+              key={val}
+              type="button"
+              onClick={() => setDr(val)}
+              className={`px-2.5 py-1 text-xs font-mono font-bold border-2 cursor-pointer ${
+                dr === val
+                  ? "bg-zinc-900 text-white border-zinc-900"
+                  : "bg-white text-zinc-800 border-zinc-300"
+              }`}
+            >
+              DR {Math.round(val * 100)}% {val === 0.85 ? "(BCS Optimal)" : ""}
+            </button>
+          ))}
+        </div>
+        <div className="grid grid-cols-4 gap-1.5">
+          {(["again", "hard", "good", "easy"] as FsrsRating[]).map((r) => (
+            <button
+              key={r}
+              type="button"
+              onClick={() => setRating(r)}
+              className={`py-1.5 text-xs font-mono font-bold uppercase border-2 cursor-pointer ${
+                rating === r
+                  ? "bg-indigo-600 text-white border-indigo-800"
+                  : "bg-white text-zinc-800 border-zinc-300"
+              }`}
+            >
+              {r}
+            </button>
+          ))}
+        </div>
+        <div className="bg-zinc-900 text-white px-3 py-2 text-xs font-mono flex items-center justify-between">
+          <span>FSRS-6 Next Interval (w20=0.1542):</span>
+          <span className="font-bold text-amber-300">
+            {nextDays} day(s) @ {Math.round(dr * 100)}% DR
           </span>
         </div>
       </div>
+    );
+  }
 
-      {/* Blue-Ink Citation Detector */}
-      <div className="border-2 border-[#111111] bg-white p-3.5 space-y-2">
-        <div className="font-mono text-[10px] font-bold uppercase text-[#111111] flex items-center gap-1">
-          <Sparkles className="w-3 h-3 text-[#1D4ED8]" />
-          3. Code-005 Blue-Ink Citation Detector (Type &ldquo;16th&rdquo; or &ldquo;July Charter&rdquo;)
+  const isLeech = lapses >= 4;
+  return (
+    <div className="space-y-3">
+      <SandboxHeader
+        title="Step 4 Practice: Recovery Cap & Leech Surgery Detector"
+        onReset={() => {
+          setCap(100);
+          setLapses(5);
+        }}
+      />
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs font-bold text-zinc-800">Daily Backlog Cap:</span>
+        {([50, 100, 200] as const).map((c) => (
+          <button
+            key={c}
+            type="button"
+            onClick={() => setCap(c)}
+            className={`px-2.5 py-1 text-xs font-mono font-bold border-2 cursor-pointer ${
+              cap === c
+                ? "bg-zinc-900 text-white border-zinc-900"
+                : "bg-white text-zinc-800 border-zinc-300"
+            }`}
+          >
+            {c}/day
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white border border-zinc-300 px-3 py-2">
+        <span className="text-xs font-semibold">
+          Simulated Card Lapses: <strong>{lapses}</strong>
+        </span>
+        <div className="flex gap-1.5">
+          <button
+            type="button"
+            onClick={() => setLapses((l) => Math.max(0, l - 1))}
+            className="px-2 py-0.5 text-xs font-mono font-bold border border-zinc-900 cursor-pointer"
+          >
+            -1
+          </button>
+          <button
+            type="button"
+            onClick={() => setLapses((l) => l + 1)}
+            className="px-2 py-0.5 text-xs font-mono font-bold border border-zinc-900 cursor-pointer"
+          >
+            +1 Lapse
+          </button>
         </div>
-        <div className="flex flex-wrap gap-1.5">
-          {["70", "96", "16th", "July Charter"].map((tok) => {
-            const hit = detectedBlue.includes(tok);
-            return (
-              <span
-                key={tok}
-                className={`border px-2 py-0.5 font-mono font-bold ${
-                  hit
-                    ? "border-[#1D4ED8] bg-[#DBEAFE] text-[#1E3A8A]"
-                    : "border-[#111111] bg-[#FBFBF8]"
-                }`}
-              >
-                {hit ? "✓ " : ""}
-                {tok}
-              </span>
-            );
-          })}
-        </div>
-        <input
-          type="text"
-          value={writtenDraft}
-          onChange={(e) => setWrittenDraft(e.target.value)}
-          className="input-minimal text-xs"
-        />
+      </div>
+      <div
+        className={`px-3 py-2 text-xs font-mono border ${
+          isLeech
+            ? "bg-rose-50 border-rose-700 text-rose-900"
+            : "bg-emerald-50 border-emerald-700 text-emerald-900"
+        }`}
+      >
+        {isLeech
+          ? `⚠️ LEECH FLAGGED (${lapses} lapses ≥ 4): Pause cramming! Rewrite into a smaller clue card. Cap ${cap}/day keeps queue calm.`
+          : `✓ Healthy Card (${lapses} lapses < 4). Recovery cap: ${cap} reviews/day.`}
       </div>
     </div>
   );
 }
 
-export function SectionSimulatorRouter({
+/* -------------------------------------------------------------------------- */
+/* 4. VOCAB (4 STEP SIMULATORS)                                               */
+/* -------------------------------------------------------------------------- */
+
+function VocabStepSim({ stepIndex }: { stepIndex: number }) {
+  // Step 0: Stage 1 -> Stage 2 + 7d Lock
+  const [unlockedSynonyms, setUnlockedSynonyms] = useState(false);
+
+  // Step 1: Pre-sleep pass
+  const [flipped, setFlipped] = useState(false);
+
+  // Step 2: Written Output Lab
+  const [sentence, setSentence] = useState(
+    "The officer mitigated the crisis while remaining candid."
+  );
+
+  // Step 3: Root Matrix + Speed Drill
+  const [selectedAffix, setSelectedAffix] = useState<"pre-" | "-logy" | "bene-">("pre-");
+
+  if (stepIndex === 0) {
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 1 Practice: Anti-Interference 7-Day Synonym Lock"
+          onReset={() => setUnlockedSynonyms(false)}
+        />
+        <div className="bg-white border-2 border-zinc-900 p-2.5 space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="text-sm font-bold text-zinc-900">Word: MITIGATE</span>
+            <span className="text-[10px] font-mono px-2 py-0.5 bg-amber-100 border border-amber-700 text-amber-950 font-bold">
+              {unlockedSynonyms ? "STAGE 2 (≥7d)" : "STAGE 1 (Day 1–6)"}
+            </span>
+          </div>
+          <div className="text-xs text-zinc-700">
+            Meaning: To make something less severe or painful.
+          </div>
+          <div className="text-xs font-mono p-2 bg-zinc-100 border border-zinc-300">
+            {unlockedSynonyms
+              ? "🔓 Synonyms Unlocked: Alleviate, Assuage, Palliate (Safe after 7d stability!)"
+              : "🔒 Synonyms Locked for 7 days to prevent semantic interference."}
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setUnlockedSynonyms((u) => !u)}
+          className="px-3 py-1.5 text-xs font-mono font-bold bg-zinc-900 text-white cursor-pointer"
+        >
+          {unlockedSynonyms ? "Simulate Day 1 (Lock)" : "Simulate Day 7+ (Unlock Synonyms)"}
+        </button>
+      </div>
+    );
+  }
+
+  if (stepIndex === 1) {
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 2 Practice: 1-Tap Pre-Sleep Consolidation Pass"
+          onReset={() => setFlipped(false)}
+        />
+        <button
+          type="button"
+          onClick={() => setFlipped((f) => !f)}
+          className="w-full text-left bg-zinc-900 text-white p-3.5 border-2 border-zinc-900 cursor-pointer space-y-1"
+        >
+          <div className="text-[10px] font-mono uppercase text-amber-300">
+            {flipped ? "BACK (TAP TO HIDE)" : "FRONT — PRE-SLEEP TAP TO REVEAL"}
+          </div>
+          <div className="text-base font-bold">
+            {flipped ? "EPHEMERAL → ক্ষণস্থায়ী (lasting a very short time)" : "EPHEMERAL"}
+          </div>
+        </button>
+        <div className="text-[11px] font-mono text-zinc-600">
+          Reviewing 10–15 words 15 min before sleep boosts overnight memory consolidation.
+        </div>
+      </div>
+    );
+  }
+
+  if (stepIndex === 2) {
+    const usedMitigate = detectInflectedUsage(sentence, "mitigate");
+    const usedCandid = detectInflectedUsage(sentence, "candid");
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 3 Practice: Stage-2 Written Output Lab (Inflection-Aware)"
+          onReset={() =>
+            setSentence("The officer mitigated the crisis while remaining candid.")
+          }
+        />
+        <textarea
+          rows={2}
+          value={sentence}
+          onChange={(e) => setSentence(e.target.value)}
+          className="w-full px-2.5 py-2 text-xs font-mono border-2 border-zinc-900 bg-white"
+        />
+        <div className="flex flex-wrap gap-2">
+          {[
+            { word: "mitigate", ok: usedMitigate },
+            { word: "candid", ok: usedCandid },
+          ].map((c) => (
+            <span
+              key={c.word}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-mono font-bold border ${
+                c.ok
+                  ? "bg-emerald-100 border-emerald-700 text-emerald-900"
+                  : "bg-zinc-100 border-zinc-400 text-zinc-600"
+              }`}
+            >
+              {c.ok ? <Check className="w-3 h-3" /> : <X className="w-3 h-3" />}
+              {c.word}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  const rootInfo = {
+    "pre-": "Latin prefix = before (e.g., precursor, preclude, prescient)",
+    "-logy": "Greek suffix = study/discourse of (e.g., etymology, pathology)",
+    "bene-": "Latin root = good/well (e.g., benevolent, benefactor, benign)",
+  }[selectedAffix];
+
+  return (
+    <div className="space-y-3">
+      <SandboxHeader
+        title="Step 4 Practice: Greek/Latin Root & Affix Matrix"
+        onReset={() => setSelectedAffix("pre-")}
+      />
+      <div className="grid grid-cols-3 gap-1.5">
+        {(["pre-", "-logy", "bene-"] as const).map((aff) => (
+          <button
+            key={aff}
+            type="button"
+            onClick={() => setSelectedAffix(aff)}
+            className={`py-1.5 text-xs font-mono font-bold border-2 cursor-pointer ${
+              selectedAffix === aff
+                ? "bg-zinc-900 text-white border-zinc-900"
+                : "bg-white text-zinc-800 border-zinc-300"
+            }`}
+          >
+            {aff}
+          </button>
+        ))}
+      </div>
+      <div className="bg-amber-50 border border-amber-700 px-3 py-2 text-xs font-mono text-amber-950">
+        {rootInfo}
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* 5. CONSTITUTION (4 STEP SIMULATORS)                                        */
+/* -------------------------------------------------------------------------- */
+
+function ConstitutionStepSim({ stepIndex }: { stepIndex: number }) {
+  // Step 0: Bilingual digit match & Dual-status
+  const [digitInput, setDigitInput] = useState("২৯");
+
+  // Step 1: 4-Block Memory Palace
+  const [roomRevealed, setRoomRevealed] = useState<number | null>(1);
+
+  // Step 2: Trap-Pair vs Amendment/Verdict
+  const [pairPick, setPairPick] = useState<"138" | "141A" | null>(null);
+
+  // Step 3: Blue-Ink Written Lab
+  const [essay, setEssay] = useState(
+    "Under Article 27 and Article 29, equality before law and equal opportunity in public employment are guaranteed."
+  );
+
+  if (stepIndex === 0) {
+    const ok = matchesConstitutionTarget(digitInput, "২৯");
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 1 Practice: Bilingual Article Matcher (২৯ == 29)"
+          onReset={() => setDigitInput("২৯")}
+        />
+        <div className="text-xs font-bold text-zinc-900">
+          Prompt: Equality of opportunity in public employment is in Article ___?
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            value={digitInput}
+            onChange={(e) => setDigitInput(e.target.value)}
+            placeholder="Type 29 or ২৯"
+            className="px-2.5 py-1.5 text-xs font-mono border-2 border-zinc-900 bg-white w-36"
+          />
+          <span
+            className={`px-2.5 py-1 text-xs font-mono font-bold border ${
+              ok
+                ? "bg-emerald-100 border-emerald-700 text-emerald-900"
+                : "bg-rose-100 border-rose-700 text-rose-900"
+            }`}
+          >
+            {ok ? "✓ MATCHED (BN & EN accepted)" : "✗ Try 29 or ২৯"}
+          </span>
+        </div>
+        <div className="text-[11px] font-mono bg-amber-50 border border-amber-700 px-2.5 py-1.5 text-amber-950">
+          Dual-Status 2026 Alert: Cards show both Pre-2024 Printed Text &amp; Current
+          2026 Constitutional Status.
+        </div>
+      </div>
+    );
+  }
+
+  if (stepIndex === 1) {
+    const rooms = [
+      { id: 1, title: "Entry Gate (Art 1-7)", cue: "Republic, State Religion, Supremacy" },
+      { id: 2, title: "Living Room (Art 8-25)", cue: "FPSP (Non-justiciable principles)" },
+      { id: 3, title: "Vault Room (Art 26-47A)", cue: "18 Fundamental Rights (Enforceable)" },
+      { id: 4, title: "Supreme Bench (Art 94-117)", cue: "Judiciary, Writ (102), Tribunals" },
+    ];
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 2 Practice: 4-Block Home Memory Palace"
+          onReset={() => setRoomRevealed(1)}
+        />
+        <div className="grid grid-cols-2 gap-1.5">
+          {rooms.map((r) => (
+            <button
+              key={r.id}
+              type="button"
+              onClick={() => setRoomRevealed(r.id)}
+              className={`p-2 text-left border-2 cursor-pointer ${
+                roomRevealed === r.id
+                  ? "bg-zinc-900 text-white border-zinc-900"
+                  : "bg-white text-zinc-800 border-zinc-300"
+              }`}
+            >
+              <div className="text-[11px] font-mono font-bold">{r.title}</div>
+              {roomRevealed === r.id && (
+                <div className="text-[10px] text-amber-300 mt-0.5">{r.cue}</div>
+              )}
+            </button>
+          ))}
+        </div>
+      </div>
+    );
+  }
+
+  if (stepIndex === 2) {
+    return (
+      <div className="space-y-3">
+        <SandboxHeader
+          title="Step 3 Practice: Trap-Pair Disambiguation (138 vs 141A)"
+          onReset={() => setPairPick(null)}
+        />
+        <div className="text-xs font-bold text-zinc-900">
+          Which Article deals with Proclamation of Emergency (not PSC)?
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <button
+            type="button"
+            onClick={() => setPairPick("138")}
+            className={`p-2 text-xs font-mono font-bold border-2 cursor-pointer ${
+              pairPick === "138"
+                ? "bg-rose-600 text-white border-rose-800"
+                : "bg-white text-zinc-800 border-zinc-300"
+            }`}
+          >
+            Article 138
+          </button>
+          <button
+            type="button"
+            onClick={() => setPairPick("141A")}
+            className={`p-2 text-xs font-mono font-bold border-2 cursor-pointer ${
+              pairPick === "141A"
+                ? "bg-emerald-600 text-white border-emerald-800"
+                : "bg-white text-zinc-800 border-zinc-300"
+            }`}
+          >
+            Article 141A
+          </button>
+        </div>
+        {pairPick && (
+          <div className="text-xs font-mono bg-zinc-900 text-white px-3 py-2">
+            {pairPick === "141A"
+              ? "✓ Correct! Art 141A = Proclamation of Emergency. (Art 138 = Establishment of PSC)."
+              : "✗ Trap! Art 138 = Establishment of PSC. Art 141A = Proclamation of Emergency."}
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const hits = detectConstitutionCitations(essay, ["27", "29", "44", "102"]);
+  return (
+    <div className="space-y-3">
+      <SandboxHeader
+        title="Step 4 Practice: Why? & Blue-Ink Code-005 Written Lab"
+        onReset={() =>
+          setEssay(
+            "Under Article 27 and Article 29, equality before law and equal opportunity in public employment are guaranteed."
+          )
+        }
+      />
+      <textarea
+        rows={2}
+        value={essay}
+        onChange={(e) => setEssay(e.target.value)}
+        className="w-full px-2.5 py-2 text-xs font-mono border-2 border-blue-900 bg-blue-50/40 text-blue-950"
+      />
+      <div className="flex flex-wrap gap-1.5">
+        {["27", "29", "44", "102"].map((art) => {
+          const hit = hits.includes(art);
+          return (
+            <span
+              key={art}
+              className={`px-2 py-0.5 text-[11px] font-mono font-bold border ${
+                hit
+                  ? "bg-blue-700 text-white border-blue-900"
+                  : "bg-white text-zinc-600 border-zinc-300"
+              }`}
+            >
+              {hit ? "✓ " : "○ "}Art {art}
+            </span>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* ROUTER                                                                     */
+/* -------------------------------------------------------------------------- */
+
+export function StepSimulator({
   section,
+  stepIndex,
 }: {
   section: ManualSectionKey;
+  stepIndex: number;
 }) {
-  if (section === "ibadah") return <IbadahManualSim />;
-  if (section === "syllabus") return <SyllabusManualSim />;
-  if (section === "exams") return <ExamsManualSim />;
-  if (section === "vocab") return <VocabManualSim />;
-  return <ConstitutionManualSim />;
+  return (
+    <div className="bg-zinc-50 border-2 border-zinc-900 p-3.5 space-y-2">
+      <div className="flex items-center gap-1.5 text-[10px] font-mono font-bold uppercase tracking-wider text-emerald-800">
+        <Sparkles className="w-3.5 h-3.5" />
+        <span>Try This Step Now (Safe Sandbox — 0 DB Writes)</span>
+      </div>
+      {section === "ibadah" && <IbadahStepSim stepIndex={stepIndex} />}
+      {section === "syllabus" && <SyllabusStepSim stepIndex={stepIndex} />}
+      {section === "exams" && <ExamsStepSim stepIndex={stepIndex} />}
+      {section === "vocab" && <VocabStepSim stepIndex={stepIndex} />}
+      {section === "constitution" && <ConstitutionStepSim stepIndex={stepIndex} />}
+    </div>
+  );
+}
+
+export function ManualBadgeIcon() {
+  return <HelpCircle className="w-3.5 h-3.5" />;
 }
