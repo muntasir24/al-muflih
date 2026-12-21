@@ -10,7 +10,6 @@ import type {
 } from "@/lib/syllabus/types";
 import { getActiveAndUpcomingUttoronItems } from "@/lib/uttoron/part1-blueprint";
 import { StudyTaskPlanner } from "./StudyTaskPlanner";
-import { SectionManualButton } from "@/components/manuals/SectionManualButton";
 import { SyllabusTreeView } from "./SyllabusTreeView";
 import { TopicDetailPanel } from "./TopicDetailPanel";
 import { StudyRatingChart } from "./StudyRatingChart";
@@ -564,7 +563,6 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 text-xs font-mono">
-          <SectionManualButton section="syllabus" />
           <button
             type="button"
             onClick={() => void handleSeedBcsSyllabus()}

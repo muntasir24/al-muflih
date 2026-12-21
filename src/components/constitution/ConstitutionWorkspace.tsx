@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import type { ConstitutionWorkspacePayload } from "@/lib/constitution/types";
 import { ConstitutionPlayerTab } from "./ConstitutionPlayerTab";
-import { SectionManualButton } from "@/components/manuals/SectionManualButton";
 import { ConstitutionPalaceTab } from "./ConstitutionPalaceTab";
 import { ConstitutionTrapsAndAmendmentsTab } from "./ConstitutionTrapsAndAmendmentsTab";
 import { ConstitutionWrittenTab } from "./ConstitutionWrittenTab";
@@ -80,7 +79,6 @@ export function ConstitutionWorkspace({
           </div>
 
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
-            <SectionManualButton section="constitution" />
             <div className="inline-flex items-center gap-1 border border-[#111111] bg-[#FBFBF8] px-2.5 py-1.5">
               <Gauge className="w-3.5 h-3.5 text-[#16A34A]" />
               <span>DR:</span>
