@@ -2,6 +2,9 @@ import { randomUUID } from "crypto";
 import { and, asc, eq, gte, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  constitutionReviewLogs,
+  constitutionSliceProgress,
+  constitutionWrittenDrills,
   dailyActivityScores,
   dailyStudyTasks,
   mcqExamAttempts,
@@ -10,12 +13,15 @@ import {
   syllabusYoutubeItems,
   syllabusNodes,
   userSettings,
+  vocabOutputDrills,
+  vocabReviewLogs,
 } from "@/db/schema";
 import {
   computeDynamicTreeProgress,
   computeStudyDayScore,
   addDaysIso,
 } from "./scoring";
+import { loadUttoronProgressMap } from "@/lib/uttoron/server";
 import {
   normalizeStudyScoringRules,
   SIX_ROOT_SUBJECTS,
@@ -94,7 +100,7 @@ export async function loadSyllabusWorkspace(
   const historyStart = addDaysIso(todayLogical, -120);
   const tomorrowLogical = addDaysIso(todayLogical, 1);
 
-  const [nodeRows, chunkRows, fileRows, youtubeRows, taskRows, attemptRows, settingsRows] =
+  const [nodeRows, chunkRows, fileRows, youtubeRows, taskRows, attemptRows, settingsRows, uttoronProgress] =
     await Promise.all([
       db
         .select()
@@ -168,6 +174,7 @@ export async function loadSyllabusWorkspace(
         .from(userSettings)
         .where(eq(userSettings.userId, userId))
         .limit(1),
+      loadUttoronProgressMap(userId),
     ]);
 
   const chunksByNode = new Map<string, SyllabusChunkDTO[]>();
@@ -277,6 +284,7 @@ export async function loadSyllabusWorkspace(
     tasks,
     examAttempts,
     scoringRules,
+    uttoronProgress,
   };
 }
 
@@ -288,7 +296,7 @@ export async function syncDailyStudyScore(
   logDate: string,
   todayLogical: string
 ): Promise<void> {
-  const [dayTasks, dayChunks, dayTopics, dayFiles, dayExams, settingsRows] =
+  const [dayTasks, dayChunks, dayTopics, dayFiles, dayExams, dayVocabLogs, dayVocabDrills, dayConstLogs, dayConstWritten, dayConstSlices, settingsRows] =
     await Promise.all([
       db
         .select()
@@ -357,6 +365,51 @@ export async function syncDailyStudyScore(
           )
         ),
       db
+        .select({ id: vocabReviewLogs.id })
+        .from(vocabReviewLogs)
+        .where(
+          and(
+            eq(vocabReviewLogs.userId, userId),
+            eq(vocabReviewLogs.logDate, logDate)
+          )
+        ),
+      db
+        .select({ id: vocabOutputDrills.id })
+        .from(vocabOutputDrills)
+        .where(
+          and(
+            eq(vocabOutputDrills.userId, userId),
+            eq(vocabOutputDrills.drillDate, logDate)
+          )
+        ),
+      db
+        .select({ id: constitutionReviewLogs.id })
+        .from(constitutionReviewLogs)
+        .where(
+          and(
+            eq(constitutionReviewLogs.userId, userId),
+            eq(constitutionReviewLogs.logDate, logDate)
+          )
+        ),
+      db
+        .select({ id: constitutionWrittenDrills.id })
+        .from(constitutionWrittenDrills)
+        .where(
+          and(
+            eq(constitutionWrittenDrills.userId, userId),
+            eq(constitutionWrittenDrills.drillDate, logDate)
+          )
+        ),
+      db
+        .select({ id: constitutionSliceProgress.id })
+        .from(constitutionSliceProgress)
+        .where(
+          and(
+            eq(constitutionSliceProgress.userId, userId),
+            eq(constitutionSliceProgress.completedDate, logDate)
+          )
+        ),
+      db
         .select({ studyScoringRules: userSettings.studyScoringRules })
         .from(userSettings)
         .where(eq(userSettings.userId, userId))
@@ -396,6 +449,15 @@ export async function syncDailyStudyScore(
       createdAt: f.createdAt.toISOString(),
     })),
     examAttemptsToday: dayExams,
+    vocabSummaryToday: {
+      reviewCount: dayVocabLogs.length,
+      drillCount: dayVocabDrills.length,
+    },
+    constitutionSummaryToday: {
+      reviewCount: dayConstLogs.length,
+      writtenCount: dayConstWritten.length,
+      slicesCompletedCount: dayConstSlices.length,
+    },
     rules,
   });
 

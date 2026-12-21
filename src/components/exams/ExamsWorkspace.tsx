@@ -419,6 +419,7 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
           mcqs={data.mcqs}
           scannedPages={data.scannedPages}
           todayLogical={data.todayLogical}
+          todayNewFsrsCount={data.todayNewFsrsCount}
           extractModel={extractModel}
           explainModel={explainModel}
           infoQuestionCount={infoQuestionCount}
@@ -448,6 +449,8 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
           mcqs={data.mcqs}
           weakTopics={data.weakTopics}
           explainModel={explainModel}
+          fsrsDesiredRetention={data.fsrsDesiredRetention}
+          todayNewFsrsCount={data.todayNewFsrsCount}
           onRefresh={refreshWorkspace}
           onStartDrill={handleStartDrill}
         />

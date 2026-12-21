@@ -35,6 +35,7 @@ export async function PATCH(
       mistakeReason?: MistakeReason | null;
       markMastered?: boolean;
       sendToMistakeVault?: boolean;
+      enrollFsrs?: boolean;
     };
 
     const [existing] = await db
@@ -87,19 +88,38 @@ export async function PATCH(
           ? 0
           : body.sendToMistakeVault
             ? Math.max(3, existing.mistakeWeight + 3)
-            : typeof body.mistakeWeight === "number"
-              ? Math.max(0, Math.round(body.mistakeWeight))
-              : existing.mistakeWeight,
+            : body.enrollFsrs
+              ? Math.max(1, existing.mistakeWeight)
+              : typeof body.mistakeWeight === "number"
+                ? Math.max(0, Math.round(body.mistakeWeight))
+                : existing.mistakeWeight,
         srIntervalDays: body.markMastered
           ? 0
-          : body.sendToMistakeVault
+          : body.sendToMistakeVault || body.enrollFsrs
             ? 1
             : existing.srIntervalDays,
         nextReviewAt: body.markMastered
           ? null
           : body.sendToMistakeVault
             ? new Date(Date.now() + 24 * 60 * 60 * 1000)
-            : existing.nextReviewAt,
+            : body.enrollFsrs
+              ? new Date()
+              : existing.nextReviewAt,
+        fsrsState: body.markMastered
+          ? 0
+          : body.enrollFsrs && (existing.fsrsState ?? 0) === 0
+            ? 1
+            : existing.fsrsState,
+        fsrsStability: body.markMastered
+          ? 0
+          : body.enrollFsrs && (existing.fsrsStability ?? 0) <= 0
+            ? 1
+            : existing.fsrsStability,
+        fsrsDifficulty: body.markMastered
+          ? 0
+          : body.enrollFsrs && (existing.fsrsDifficulty ?? 0) <= 0
+            ? 5
+            : existing.fsrsDifficulty,
         lastMissedAt: body.sendToMistakeVault ? new Date() : existing.lastMissedAt,
         mistakeReason: body.sendToMistakeVault
           ? body.mistakeReason ?? existing.mistakeReason ?? "confused_options"

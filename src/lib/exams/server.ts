@@ -6,8 +6,10 @@ import {
   scannedBookPages,
   syllabusMcqs,
   syllabusNodes,
+  userSettings,
 } from "@/db/schema";
 import { ensureSixRootSubjects, syncDailyStudyScore } from "@/lib/syllabus/server";
+import { normalizeDesiredRetention } from "./fsrs";
 import { getGeminiKeyStatus } from "./gemini";
 import {
   isDueForReview,
@@ -36,7 +38,7 @@ export async function loadExamsWorkspace(
   await ensureSixRootSubjects(userId);
   const monthKey = getCurrentMonthKey(todayLogical);
 
-  const [nodeRows, mcqRows, attemptRows, usageRows, scannedPageRows] = await Promise.all([
+  const [nodeRows, mcqRows, attemptRows, usageRows, scannedPageRows, settingsRows] = await Promise.all([
     db
       .select({
         id: syllabusNodes.id,
@@ -77,6 +79,11 @@ export async function loadExamsWorkspace(
       .from(scannedBookPages)
       .where(eq(scannedBookPages.userId, userId))
       .orderBy(desc(scannedBookPages.createdAt)),
+    db
+      .select({ fsrsDesiredRetention: userSettings.fsrsDesiredRetention })
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId))
+      .limit(1),
   ]);
 
   const mcqCountByNode = new Map<string, number>();
@@ -163,6 +170,12 @@ export async function loadExamsWorkspace(
     srIntervalDays: m.srIntervalDays ?? 0,
     nextReviewAt: m.nextReviewAt ? m.nextReviewAt.toISOString() : null,
     mistakeReason: (m.mistakeReason as MistakeReason | null) ?? null,
+    fsrsState: m.fsrsState ?? 0,
+    fsrsStability: m.fsrsStability ?? 0,
+    fsrsDifficulty: m.fsrsDifficulty ?? 0,
+    fsrsReps: m.fsrsReps ?? 0,
+    fsrsLapses: m.fsrsLapses ?? 0,
+    fsrsLastReview: m.fsrsLastReview ? m.fsrsLastReview.toISOString() : null,
     createdAt: m.createdAt.toISOString(),
   }));
 
@@ -258,8 +271,16 @@ export async function loadExamsWorkspace(
 
   const nowMs = Date.now();
   const dueTodayCount = mcqs.filter((m) =>
-    isDueForReview(m.nextReviewAt, m.mistakeWeight, nowMs)
+    isDueForReview(m.nextReviewAt, m.mistakeWeight, nowMs, m.fsrsState)
   ).length;
+  const fsrsDesiredRetention = normalizeDesiredRetention(
+    settingsRows[0]?.fsrsDesiredRetention
+  );
+  const todayNewFsrsCount = mcqs.filter((m) => {
+    if (m.fsrsState <= 0) return false;
+    const refDate = m.fsrsLastReview ?? m.createdAt;
+    return dhakaDateFmt.format(new Date(refDate)) === todayLogical && m.fsrsReps <= 1;
+  }).length;
 
   return {
     todayLogical,
@@ -270,6 +291,8 @@ export async function loadExamsWorkspace(
     apiUsage,
     scannedPages,
     dueTodayCount,
+    fsrsDesiredRetention,
+    todayNewFsrsCount,
     keyStatus: getGeminiKeyStatus(),
   };
 }

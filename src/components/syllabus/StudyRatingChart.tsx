@@ -409,6 +409,10 @@ export function StudyRatingChart({
                         ? "HTML Note Uploaded"
                         : item.kind === "exam_attempt"
                         ? "MCQ Exam Completed"
+                        : item.kind === "vocab_session"
+                        ? "Vocab FSRS & Written Lab"
+                        : item.kind === "constitution_session"
+                        ? "Constitution FSRS & Lab"
                         : "Zero Study Day"}
                     </div>
                   </div>

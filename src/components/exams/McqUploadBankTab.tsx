@@ -77,6 +77,7 @@ interface McqUploadBankTabProps {
   mcqs: SyllabusMcqDTO[];
   scannedPages: ScannedBookPageDTO[];
   todayLogical: string;
+  todayNewFsrsCount?: number;
   extractModel: GeminiModelId;
   explainModel: GeminiModelId;
   infoQuestionCount: number;
@@ -186,6 +187,7 @@ export function McqUploadBankTab({
   mcqs,
   scannedPages,
   todayLogical,
+  todayNewFsrsCount = 0,
   extractModel,
   explainModel,
   infoQuestionCount,
@@ -211,6 +213,8 @@ export function McqUploadBankTab({
   const [bankSourceFilter, setBankSourceFilter] = useState<
     "all" | "extracted" | "ai_generated"
   >("all");
+  const [enrollingFsrs, setEnrollingFsrs] = useState(false);
+  const [enrollFsrsNotice, setEnrollFsrsNotice] = useState<string | null>(null);
   const [bankSearch, setBankSearch] = useState("");
   const [hideBankAnswers, setHideBankAnswers] = useState(false);
   const [busyMcqId, setBusyMcqId] = useState<string | null>(null);
@@ -1725,6 +1729,52 @@ export function McqUploadBankTab({
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                disabled={enrollingFsrs}
+                onClick={async () => {
+                  const eligible = filteredBank.filter(
+                    (m) => m.yieldTier === "must_know" && m.fsrsState === 0
+                  );
+                  if (eligible.length === 0) {
+                    setEnrollFsrsNotice("All Must-Know MCQs in this view are already in FSRS-6.");
+                    return;
+                  }
+                  const remainingCap = Math.max(0, 25 - todayNewFsrsCount);
+                  const batch = eligible.slice(0, remainingCap > 0 ? remainingCap : 15);
+                  setEnrollingFsrs(true);
+                  setEnrollFsrsNotice(null);
+                  try {
+                    const res = await fetch("/api/exams/fsrs-settings", {
+                      method: "PATCH",
+                      headers: { "Content-Type": "application/json" },
+                      body: JSON.stringify({
+                        action: "batch_enroll",
+                        mcqIds: batch.map((m) => m.id),
+                      }),
+                    });
+                    const data = (await res.json()) as { enrolled?: number };
+                    if (res.ok) {
+                      setEnrollFsrsNotice(
+                        `Enrolled ${data.enrolled ?? batch.length} Must-Know MCQ(s) into FSRS-6 (Today's new: ${todayNewFsrsCount + (data.enrolled ?? batch.length)}/25 safe cap).`
+                      );
+                      await onRefresh();
+                    }
+                  } finally {
+                    setEnrollingFsrs(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-[#16A34A] bg-[#DCFCE7] px-2.5 py-1.5 font-mono text-[11px] font-bold text-[#14532D] hover:bg-[#BBF7D0] disabled:opacity-50"
+                title="Enroll visible Must-Know MCQs into FSRS-6 spaced repetition (respecting 25/day safe cap)"
+              >
+                <Sparkles className="h-3.5 w-3.5" />
+                <span>
+                  {enrollingFsrs
+                    ? "Enrolling..."
+                    : `Enroll Must-Knows in FSRS (${todayNewFsrsCount}/25 today)`}
+                </span>
+              </button>
+
               <select
                 value={bankFilterNodeId}
                 onChange={(e) => setBankFilterNodeId(e.target.value)}
@@ -1753,6 +1803,12 @@ export function McqUploadBankTab({
             </div>
           </div>
         </div>
+
+        {enrollFsrsNotice && (
+          <div className="mt-3 rounded-lg border border-[#16A34A] bg-[#ECFDF3] px-3 py-2 font-mono text-xs font-bold text-[#14532D]">
+            {enrollFsrsNotice}
+          </div>
+        )}
 
         {groupedBank.length === 0 ? (
           <div className="py-10 text-center font-mono text-xs text-[#666666]">

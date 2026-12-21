@@ -1,3 +1,5 @@
+import type { UttoronItemProgressDTO } from "@/lib/uttoron/types";
+
 export type SubjectCode =
   | "bangla"
   | "english"
@@ -176,6 +178,8 @@ export interface StudyDayBreakdownItem {
     | "topic_done"
     | "html_upload"
     | "exam_attempt"
+    | "vocab_session"
+    | "constitution_session"
     | "zero_day";
   points: number;
 }
@@ -214,6 +218,7 @@ export interface SyllabusWorkspacePayload {
   tasks: DailyStudyTaskDTO[];
   examAttempts: StudyExamAttemptSummaryDTO[];
   scoringRules: StudyScoringRules;
+  uttoronProgress: Record<string, UttoronItemProgressDTO>;
 }
 
 export interface BookPageRange {

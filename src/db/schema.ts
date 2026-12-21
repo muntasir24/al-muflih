@@ -189,6 +189,7 @@ export const userSettings = pgTable("user_settings", {
   madhab: text("madhab").notNull().default("hanafi"), // 'hanafi' | 'shafi'
   calculationMethod: integer("calculation_method").notNull().default(1), // 1 = Karachi
   dayCutoffHour: integer("day_cutoff_hour").notNull().default(4),
+  fsrsDesiredRetention: real("fsrs_desired_retention").notNull().default(0.85),
   lastSadaqahDate: text("last_sadaqah_date"),
   muminunQuestions: jsonb("muminun_questions").$type<{
     khushuSalah?: string;
@@ -224,6 +225,19 @@ export const userSettings = pgTable("user_settings", {
   >(),
   ramadanMode: boolean("ramadan_mode").notNull().default(false),
   uiLanguage: text("ui_language").notNull().default("en"),
+  vocabSettings: jsonb("vocab_settings").$type<{
+    dailyNewLimit: number;
+    desiredRetention: 0.8 | 0.85 | 0.9;
+    autoGovernor: boolean;
+    preExamFreeze: boolean;
+    autoPronounce: boolean;
+  }>(),
+  constitutionSettings: jsonb("constitution_settings").$type<{
+    dailyNewLimit: number;
+    desiredRetention: 0.8 | 0.85 | 0.9;
+    autoGovernor: boolean;
+    preExamFreeze: boolean;
+  }>(),
   telegramChatId: text("telegram_chat_id"),
   telegramLinkToken: text("telegram_link_token"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -784,7 +798,13 @@ export const syllabusMcqs = pgTable(
     lastMissedAt: timestamp("last_missed_at", { withTimezone: true }),
     srIntervalDays: integer("sr_interval_days").notNull().default(0),
     nextReviewAt: timestamp("next_review_at", { withTimezone: true }),
-    mistakeReason: text("mistake_reason"), // 'forgot_fact' | 'confused_options' | 'silly_misread' | 'book_typo' 
+    mistakeReason: text("mistake_reason"), // 'forgot_fact' | 'confused_options' | 'silly_misread' | 'book_typo'
+    fsrsState: integer("fsrs_state").notNull().default(0), // 0=unscheduled, 1=learning, 2=review, 3=relearning
+    fsrsStability: real("fsrs_stability").notNull().default(0),
+    fsrsDifficulty: real("fsrs_difficulty").notNull().default(0),
+    fsrsReps: integer("fsrs_reps").notNull().default(0),
+    fsrsLapses: integer("fsrs_lapses").notNull().default(0),
+    fsrsLastReview: timestamp("fsrs_last_review", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
   },
@@ -903,5 +923,318 @@ export const scannedBookPages = pgTable(
       table.pageNumber
     ),
     index("scanned_pages_user_node_idx").on(table.userId, table.nodeId),
+  ]
+);
+
+// ============================================================================
+// 9. UTTORON 53RD BCS PIONEER COURSE TRACKER
+// ============================================================================
+
+export const uttoronCourseLogs = pgTable(
+  "uttoron_course_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    itemKey: text("item_key").notNull(), // e.g. 'P01:BL-01', 'P01:WLE-01', 'P01:MLE-01'
+    digestPreRead: boolean("digest_pre_read").notNull().default(false),
+    classAttended: boolean("class_attended").notNull().default(false),
+    dailyExamDone: boolean("daily_exam_done").notNull().default(false),
+    fsrsEncoded: boolean("fsrs_encoded").notNull().default(false),
+    examScore: real("exam_score"),
+    notes: text("notes"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("uttoron_logs_user_item_uidx").on(table.userId, table.itemKey),
+    index("uttoron_logs_user_idx").on(table.userId),
+  ]
+);
+
+// ============================================================================
+// 10. SCIENTIFIC BCS VOCABULARY RETENTION ENGINE (/vocab)
+// ============================================================================
+
+export const vocabCards = pgTable(
+  "vocab_cards",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    term: text("term").notNull(),
+    termNormalized: text("term_normalized").notNull(),
+    sourceType: text("source_type").notNull().default("bcs_starter"),
+    sourcePriority: integer("source_priority").notNull().default(2),
+    queueOrder: integer("queue_order").notNull().default(0),
+    enrichmentStatus: text("enrichment_status").notNull().default("ready"),
+    category: text("category").notNull().default("word"),
+    partOfSpeech: text("part_of_speech").notNull().default("n."),
+    tier: integer("tier").notNull().default(1),
+    themeCluster: text("theme_cluster").notNull().default("Governance & Policy"),
+    examTag: text("exam_tag"),
+    contextSentence: text("context_sentence").notNull(),
+    clozeSentence: text("cloze_sentence").notNull(),
+    meaningBn: text("meaning_bn").notNull(),
+    nuanceEn: text("nuance_en").notNull(),
+    collocationsJson: jsonb("collocations_json")
+      .$type<string[]>()
+      .default([])
+      .notNull(),
+    morphologyNote: text("morphology_note"),
+    rootKey: text("root_key"),
+    synonymGroupKey: text("synonym_group_key"),
+    contrastJson: jsonb("contrast_json").$type<{
+      synonyms: string[];
+      antonyms: string[];
+      synformWarning?: string;
+    }>(),
+    leechHookMd: text("leech_hook_md"),
+    fsrsState: integer("fsrs_state").notNull().default(0),
+    fsrsStability: real("fsrs_stability").notNull().default(0),
+    fsrsDifficulty: real("fsrs_difficulty").notNull().default(0),
+    fsrsReps: integer("fsrs_reps").notNull().default(0),
+    fsrsLapses: integer("fsrs_lapses").notNull().default(0),
+    srIntervalDays: integer("sr_interval_days").notNull().default(0),
+    fsrsLastReview: timestamp("fsrs_last_review", { withTimezone: true }),
+    nextReviewAt: timestamp("next_review_at", { withTimezone: true }),
+    firstLearnedDate: text("first_learned_date"),
+    lastPreSleepDate: text("last_pre_sleep_date"),
+    productiveUsesCount: integer("productive_uses_count").notNull().default(0),
+    lastProducedDate: text("last_produced_date"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("vocab_cards_user_term_uidx").on(
+      table.userId,
+      table.termNormalized
+    ),
+    index("vocab_cards_user_queue_idx").on(
+      table.userId,
+      table.fsrsState,
+      table.sourcePriority,
+      table.queueOrder
+    ),
+    index("vocab_cards_user_due_idx").on(table.userId, table.nextReviewAt),
+  ]
+);
+
+export const vocabRoots = pgTable(
+  "vocab_roots",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    rootKey: text("root_key").notNull(),
+    origin: text("origin").notNull(),
+    meaning: text("meaning").notNull(),
+    affixNote: text("affix_note"),
+    derivativesJson: jsonb("derivatives_json")
+      .$type<
+        Array<{ word: string; pos: string; breakdown: string; meaningBn: string }>
+      >()
+      .default([])
+      .notNull(),
+    isMastered: boolean("is_mastered").notNull().default(false),
+    masteredDate: text("mastered_date"),
+    sortOrder: integer("sort_order").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("vocab_roots_user_key_uidx").on(table.userId, table.rootKey),
+  ]
+);
+
+export const vocabReviewLogs = pgTable(
+  "vocab_review_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => vocabCards.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    rating: text("rating").notNull(),
+    reviewKind: text("review_kind").notNull().default("fsrs"),
+    wasNewCard: boolean("was_new_card").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("vocab_reviews_user_date_idx").on(table.userId, table.logDate),
+  ]
+);
+
+export const vocabOutputDrills = pgTable(
+  "vocab_output_drills",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    drillDate: text("drill_date").notNull(),
+    drillType: text("drill_type").notNull(),
+    promptText: text("prompt_text").notNull(),
+    targetCardIds: jsonb("target_card_ids")
+      .$type<string[]>()
+      .default([])
+      .notNull(),
+    usedCardIds: jsonb("used_card_ids")
+      .$type<string[]>()
+      .default([])
+      .notNull(),
+    userText: text("user_text").notNull(),
+    aiFeedbackJson: jsonb("ai_feedback_json").$type<{
+      score: number;
+      tips: string[];
+      modelRewrite: string;
+    } | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("vocab_outputs_user_date_idx").on(table.userId, table.drillDate),
+  ]
+);
+
+// ============================================================================
+// 11. SCIENTIFIC BCS CONSTITUTION MASTERY ENGINE (/constitution)
+// ============================================================================
+
+export const constitutionCards = pgTable(
+  "constitution_cards",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    cardKey: text("card_key").notNull(),
+    sourceType: text("source_type").notNull().default("bcs_starter"),
+    sourcePriority: integer("source_priority").notNull().default(2),
+    queueOrder: integer("queue_order").notNull().default(0),
+    templateType: text("template_type").notNull().default("bidirectional"),
+    blockNumber: integer("block_number").notNull().default(1),
+    partLabel: text("part_label").notNull(),
+    sliceKey: text("slice_key").notNull().default("S01"),
+    tier: integer("tier").notNull().default(1),
+    articleRef: text("article_ref").notNull(),
+    trapClusterKey: text("trap_cluster_key"),
+    examTag: text("exam_tag"),
+    frontPrompt: text("front_prompt").notNull(),
+    targetExact: text("target_exact").notNull(),
+    backAnswer: text("back_answer").notNull(),
+    memoryHook: text("memory_hook"),
+    judicialStatus2026: jsonb("judicial_status_2026").$type<{
+      badge: string;
+      printedTextRule: string;
+      operativeRule2026: string;
+      examTip: string;
+    } | null>(),
+    leechHookMd: text("leech_hook_md"),
+    fsrsState: integer("fsrs_state").notNull().default(0),
+    fsrsStability: real("fsrs_stability").notNull().default(0),
+    fsrsDifficulty: real("fsrs_difficulty").notNull().default(0),
+    fsrsReps: integer("fsrs_reps").notNull().default(0),
+    fsrsLapses: integer("fsrs_lapses").notNull().default(0),
+    srIntervalDays: integer("sr_interval_days").notNull().default(0),
+    fsrsLastReview: timestamp("fsrs_last_review", { withTimezone: true }),
+    nextReviewAt: timestamp("next_review_at", { withTimezone: true }),
+    firstLearnedDate: text("first_learned_date"),
+    writtenUsesCount: integer("written_uses_count").notNull().default(0),
+    lastWrittenDate: text("last_written_date"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("constitution_cards_user_key_uidx").on(
+      table.userId,
+      table.cardKey
+    ),
+    index("constitution_cards_user_queue_idx").on(
+      table.userId,
+      table.fsrsState,
+      table.sourcePriority,
+      table.queueOrder
+    ),
+    index("constitution_cards_user_due_idx").on(table.userId, table.nextReviewAt),
+  ]
+);
+
+export const constitutionSliceProgress = pgTable(
+  "constitution_slice_progress",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    sliceKey: text("slice_key").notNull(),
+    bareTextRead: boolean("bare_text_read").notNull().default(false),
+    cardsEncoded: boolean("cards_encoded").notNull().default(false),
+    mcqVerified: boolean("mcq_verified").notNull().default(false),
+    writtenBridgeDone: boolean("written_bridge_done").notNull().default(false),
+    completedDate: text("completed_date"),
+    notes: text("notes"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("constitution_slice_user_key_uidx").on(
+      table.userId,
+      table.sliceKey
+    ),
+  ]
+);
+
+export const constitutionReviewLogs = pgTable(
+  "constitution_review_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => constitutionCards.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    rating: text("rating").notNull(),
+    reviewKind: text("review_kind").notNull().default("fsrs"),
+    wasNewCard: boolean("was_new_card").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("constitution_reviews_user_date_idx").on(table.userId, table.logDate),
+  ]
+);
+
+export const constitutionWrittenDrills = pgTable(
+  "constitution_written_drills",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    drillDate: text("drill_date").notNull(),
+    themeKey: text("theme_key").notNull(),
+    promptText: text("prompt_text").notNull(),
+    targetArticles: jsonb("target_articles")
+      .$type<string[]>()
+      .default([])
+      .notNull(),
+    detectedCitations: jsonb("detected_citations")
+      .$type<string[]>()
+      .default([])
+      .notNull(),
+    userText: text("user_text").notNull(),
+    aiFeedbackJson: jsonb("ai_feedback_json").$type<{
+      score: number;
+      tips: string[];
+      modelParagraph: string;
+    } | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("constitution_written_user_date_idx").on(table.userId, table.drillDate),
   ]
 );

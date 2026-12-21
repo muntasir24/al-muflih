@@ -10,11 +10,17 @@ import {
 import { getApiOwner } from "@/lib/auth/owner";
 import { getLogicalDateString } from "@/lib/utils";
 import { syncExamActivityToDailyScore } from "@/lib/exams/server";
-import { computeNextSrInterval, type ExamMode, type OptionKey } from "@/lib/exams/types";
+import {
+  hydrateFsrsState,
+  normalizeDesiredRetention,
+  scheduleFsrsReview,
+} from "@/lib/exams/fsrs";
+import type { ExamMode, OptionKey } from "@/lib/exams/types";
 
 interface SubmittedAnswer {
   mcqId: string;
   selectedOption: OptionKey | null;
+  guessed?: boolean;
 }
 
 export async function POST(request: NextRequest) {
@@ -58,6 +64,22 @@ export async function POST(request: NextRequest) {
     const negativeMark = Math.max(0, Number(body.negativeMark) || 0);
     const durationSeconds = Math.max(0, Math.round(Number(body.durationSeconds) || 0));
 
+    const [settings] = await db
+      .select({
+        timezone: userSettings.timezone,
+        dayCutoffHour: userSettings.dayCutoffHour,
+        fsrsDesiredRetention: userSettings.fsrsDesiredRetention,
+      })
+      .from(userSettings)
+      .where(eq(userSettings.userId, owner.userId))
+      .limit(1);
+
+    const desiredRetention = normalizeDesiredRetention(settings?.fsrsDesiredRetention);
+    const todayLogical = getLogicalDateString(
+      settings?.timezone ?? "Asia/Dhaka",
+      settings?.dayCutoffHour ?? 4
+    );
+
     let correctCount = 0;
     let wrongCount = 0;
     let skippedCount = 0;
@@ -96,33 +118,60 @@ export async function POST(request: NextRequest) {
       let nextLastMissed = mcq.lastMissedAt;
       let nextSrInterval = mcq.srIntervalDays ?? 0;
       let nextReviewAt = mcq.nextReviewAt;
+      let nextFsrsState = mcq.fsrsState ?? 0;
+      let nextFsrsStability = mcq.fsrsStability ?? 0;
+      let nextFsrsDifficulty = mcq.fsrsDifficulty ?? 0;
+      let nextFsrsReps = mcq.fsrsReps ?? 0;
+      let nextFsrsLapses = mcq.fsrsLapses ?? 0;
+      let nextFsrsLastReview = mcq.fsrsLastReview;
+
+      const wasInSrs = mcq.mistakeWeight > 0 || (mcq.fsrsState ?? 0) > 0;
 
       if (isCorrect) {
         correctCount += 1;
         nextConsecutive += 1;
-        // Cool down mistake weight on clean recalls & advance SM-2 spaced repetition (1d -> 3d -> 7d -> 21d)
-        nextWeight =
-          nextConsecutive >= 2
-            ? Math.max(0, mcq.mistakeWeight - 3)
-            : Math.max(0, mcq.mistakeWeight - 1);
-        if (nextWeight === 0) {
-          nextSrInterval = 0;
-          nextReviewAt = null;
-        } else {
-          nextSrInterval = computeNextSrInterval(nextSrInterval);
-          nextReviewAt = new Date(
-            now.getTime() + nextSrInterval * 24 * 60 * 60 * 1000
+        if (wasInSrs) {
+          const rating = ans.guessed ? "hard" : "good";
+          const scheduled = scheduleFsrsReview(
+            hydrateFsrsState(mcq),
+            rating,
+            desiredRetention,
+            now
           );
+          nextFsrsState = scheduled.state;
+          nextFsrsStability = scheduled.stability;
+          nextFsrsDifficulty = scheduled.difficulty;
+          nextFsrsReps = scheduled.reps;
+          nextFsrsLapses = scheduled.lapses;
+          nextFsrsLastReview = now;
+          nextSrInterval = scheduled.intervalDays;
+          nextReviewAt = scheduled.nextReviewAt ? new Date(scheduled.nextReviewAt) : null;
+          // Cool down mistakeWeight smoothly to 1 (keeps active FSRS review until explicitly mastered)
+          nextWeight =
+            nextConsecutive >= 2
+              ? Math.max(1, mcq.mistakeWeight - 3)
+              : Math.max(1, mcq.mistakeWeight - 1);
         }
       } else {
         wrongCount += 1;
         nextWrong += 1;
         nextConsecutive = 0;
-        // Adaptive escalation: each miss adds +3 weight and schedules review in 1 day
         nextWeight = mcq.mistakeWeight + 3;
         nextLastMissed = now;
-        nextSrInterval = 1;
-        nextReviewAt = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+        const scheduled = scheduleFsrsReview(
+          hydrateFsrsState(mcq),
+          "again",
+          desiredRetention,
+          now
+        );
+        nextFsrsState = scheduled.state;
+        nextFsrsStability = scheduled.stability;
+        nextFsrsDifficulty = scheduled.difficulty;
+        nextFsrsReps = scheduled.reps;
+        nextFsrsLapses = scheduled.lapses;
+        nextFsrsLastReview = now;
+        nextSrInterval = scheduled.intervalDays;
+        nextReviewAt = scheduled.nextReviewAt ? new Date(scheduled.nextReviewAt) : null;
       }
 
       await db
@@ -135,6 +184,12 @@ export async function POST(request: NextRequest) {
           lastMissedAt: nextLastMissed,
           srIntervalDays: nextSrInterval,
           nextReviewAt,
+          fsrsState: nextFsrsState,
+          fsrsStability: nextFsrsStability,
+          fsrsDifficulty: nextFsrsDifficulty,
+          fsrsReps: nextFsrsReps,
+          fsrsLapses: nextFsrsLapses,
+          fsrsLastReview: nextFsrsLastReview,
           updatedAt: now,
         })
         .where(eq(syllabusMcqs.id, mcq.id));
@@ -154,20 +209,6 @@ export async function POST(request: NextRequest) {
       Math.round(
         (correctCount * marksPerQuestion - wrongCount * negativeMark) * 100
       ) / 100;
-
-    const [settings] = await db
-      .select({
-        timezone: userSettings.timezone,
-        dayCutoffHour: userSettings.dayCutoffHour,
-      })
-      .from(userSettings)
-      .where(eq(userSettings.userId, owner.userId))
-      .limit(1);
-
-    const todayLogical = getLogicalDateString(
-      settings?.timezone ?? "Asia/Dhaka",
-      settings?.dayCutoffHour ?? 4
-    );
 
     const [attempt] = await db
       .insert(mcqExamAttempts)

@@ -217,9 +217,10 @@ export function computeNextSrInterval(currentDays: number): number {
 export function isDueForReview(
   nextReviewAt: string | null | undefined,
   mistakeWeight: number,
-  nowMs: number = Date.now()
+  nowMs: number = Date.now(),
+  fsrsState: number = 0
 ): boolean {
-  if (mistakeWeight <= 0) return false;
+  if (mistakeWeight <= 0 && fsrsState <= 0) return false;
   if (!nextReviewAt) return true;
   const dueMs = Date.parse(nextReviewAt);
   if (Number.isNaN(dueMs)) return true;
@@ -317,6 +318,12 @@ export interface SyllabusMcqDTO {
   srIntervalDays: number;
   nextReviewAt: string | null;
   mistakeReason: MistakeReason | null;
+  fsrsState: number;
+  fsrsStability: number;
+  fsrsDifficulty: number;
+  fsrsReps: number;
+  fsrsLapses: number;
+  fsrsLastReview: string | null;
   createdAt: string;
 }
 
@@ -418,6 +425,8 @@ export interface ExamsWorkspacePayload {
   apiUsage: MonthlyApiUsageDTO;
   scannedPages: ScannedBookPageDTO[];
   dueTodayCount: number;
+  fsrsDesiredRetention: 0.8 | 0.85 | 0.9;
+  todayNewFsrsCount: number;
   keyStatus: {
     freeConfigured: boolean;
     defaultExtractModel: GeminiModelId;

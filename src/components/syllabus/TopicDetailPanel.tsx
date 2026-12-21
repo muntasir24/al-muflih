@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
+import Link from "next/link";
 import {
   FileCode2,
   Upload,
@@ -577,6 +578,41 @@ export function TopicDetailPanel({
           {node.notesMd}
         </div>
       )}
+
+      {/* Scientific Constitution Engine Deep-Link for Digest pp. 443–469 */}
+      {(() => {
+        const lowerTitle = node.title.toLowerCase();
+        const pageBounds = parseBookPageRange(node.bookPage);
+        const pageStart = pageBounds ? Number.parseInt(pageBounds.from, 10) : NaN;
+        const pageEnd = pageBounds?.to
+          ? Number.parseInt(pageBounds.to, 10)
+          : pageStart;
+        const overlapsConst =
+          Number.isFinite(pageStart) &&
+          Number.isFinite(pageEnd) &&
+          pageStart <= 469 &&
+          pageEnd >= 443;
+        const isConstNode =
+          overlapsConst ||
+          lowerTitle.includes("সংবিধান") ||
+          lowerTitle.includes("সরকার ব্যবস্থা") ||
+          lowerTitle.includes("মৌলিক অধিকার") ||
+          lowerTitle.includes("নির্বাহী বিভাগ") ||
+          lowerTitle.includes("আইন সভা") ||
+          lowerTitle.includes("বিচার বিভাগ");
+        if (!isConstNode) return null;
+        return (
+          <Link
+            href="/constitution"
+            className="flex flex-wrap items-center justify-between gap-2 border-2 border-[#16A34A] bg-[#ECFDF3] px-3.5 py-2.5 text-xs font-bold text-[#14532D] hover:bg-[#DCFCE7] transition-colors"
+          >
+            <span>
+              ★ Open Scientific Constitution Lab (/constitution) — 4-Block Palace, FSRS &amp; 2026 Verdicts
+            </span>
+            <span className="font-mono underline">Launch →</span>
+          </Link>
+        );
+      })()}
 
       {/* SECTION B: Study Notes (HTML Files + YouTube Videos / Playlists) */}
       <div className="pt-5 border-t border-[#E4E4DF] space-y-6">

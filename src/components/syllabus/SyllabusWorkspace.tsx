@@ -1,28 +1,36 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import { BookOpenCheck, Cpu, RefreshCw } from "lucide-react";
+import { BookOpenCheck, CalendarDays, Compass, Cpu, Layers, RefreshCw } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import type {
   SyllabusNodeDTO,
   SyllabusWorkspacePayload,
 } from "@/lib/syllabus/types";
+import { getActiveAndUpcomingUttoronItems } from "@/lib/uttoron/part1-blueprint";
 import { StudyTaskPlanner } from "./StudyTaskPlanner";
 import { SyllabusTreeView } from "./SyllabusTreeView";
 import { TopicDetailPanel } from "./TopicDetailPanel";
 import { StudyRatingChart } from "./StudyRatingChart";
 import { StudyHeatmap } from "./StudyHeatmap";
+import {
+  TopicStrategyReference,
+  UttoronCourseTracker,
+} from "./UttoronCourseTracker";
 
 interface SyllabusWorkspaceProps {
   initialData: SyllabusWorkspacePayload;
 }
+
+type SyllabusTab = "uttoron" | "tree" | "strategy";
 
 export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
   const { lang } = useUiLanguage();
 
   const [workspace, setWorkspace] =
     useState<SyllabusWorkspacePayload>(initialData);
+  const [activeTab, setActiveTab] = useState<SyllabusTab>("uttoron");
   const [selectedDate, setSelectedDate] = useState<string>(
     initialData.todayLogical
   );
@@ -470,6 +478,70 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
     return Math.round((doneLeaves / totalLeaves) * 100);
   }, [doneLeaves, totalLeaves]);
 
+  const uttoronMilestone = useMemo(
+    () => getActiveAndUpcomingUttoronItems(workspace.todayLogical),
+    [workspace.todayLogical]
+  );
+
+  const handleToggleUttoronStage = useCallback(
+    async (
+      itemKey: string,
+      patch: Partial<{
+        digestPreRead: boolean;
+        classAttended: boolean;
+        dailyExamDone: boolean;
+        fsrsEncoded: boolean;
+        examScore: number | null;
+        notes: string | null;
+      }>
+    ) => {
+      const res = await fetch("/api/uttoron/progress", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ itemKey, ...patch }),
+      });
+      if (!res.ok) {
+        setErrorBanner("Failed to save Uttoron course progress.");
+        return;
+      }
+      await refreshWorkspace();
+    },
+    [refreshWorkspace]
+  );
+
+  const handlePushDailyTodos = useCallback(
+    async (
+      items: Array<{
+        taskDate: string;
+        rootNodeId: string | null;
+        branchNodeId: string | null;
+        title: string;
+      }>
+    ): Promise<number> => {
+      let added = 0;
+      for (const item of items) {
+        const res = await fetch("/api/syllabus/tasks", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(item),
+        });
+        if (res.ok) added += 1;
+      }
+      await refreshWorkspace();
+      return added;
+    },
+    [refreshWorkspace]
+  );
+
+  const handleJumpToDigestNode = useCallback(
+    (rootId: string, nodeId: string) => {
+      if (rootId) setSelectedRootId(rootId);
+      setSelectedBranchId(nodeId);
+      setActiveTab("tree");
+    },
+    []
+  );
+
   return (
     <main className="max-w-7xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
       {/* Page Title & Live Metrics Bar */}
@@ -583,70 +655,146 @@ export function SyllabusWorkspace({ initialData }: SyllabusWorkspaceProps) {
         </div>
       )}
 
-      {/* 1. Today / Tomorrow Study Task Planner */}
-      <StudyTaskPlanner
-        todayLogical={workspace.todayLogical}
-        tomorrowLogical={workspace.tomorrowLogical}
-        selectedDate={selectedDate}
-        onSelectDate={setSelectedDate}
-        rootNodes={rootNodes}
-        allNodes={workspace.nodes}
-        tasks={workspace.tasks}
-        scoringRules={workspace.scoringRules}
-        onAddTask={handleAddTask}
-        onToggleTask={handleToggleTask}
-        onDeleteTask={handleDeleteTask}
-        onMoveTaskToTomorrow={handleMoveTaskToTomorrow}
-        onQuickAddBranch={handleAddBranch}
-      />
+      {/* Top-Level Workspace Mode Switcher */}
+      <nav className="grid grid-cols-1 sm:grid-cols-3 border-2 border-[#111111] bg-white overflow-hidden">
+        <button
+          type="button"
+          onClick={() => setActiveTab("uttoron")}
+          className={`flex items-center justify-center gap-2 px-4 py-3 text-xs sm:text-sm font-bold border-b sm:border-b-0 sm:border-r border-[#111111] cursor-pointer ${
+            activeTab === "uttoron"
+              ? "bg-[#111111] text-white"
+              : "bg-white text-[#111111] hover:bg-[#FBFBF8]"
+          }`}
+        >
+          <CalendarDays className="w-4 h-4 text-[#16A34A]" />
+          <span>53rd BCS Uttoron Course (Part-01)</span>
+        </button>
 
-      {/* 2. Side-by-Side: Branch Detail (Left 6) + Real-Time Collapsible Syllabus Tree Map (Right 6) */}
-      <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className="lg:col-span-6 space-y-5">
-          {activeBranch ? (
-            <TopicDetailPanel
-              key={activeBranch.id}
-              node={activeBranch}
-              breadcrumbNodes={breadcrumbNodes}
-              childBranches={activeBranchChildren}
-              scoringRules={workspace.scoringRules}
-              onRenameNode={handleRenameNode}
-              onDeleteNode={handleDeleteNode}
-              onAddSubBranch={handleAddBranch}
-              onSelectBranch={(id) => setSelectedBranchId(id)}
-              onToggleNodeDone={handleToggleNodeDone}
-              onUpdateNodeMeta={handleUpdateNodeMeta}
-              onUploadHtml={handleUploadHtml}
-              onDeleteHtml={handleDeleteHtml}
-              onAddYoutube={handleAddYoutube}
-              onToggleYoutube={handleToggleYoutube}
-              onDeleteYoutube={handleDeleteYoutube}
-            />
-          ) : (
-            <div className="card-crisp bg-white p-8 text-center text-xs text-[#52525B]">
-              Click any chapter inside the{" "}
-              <strong className="text-[#111111]">Syllabus Tree Map</strong> on the
-              right to view its sub-topics, tick it off, upload
-              HTML notes, or attach YouTube lectures.
+        <button
+          type="button"
+          onClick={() => setActiveTab("tree")}
+          className={`flex items-center justify-center gap-2 px-4 py-3 text-xs sm:text-sm font-bold border-b sm:border-b-0 sm:border-r border-[#111111] cursor-pointer ${
+            activeTab === "tree"
+              ? "bg-[#111111] text-white"
+              : "bg-white text-[#111111] hover:bg-[#FBFBF8]"
+          }`}
+        >
+          <Layers className="w-4 h-4" />
+          <span>Digest Tree &amp; Daily Todos</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab("strategy")}
+          className={`flex items-center justify-center gap-2 px-4 py-3 text-xs sm:text-sm font-bold cursor-pointer ${
+            activeTab === "strategy"
+              ? "bg-[#111111] text-white"
+              : "bg-white text-[#111111] hover:bg-[#FBFBF8]"
+          }`}
+        >
+          <Compass className="w-4 h-4" />
+          <span>Flexible Topic Strategy (2028)</span>
+        </button>
+      </nav>
+
+      {activeTab === "uttoron" && (
+        <UttoronCourseTracker
+          todayLogical={workspace.todayLogical}
+          nodes={workspace.nodes}
+          tasks={workspace.tasks}
+          uttoronProgress={workspace.uttoronProgress}
+          onToggleStage={handleToggleUttoronStage}
+          onJumpToDigestNode={handleJumpToDigestNode}
+          onPushDailyTodos={handlePushDailyTodos}
+        />
+      )}
+
+      {activeTab === "strategy" && <TopicStrategyReference />}
+
+      {activeTab === "tree" && (
+        <>
+          <div className="card-crisp bg-[#ECFDF3] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="font-bangla">
+              <span className="font-mono font-bold text-[#15803D] mr-2">
+                UTTORON:
+              </span>
+              <strong className="text-[#111111]">{uttoronMilestone.headline}</strong>
             </div>
-          )}
-        </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab("uttoron")}
+              className="font-mono text-[11px] font-bold underline text-[#15803D] cursor-pointer"
+            >
+              View Full Course Schedule →
+            </button>
+          </div>
 
-        <div className="lg:col-span-6">
-          <SyllabusTreeView
+          {/* 1. Today / Tomorrow Study Task Planner */}
+          <StudyTaskPlanner
+            todayLogical={workspace.todayLogical}
+            tomorrowLogical={workspace.tomorrowLogical}
+            selectedDate={selectedDate}
+            onSelectDate={setSelectedDate}
             rootNodes={rootNodes}
             allNodes={workspace.nodes}
-            selectedRootId={activeRootId}
-            selectedBranchId={selectedBranchId}
-            onSelectNode={(rootId, branchId) => {
-              setSelectedRootId(rootId);
-              setSelectedBranchId(branchId);
-            }}
-            onAddBranch={handleAddBranch}
-            onToggleNodeDone={handleToggleNodeDone}
+            tasks={workspace.tasks}
+            scoringRules={workspace.scoringRules}
+            onAddTask={handleAddTask}
+            onToggleTask={handleToggleTask}
+            onDeleteTask={handleDeleteTask}
+            onMoveTaskToTomorrow={handleMoveTaskToTomorrow}
+            onQuickAddBranch={handleAddBranch}
           />
-        </div>
-      </section>
+
+          {/* 2. Side-by-Side: Branch Detail (Left 6) + Real-Time Collapsible Syllabus Tree Map (Right 6) */}
+          <section className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+            <div className="lg:col-span-6 space-y-5">
+              {activeBranch ? (
+                <TopicDetailPanel
+                  key={activeBranch.id}
+                  node={activeBranch}
+                  breadcrumbNodes={breadcrumbNodes}
+                  childBranches={activeBranchChildren}
+                  scoringRules={workspace.scoringRules}
+                  onRenameNode={handleRenameNode}
+                  onDeleteNode={handleDeleteNode}
+                  onAddSubBranch={handleAddBranch}
+                  onSelectBranch={(id) => setSelectedBranchId(id)}
+                  onToggleNodeDone={handleToggleNodeDone}
+                  onUpdateNodeMeta={handleUpdateNodeMeta}
+                  onUploadHtml={handleUploadHtml}
+                  onDeleteHtml={handleDeleteHtml}
+                  onAddYoutube={handleAddYoutube}
+                  onToggleYoutube={handleToggleYoutube}
+                  onDeleteYoutube={handleDeleteYoutube}
+                />
+              ) : (
+                <div className="card-crisp bg-white p-8 text-center text-xs text-[#52525B]">
+                  Click any chapter inside the{" "}
+                  <strong className="text-[#111111]">Syllabus Tree Map</strong> on the
+                  right to view its sub-topics, tick it off, upload
+                  HTML notes, or attach YouTube lectures.
+                </div>
+              )}
+            </div>
+
+            <div className="lg:col-span-6">
+              <SyllabusTreeView
+                rootNodes={rootNodes}
+                allNodes={workspace.nodes}
+                selectedRootId={activeRootId}
+                selectedBranchId={selectedBranchId}
+                onSelectNode={(rootId, branchId) => {
+                  setSelectedRootId(rootId);
+                  setSelectedBranchId(branchId);
+                }}
+                onAddBranch={handleAddBranch}
+                onToggleNodeDone={handleToggleNodeDone}
+              />
+            </div>
+          </section>
+        </>
+      )}
 
       {/* 3. Codeforces-Style Study Rating Graph */}
       <StudyRatingChart

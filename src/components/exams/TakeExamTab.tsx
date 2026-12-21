@@ -176,10 +176,10 @@ export function TakeExamTab({
   const [mode, setMode] = useState<ExamMode>(
     () => drillTarget?.mode ?? "smart_mix"
   );
-  const [questionCount, setQuestionCount] = useState<number>(10);
+  const [questionCount, setQuestionCount] = useState<number>(20);
   const [marksPerQuestion, setMarksPerQuestion] = useState<number>(1);
-  const [negativeMark, setNegativeMark] = useState<number>(0.25);
-  const [secondsPerQuestion, setSecondsPerQuestion] = useState<number>(0);
+  const [negativeMark, setNegativeMark] = useState<number>(0.5);
+  const [secondsPerQuestion, setSecondsPerQuestion] = useState<number>(36);
   const [shuffleQuestions, setShuffleQuestions] = useState<boolean>(true);
   const [shuffleOptions, setShuffleOptions] = useState<boolean>(true);
   const [autoExplainWrong, setAutoExplainWrong] = useState<boolean>(true);
@@ -187,8 +187,8 @@ export function TakeExamTab({
 
   // Per-run effective parameters (so 1-click presets apply immediately without stale closures)
   const [runMarksPerQuestion, setRunMarksPerQuestion] = useState<number>(1);
-  const [runNegativeMark, setRunNegativeMark] = useState<number>(0.25);
-  const [runSecondsPerQuestion, setRunSecondsPerQuestion] = useState<number>(0);
+  const [runNegativeMark, setRunNegativeMark] = useState<number>(0.5);
+  const [runSecondsPerQuestion, setRunSecondsPerQuestion] = useState<number>(36);
   const [runScopeLabel, setRunScopeLabel] = useState<string | null>(
     () => drillTarget?.label ?? null
   );
@@ -433,6 +433,7 @@ export function TakeExamTab({
           answers: activeQuestions.map((q) => ({
             mcqId: q.mcq.id,
             selectedOption: answers[q.mcq.id] ?? null,
+            guessed: guessedIds.has(q.mcq.id),
           })),
         }),
       });
@@ -502,6 +503,7 @@ export function TakeExamTab({
     runMarksPerQuestion,
     runNegativeMark,
     answers,
+    guessedIds,
     onRefresh,
     autoExplainWrong,
     explainSingleMcq,
@@ -697,6 +699,66 @@ export function TakeExamTab({
               <button
                 type="button"
                 onClick={() => {
+                  setActivePresetId("uttoron_daily");
+                  setScopeNodeId(null);
+                  setMode("smart_mix");
+                  setQuestionCount(20);
+                  setMarksPerQuestion(1);
+                  setNegativeMark(0.5);
+                  setSecondsPerQuestion(36);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
+                  activePresetId === "uttoron_daily"
+                    ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                    : "border-[#111111] bg-white text-[#111111] hover:bg-[#FEF9C3]"
+                }`}
+              >
+                Uttoron Daily (20Q · 12m · -0.50)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePresetId("uttoron_weekly");
+                  setScopeNodeId(null);
+                  setMode("smart_mix");
+                  setQuestionCount(50);
+                  setMarksPerQuestion(1);
+                  setNegativeMark(0.5);
+                  setSecondsPerQuestion(30);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
+                  activePresetId === "uttoron_weekly"
+                    ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                    : "border-[#111111] bg-white text-[#111111] hover:bg-[#FEF9C3]"
+                }`}
+              >
+                Uttoron Weekly (50Q · 25m · -0.50)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePresetId("uttoron_monthly");
+                  setScopeNodeId(null);
+                  setMode("smart_mix");
+                  setQuestionCount(100);
+                  setMarksPerQuestion(1);
+                  setNegativeMark(0.5);
+                  setSecondsPerQuestion(36);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
+                  activePresetId === "uttoron_monthly"
+                    ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                    : "border-[#111111] bg-white text-[#111111] hover:bg-[#FEF9C3]"
+                }`}
+              >
+                Uttoron Monthly (100Q · 60m · -0.50)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
                   setActivePresetId("bcs");
                   setScopeNodeId(null);
                   setMode("smart_mix");
@@ -712,6 +774,86 @@ export function TakeExamTab({
                 }`}
               >
                 BCS Preli (-0.50 • 36s)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePresetId("bcs_full");
+                  setScopeNodeId(null);
+                  setMode("smart_mix");
+                  setQuestionCount(200);
+                  setMarksPerQuestion(1);
+                  setNegativeMark(0.5);
+                  setSecondsPerQuestion(36);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
+                  activePresetId === "bcs_full"
+                    ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                    : "border-[#111111] bg-white text-[#111111] hover:bg-[#FEF9C3]"
+                }`}
+              >
+                BCS Full 200Q (120m · -0.50)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePresetId("psc_non_cadre");
+                  setScopeNodeId(null);
+                  setMode("smart_mix");
+                  setQuestionCount(100);
+                  setMarksPerQuestion(1);
+                  setNegativeMark(0.5);
+                  setSecondsPerQuestion(36);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
+                  activePresetId === "psc_non_cadre"
+                    ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                    : "border-[#111111] bg-white text-[#111111] hover:bg-[#FEF9C3]"
+                }`}
+              >
+                PSC Non-Cadre (100Q · 60m · -0.50)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePresetId("bank_ad");
+                  setScopeNodeId(null);
+                  setMode("smart_mix");
+                  setQuestionCount(100);
+                  setMarksPerQuestion(1);
+                  setNegativeMark(0.25);
+                  setSecondsPerQuestion(36);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
+                  activePresetId === "bank_ad"
+                    ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                    : "border-[#111111] bg-white text-[#111111] hover:bg-[#FEF9C3]"
+                }`}
+              >
+                Bank AD (100Q · 60m · -0.25)
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setActivePresetId("primary_dpe");
+                  setScopeNodeId(null);
+                  setMode("smart_mix");
+                  setQuestionCount(90);
+                  setMarksPerQuestion(1);
+                  setNegativeMark(0.25);
+                  setSecondsPerQuestion(60);
+                }}
+                className={`rounded-lg border px-2.5 py-1.5 font-mono text-[11px] font-bold ${
+                  activePresetId === "primary_dpe"
+                    ? "border-[#111111] bg-[#FACC15] text-[#111111]"
+                    : "border-[#111111] bg-white text-[#111111] hover:bg-[#FEF9C3]"
+                }`}
+              >
+                Primary DPE (90Q · 90m · -0.25)
               </button>
 
               <button

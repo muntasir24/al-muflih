@@ -185,6 +185,12 @@ export function computeStudyDayScore(params: {
   topicsCompletedToday?: Array<{ id: string; title: string; bookPage?: string | null }>;
   htmlFilesUploadedToday: Array<SyllabusHtmlFileDTO & { nodeTitle?: string }>;
   examAttemptsToday?: StudyExamAttemptSummaryDTO[];
+  vocabSummaryToday?: { reviewCount: number; drillCount: number };
+  constitutionSummaryToday?: {
+    reviewCount: number;
+    writtenCount: number;
+    slicesCompletedCount: number;
+  };
   rules: StudyScoringRules;
 }): {
   positivePoints: number;
@@ -206,6 +212,8 @@ export function computeStudyDayScore(params: {
     topicsCompletedToday = [],
     htmlFilesUploadedToday,
     examAttemptsToday = [],
+    vocabSummaryToday,
+    constitutionSummaryToday,
     rules,
   } = params;
 
@@ -281,6 +289,41 @@ export function computeStudyDayScore(params: {
     });
   }
 
+  let vocabPts = 0;
+  if (vocabSummaryToday) {
+    if (vocabSummaryToday.reviewCount >= 15) vocabPts += 25;
+    else if (vocabSummaryToday.reviewCount >= 5) vocabPts += 15;
+    vocabPts += vocabSummaryToday.drillCount * 20;
+    vocabPts = Math.min(45, vocabPts);
+    if (vocabPts > 0) {
+      positivePoints += vocabPts;
+      items.push({
+        key: `vocab-${logDate}`,
+        label: `Vocab FSRS (${vocabSummaryToday.reviewCount} reviews, ${vocabSummaryToday.drillCount} written)`,
+        kind: "vocab_session",
+        points: vocabPts,
+      });
+    }
+  }
+
+  let constitutionPts = 0;
+  if (constitutionSummaryToday) {
+    if (constitutionSummaryToday.reviewCount >= 15) constitutionPts += 25;
+    else if (constitutionSummaryToday.reviewCount >= 5) constitutionPts += 15;
+    constitutionPts += constitutionSummaryToday.writtenCount * 20;
+    constitutionPts += constitutionSummaryToday.slicesCompletedCount * 15;
+    constitutionPts = Math.min(50, constitutionPts);
+    if (constitutionPts > 0) {
+      positivePoints += constitutionPts;
+      items.push({
+        key: `constitution-${logDate}`,
+        label: `Constitution FSRS (${constitutionSummaryToday.reviewCount} reviews, ${constitutionSummaryToday.writtenCount} written, ${constitutionSummaryToday.slicesCompletedCount} slice)`,
+        kind: "constitution_session",
+        points: constitutionPts,
+      });
+    }
+  }
+
   const completedChunks = chunksCompletedToday.length + topicsCompletedToday.length;
   const htmlUploads = htmlFilesUploadedToday.length;
   const examAttempts = examAttemptsToday.length;
@@ -289,6 +332,8 @@ export function computeStudyDayScore(params: {
     completedChunks > 0 ||
     htmlUploads > 0 ||
     examAttempts > 0 ||
+    vocabPts > 0 ||
+    constitutionPts > 0 ||
     missedTasks > 0;
 
   if (
