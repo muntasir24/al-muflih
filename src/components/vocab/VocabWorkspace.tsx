@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import type { VocabWorkspacePayload } from "@/lib/vocab/types";
 import { VocabPlayerTab } from "./VocabPlayerTab";
+import { SectionManualButton } from "@/components/manuals/SectionManualButton";
 import { VocabOutputTab } from "./VocabOutputTab";
 import { VocabBankTab } from "./VocabBankTab";
 import { VocabRootsAndDrillTab } from "./VocabRootsAndDrillTab";
@@ -72,6 +73,7 @@ export function VocabWorkspace({ initialData }: VocabWorkspaceProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2 font-mono text-[11px]">
+            <SectionManualButton section="vocab" />
             <div className="inline-flex items-center gap-1 border border-[#111111] bg-[#FBFBF8] px-2.5 py-1.5">
               <Gauge className="w-3.5 h-3.5 text-[#16A34A]" />
               <span>DR:</span>

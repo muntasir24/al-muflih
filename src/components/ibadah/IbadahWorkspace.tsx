@@ -36,6 +36,7 @@ import {
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import { PrayerTimesBanner } from "./PrayerTimesBanner";
+import { SectionManualButton } from "@/components/manuals/SectionManualButton";
 import { SurahMuminunAudit } from "./SurahMuminunAudit";
 import { IbadahRatingChart } from "./IbadahRatingChart";
 import { IbadahHeatmap } from "./IbadahHeatmap";
@@ -466,6 +467,7 @@ export function IbadahWorkspace({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <SectionManualButton section="ibadah" />
           <div className="inline-flex items-center border-2 border-[#111111] bg-white">
             <button
               type="button"

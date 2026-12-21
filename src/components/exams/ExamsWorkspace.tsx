@@ -20,6 +20,7 @@ import type {
   InfoGenStyle,
 } from "@/lib/exams/types";
 import { McqUploadBankTab } from "./McqUploadBankTab";
+import { SectionManualButton } from "@/components/manuals/SectionManualButton";
 import { TakeExamTab } from "./TakeExamTab";
 import { MistakeBoxTab } from "./MistakeBoxTab";
 
@@ -123,6 +124,7 @@ export function ExamsWorkspace({ initialData }: ExamsWorkspaceProps) {
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <SectionManualButton section="exams" />
             {/* Compact Status Pill */}
             <button
               type="button"
