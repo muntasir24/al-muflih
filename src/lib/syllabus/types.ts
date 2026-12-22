@@ -180,6 +180,8 @@ export interface StudyDayBreakdownItem {
     | "exam_attempt"
     | "vocab_session"
     | "constitution_session"
+    | "writing_session"
+    | "viva_session"
     | "zero_day";
   points: number;
 }

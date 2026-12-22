@@ -16,6 +16,8 @@ const STUDY_LINKS = [
   { href: "/exams", label: "Exams", bn: "পরীক্ষা" },
   { href: "/vocab", label: "Vocab", bn: "ভোকাব" },
   { href: "/constitution", label: "Constitution", bn: "সংবিধান" },
+  { href: "/writing", label: "Writing", bn: "রাইটিং" },
+  { href: "/viva", label: "Viva", bn: "ভাইভা" },
 ];
 
 const ANALYTICS_LINK = { href: "/analytics", label: "Analytics", bn: "বিশ্লেষণ" };

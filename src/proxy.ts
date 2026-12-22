@@ -24,6 +24,8 @@ export const config = {
     "/exams/:path*",
     "/vocab/:path*",
     "/constitution/:path*",
+    "/writing/:path*",
+    "/viva/:path*",
     "/analytics/:path*",
     "/resources/:path*",
     "/settings/:path*",

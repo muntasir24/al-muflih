@@ -16,6 +16,8 @@ Al-Muflih keeps your **Deen (Ibadah)** and your **Study (53rd BCS)** 100% separa
    - [04-exams-mcq-scanner-and-mistake-vault.md](./04-exams-mcq-scanner-and-mistake-vault.md) — Scan book pages with Free AI, practice `-0.50` OMR exams, and review mistakes before you forget them.
    - [05-vocabulary.md](./05-vocabulary.md) — Daily English/Bangla words, before-sleep quick review, Written English sentences, and Roots.
    - [06-constitution.md](./06-constitution.md) — 14 Constitution slices, Home Memory Palace, 2026 Supreme Court updates, and Written answers.
+   - [08-translation-and-writing.md](./08-translation-and-writing.md) — 60m/90m/120m daily routine, 4-Stage Back-Translation, 4-23-3 Focus Writing, DWCF Error Log & Late-2026 Data Bank.
+   - [09-viva-and-speaking.md](./09-viva-and-speaking.md) — 8-month 100-mark Viva speaking plan, 4/3/2 fluency, 3-Member Board simulator, 4-Pillar Dossier & Cyclic Sighing.
 3. **Overview & Setup:**
    - [01-dashboard.md](./01-dashboard.md) — Your 10-second home screen to see what is due today.
    - [07-settings.md](./07-settings.md) — Fix accidental locked Ibadah taps, change city/madhab, or adjust point rules.

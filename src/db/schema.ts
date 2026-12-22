@@ -238,6 +238,34 @@ export const userSettings = pgTable("user_settings", {
     autoGovernor: boolean;
     preExamFreeze: boolean;
   }>(),
+  writingSettings: jsonb("writing_settings").$type<{
+    tier: "tier_a_60" | "tier_b_90" | "tier_c_120";
+    desiredRetention: 0.8 | 0.85 | 0.9;
+    ifThenCue: string;
+    floorCue: string;
+    recoveryCue: string;
+    wordsPerPage: number;
+    currentWeek: number;
+    gkMedium: "en" | "bn";
+  }>(),
+  vivaSettings: jsonb("viva_settings").$type<{
+    phase: 1 | 2 | 3 | 4;
+    currentWeek: number;
+    targetWpmMin: number;
+    targetWpmMax: number;
+    cadre1: string;
+    cadre2: string;
+    cadre3: string;
+    majorSubject: string;
+    homeDistrict: string;
+    homeUpazila: string;
+    dressProfile: "male_formal" | "male_panjabi" | "female_saree";
+    yoodliUsedSlots: number[];
+    toastmastersVisits: number;
+    peerPanelsDone: number;
+    humanMocksDone: number;
+    countdownChecklist: Record<string, boolean>;
+  }>(),
   telegramChatId: text("telegram_chat_id"),
   telegramLinkToken: text("telegram_link_token"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -1236,5 +1264,366 @@ export const constitutionWrittenDrills = pgTable(
   },
   (table) => [
     index("constitution_written_user_date_idx").on(table.userId, table.drillDate),
+  ]
+);
+
+// ============================================================================
+// 12. SCIENTIFIC BCS TRANSLATION & FOCUS WRITING ENGINE (/writing)
+// ============================================================================
+
+export const writingDailySessions = pgTable(
+  "writing_daily_sessions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    tier: text("tier").notNull().default("tier_a_60"),
+    isFloorMode: boolean("is_floor_mode").notNull().default(false),
+    dayTemplate: text("day_template").notNull().default("monday"),
+    block1InputDone: boolean("block1_input_done").notNull().default(false),
+    block2TranslationDone: boolean("block2_translation_done").notNull().default(false),
+    block3WritingDone: boolean("block3_writing_done").notNull().default(false),
+    block4AuditDone: boolean("block4_audit_done").notNull().default(false),
+    editorialSource: text("editorial_source"),
+    sentenceFrame: text("sentence_frame"),
+    wordsTranslated: integer("words_translated").notNull().default(0),
+    wordsDrafted: integer("words_drafted").notNull().default(0),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("writing_daily_sessions_user_date_uidx").on(
+      table.userId,
+      table.logDate
+    ),
+  ]
+);
+
+export const writingBackTranslations = pgTable(
+  "writing_back_translations",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    mode: text("mode").notNull().default("back_translation"),
+    register: text("register").notNull().default("editorial"),
+    title: text("title").notNull(),
+    sourceEnglish: text("source_english").notNull().default(""),
+    banglaDraft: text("bangla_draft").notNull().default(""),
+    backTranslatedEnglish: text("back_translated_english").notNull().default(""),
+    status: text("status").notNull().default("stage1_read"),
+    auditNotes: text("audit_notes"),
+    wordCount: integer("word_count").notNull().default(0),
+    promitoWarningsJson: jsonb("promito_warnings_json")
+      .$type<string[]>()
+      .default([])
+      .notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("writing_bt_user_date_idx").on(table.userId, table.logDate),
+    index("writing_bt_user_status_idx").on(table.userId, table.status),
+  ]
+);
+
+export const writingDrafts = pgTable(
+  "writing_drafts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    genre: text("genre").notNull().default("focus_250"),
+    subjectCode: text("subject_code").notNull().default("003"),
+    promptTitle: text("prompt_title").notNull(),
+    outlineText: text("outline_text"),
+    pestelJson: jsonb("pestel_json").$type<Record<string, string>>(),
+    draftText: text("draft_text").notNull().default(""),
+    revisedText: text("revised_text"),
+    wordCount: integer("word_count").notNull().default(0),
+    durationSeconds: integer("duration_seconds").notNull().default(0),
+    wpm: real("wpm").notNull().default(0),
+    isBaseline: boolean("is_baseline").notNull().default(false),
+    selfAuditJson: jsonb("self_audit_json").$type<{
+      taskResponse: number;
+      coherence: number;
+      lexis: number;
+      grammar: number;
+      checklistDone: boolean;
+      notes?: string;
+    } | null>(),
+    aiDwcfJson: jsonb("ai_dwcf_json").$type<{
+      indirectFlags: Array<{ sentence: string; codes: string[]; hint: string }>;
+      directFixes: Array<{
+        original: string;
+        code: "PREP" | "COL" | "LIT";
+        fix: string;
+        contrastiveNote: string;
+      }>;
+      scores: {
+        taskResponse: number;
+        coherence: number;
+        lexis: number;
+        grammar: number;
+      };
+      summaryNote: string;
+    } | null>(),
+    modelReformulation: text("model_reformulation"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("writing_drafts_user_date_idx").on(table.userId, table.logDate)]
+);
+
+export const writingErrorLogs = pgTable(
+  "writing_error_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    draftId: uuid("draft_id").references(() => writingDrafts.id, {
+      onDelete: "set null",
+    }),
+    logDate: text("log_date").notNull(),
+    errorCode: text("error_code").notNull(),
+    isTreatable: boolean("is_treatable").notNull().default(true),
+    faultySentence: text("faulty_sentence").notNull(),
+    correctedSentence: text("corrected_sentence").notNull(),
+    ruleNote: text("rule_note"),
+    reviewedDay7: boolean("reviewed_day7").notNull().default(false),
+    reviewedDay21: boolean("reviewed_day21").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("writing_errors_user_code_idx").on(table.userId, table.errorCode),
+    index("writing_errors_user_date_idx").on(table.userId, table.logDate),
+  ]
+);
+
+export const writingCollocationCards = pgTable(
+  "writing_collocation_cards",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    cardKey: text("card_key").notNull(),
+    sourceType: text("source_type").notNull().default("bcs_starter"),
+    domain: text("domain").notNull().default("Policy & Economy"),
+    divergenceTrap: text("divergence_trap"),
+    banglaCue: text("bangla_cue").notNull(),
+    englishTarget: text("english_target").notNull(),
+    literalTrap: text("literal_trap"),
+    contextSentence: text("context_sentence").notNull(),
+    examTag: text("exam_tag"),
+    fsrsState: integer("fsrs_state").notNull().default(0),
+    fsrsStability: real("fsrs_stability").notNull().default(0),
+    fsrsDifficulty: real("fsrs_difficulty").notNull().default(0),
+    fsrsReps: integer("fsrs_reps").notNull().default(0),
+    fsrsLapses: integer("fsrs_lapses").notNull().default(0),
+    srIntervalDays: integer("sr_interval_days").notNull().default(0),
+    fsrsLastReview: timestamp("fsrs_last_review", { withTimezone: true }),
+    nextReviewAt: timestamp("next_review_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("writing_collocations_user_key_uidx").on(
+      table.userId,
+      table.cardKey
+    ),
+    index("writing_collocations_user_due_idx").on(
+      table.userId,
+      table.nextReviewAt
+    ),
+  ]
+);
+
+export const writingDataBankItems = pgTable(
+  "writing_data_bank_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    itemKey: text("item_key").notNull(),
+    domain: text("domain").notNull(),
+    headline: text("headline").notNull(),
+    verifiedFacts: text("verified_facts").notNull(),
+    sourceCitation: text("source_citation").notNull(),
+    bcsApplication: text("bcs_application").notNull(),
+    vintageLabel: text("vintage_label").notNull().default("Late-2026"),
+    lastRecalledDate: text("last_recalled_date"),
+    recallCount: integer("recall_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("writing_databank_user_key_uidx").on(
+      table.userId,
+      table.itemKey
+    ),
+    index("writing_databank_user_domain_idx").on(table.userId, table.domain),
+  ]
+);
+
+// ============================================================================
+// 13. SCIENTIFIC BCS VIVA & SPOKEN ENGLISH ENGINE (/viva)
+// ============================================================================
+
+export const vivaDailySessions = pgTable(
+  "viva_daily_sessions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    phase: integer("phase").notNull().default(1),
+    isFloorMode: boolean("is_floor_mode").notNull().default(false),
+    dayTemplate: text("day_template").notNull().default("monday"),
+    phoneticsShadowingDone: boolean("phonetics_shadowing_done")
+      .notNull()
+      .default(false),
+    fluencyDrillDone: boolean("fluency_drill_done").notNull().default(false),
+    boardSimDone: boolean("board_sim_done").notNull().default(false),
+    cyclicSighingDone: boolean("cyclic_sighing_done").notNull().default(false),
+    videoAuditDone: boolean("video_audit_done").notNull().default(false),
+    minutesLogged: integer("minutes_logged").notNull().default(0),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("viva_daily_sessions_user_date_uidx").on(
+      table.userId,
+      table.logDate
+    ),
+  ]
+);
+
+export const vivaDossierEntries = pgTable(
+  "viva_dossier_entries",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    entryKey: text("entry_key").notNull(),
+    pillar: integer("pillar").notNull().default(1),
+    title: text("title").notNull(),
+    bulletsEn: text("bullets_en").notNull().default(""),
+    bulletsBn: text("bullets_bn").notNull().default(""),
+    rehearsedCount: integer("rehearsed_count").notNull().default(0),
+    lastRehearsedDate: text("last_rehearsed_date"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("viva_dossier_user_key_uidx").on(table.userId, table.entryKey),
+    index("viva_dossier_user_pillar_idx").on(table.userId, table.pillar),
+  ]
+);
+
+export const vivaFluencySessions = pgTable(
+  "viva_fluency_sessions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    drillType: text("drill_type").notNull().default("4_3_2"),
+    topic: text("topic").notNull(),
+    round1Transcript: text("round1_transcript").notNull().default(""),
+    round2Transcript: text("round2_transcript").notNull().default(""),
+    round3Transcript: text("round3_transcript").notNull().default(""),
+    wpm: real("wpm").notNull().default(0),
+    fillerCount: integer("filler_count").notNull().default(0),
+    fillersPerMin: real("fillers_per_min").notNull().default(0),
+    durationSeconds: integer("duration_seconds").notNull().default(0),
+    aiFeedbackJson: jsonb("ai_feedback_json").$type<{
+      topGrammarSlips: string[];
+      fillerHabits: string[];
+      structuralCut: string;
+      crisp45sVersion: string;
+      toughFollowUps: string[];
+    } | null>(),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("viva_fluency_user_date_idx").on(table.userId, table.logDate)]
+);
+
+export const vivaMockBoards = pgTable(
+  "viva_mock_boards",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    boardType: text("board_type").notNull().default("ai_3member"),
+    cadreFocus: text("cadre_focus").notNull().default("BCS Foreign Affairs"),
+    questionsLogJson: jsonb("questions_log_json")
+      .$type<
+        Array<{
+          role: "Chairman" | "Joint Secretary" | "Subject Expert";
+          question: string;
+          answer: string;
+          critique?: string;
+        }>
+      >()
+      .default([])
+      .notNull(),
+    scoresJson: jsonb("scores_json").$type<{
+      composure: number;
+      conciseness: number;
+      grammar: number;
+      logic: number;
+      total100: number;
+      gapsToStudy: string[];
+    } | null>(),
+    wpm: real("wpm").notNull().default(0),
+    fillersPerMin: real("fillers_per_min").notNull().default(0),
+    videoMutedAuditDone: boolean("video_muted_audit_done")
+      .notNull()
+      .default(false),
+    videoAudioAuditDone: boolean("video_audio_audit_done")
+      .notNull()
+      .default(false),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [index("viva_boards_user_date_idx").on(table.userId, table.logDate)]
+);
+
+export const vivaSpokenErrors = pgTable(
+  "viva_spoken_errors",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    category: text("category").notNull().default("preposition"),
+    slipText: text("slip_text").notNull(),
+    targetFix: text("target_fix").notNull(),
+    drillPhrase: text("drill_phrase").notNull().default(""),
+    mastered: boolean("mastered").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("viva_errors_user_cat_idx").on(table.userId, table.category),
+    index("viva_errors_user_date_idx").on(table.userId, table.logDate),
   ]
 );

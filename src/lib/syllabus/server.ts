@@ -13,8 +13,16 @@ import {
   syllabusYoutubeItems,
   syllabusNodes,
   userSettings,
+  vivaDailySessions,
+  vivaDossierEntries,
+  vivaFluencySessions,
+  vivaMockBoards,
   vocabOutputDrills,
   vocabReviewLogs,
+  writingBackTranslations,
+  writingCollocationCards,
+  writingDailySessions,
+  writingDrafts,
 } from "@/db/schema";
 import {
   computeDynamicTreeProgress,
@@ -296,7 +304,7 @@ export async function syncDailyStudyScore(
   logDate: string,
   todayLogical: string
 ): Promise<void> {
-  const [dayTasks, dayChunks, dayTopics, dayFiles, dayExams, dayVocabLogs, dayVocabDrills, dayConstLogs, dayConstWritten, dayConstSlices, settingsRows] =
+  const [dayTasks, dayChunks, dayTopics, dayFiles, dayExams, dayVocabLogs, dayVocabDrills, dayConstLogs, dayConstWritten, dayConstSlices, dayWritingSessions, dayWritingDrafts, dayWritingBt, dayWritingCols, dayVivaSessions, dayVivaFluency, dayVivaBoards, dayVivaDossier, settingsRows] =
     await Promise.all([
       db
         .select()
@@ -410,6 +418,88 @@ export async function syncDailyStudyScore(
           )
         ),
       db
+        .select({
+          block1InputDone: writingDailySessions.block1InputDone,
+          block2TranslationDone: writingDailySessions.block2TranslationDone,
+          block3WritingDone: writingDailySessions.block3WritingDone,
+          block4AuditDone: writingDailySessions.block4AuditDone,
+          isFloorMode: writingDailySessions.isFloorMode,
+        })
+        .from(writingDailySessions)
+        .where(
+          and(
+            eq(writingDailySessions.userId, userId),
+            eq(writingDailySessions.logDate, logDate)
+          )
+        )
+        .limit(1),
+      db
+        .select({ id: writingDrafts.id })
+        .from(writingDrafts)
+        .where(
+          and(
+            eq(writingDrafts.userId, userId),
+            eq(writingDrafts.logDate, logDate)
+          )
+        ),
+      db
+        .select({ id: writingBackTranslations.id })
+        .from(writingBackTranslations)
+        .where(
+          and(
+            eq(writingBackTranslations.userId, userId),
+            eq(writingBackTranslations.logDate, logDate)
+          )
+        ),
+      db
+        .select({ fsrsLastReview: writingCollocationCards.fsrsLastReview })
+        .from(writingCollocationCards)
+        .where(eq(writingCollocationCards.userId, userId)),
+      db
+        .select({
+          phoneticsShadowingDone: vivaDailySessions.phoneticsShadowingDone,
+          fluencyDrillDone: vivaDailySessions.fluencyDrillDone,
+          boardSimDone: vivaDailySessions.boardSimDone,
+          cyclicSighingDone: vivaDailySessions.cyclicSighingDone,
+          videoAuditDone: vivaDailySessions.videoAuditDone,
+          isFloorMode: vivaDailySessions.isFloorMode,
+        })
+        .from(vivaDailySessions)
+        .where(
+          and(
+            eq(vivaDailySessions.userId, userId),
+            eq(vivaDailySessions.logDate, logDate)
+          )
+        )
+        .limit(1),
+      db
+        .select({ id: vivaFluencySessions.id })
+        .from(vivaFluencySessions)
+        .where(
+          and(
+            eq(vivaFluencySessions.userId, userId),
+            eq(vivaFluencySessions.logDate, logDate)
+          )
+        ),
+      db
+        .select({ id: vivaMockBoards.id })
+        .from(vivaMockBoards)
+        .where(
+          and(
+            eq(vivaMockBoards.userId, userId),
+            eq(vivaMockBoards.logDate, logDate)
+          )
+        ),
+      db
+        .select({ id: vivaDossierEntries.id })
+        .from(vivaDossierEntries)
+        .where(
+          and(
+            eq(vivaDossierEntries.userId, userId),
+            eq(vivaDossierEntries.lastRehearsedDate, logDate)
+          )
+        ),
+      db
         .select({ studyScoringRules: userSettings.studyScoringRules })
         .from(userSettings)
         .where(eq(userSettings.userId, userId))
@@ -457,6 +547,37 @@ export async function syncDailyStudyScore(
       reviewCount: dayConstLogs.length,
       writtenCount: dayConstWritten.length,
       slicesCompletedCount: dayConstSlices.length,
+    },
+    writingSummaryToday: {
+      blocksDone: dayWritingSessions[0]
+        ? [
+            dayWritingSessions[0].block1InputDone,
+            dayWritingSessions[0].block2TranslationDone,
+            dayWritingSessions[0].block3WritingDone,
+            dayWritingSessions[0].block4AuditDone,
+          ].filter(Boolean).length + (dayWritingSessions[0].isFloorMode ? 1 : 0)
+        : 0,
+      draftsCount: dayWritingDrafts.length,
+      translationsCount: dayWritingBt.length,
+      collocationsReviewed: dayWritingCols.filter(
+        (c) =>
+          c.fsrsLastReview &&
+          c.fsrsLastReview.toISOString().slice(0, 10) === logDate
+      ).length,
+    },
+    vivaSummaryToday: {
+      drillsDone: dayVivaSessions[0]
+        ? [
+            dayVivaSessions[0].phoneticsShadowingDone,
+            dayVivaSessions[0].fluencyDrillDone,
+            dayVivaSessions[0].boardSimDone,
+            dayVivaSessions[0].cyclicSighingDone,
+            dayVivaSessions[0].videoAuditDone,
+          ].filter(Boolean).length + (dayVivaSessions[0].isFloorMode ? 1 : 0)
+        : 0,
+      fluencyCount: dayVivaFluency.length,
+      boardsCount: dayVivaBoards.length,
+      dossierRehearsed: dayVivaDossier.length,
     },
     rules,
   });

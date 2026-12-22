@@ -45,7 +45,13 @@ import {
   syllabusMcqs,
   syllabusNodes,
   uttoronCourseLogs,
+  vivaDailySessions,
+  vivaDossierEntries,
+  vivaMockBoards,
   vocabCards,
+  writingCollocationCards,
+  writingDailySessions,
+  writingDrafts,
 } from "@/db/schema";
 import { SeedButton } from "./SeedButton";
 
@@ -66,7 +72,7 @@ export default async function DashboardPage() {
   );
   const historyStart = subtractDaysIso(todayLogical, 125);
 
-  const [todayIbadahRows, scoreRows, nodeCountRows, mcqRows, attemptCountRows, todayStudyTaskRows, htmlFileCountRows, uttoronRows, vocabRows, constitutionRows, constitutionSliceRows] =
+  const [todayIbadahRows, scoreRows, nodeCountRows, mcqRows, attemptCountRows, todayStudyTaskRows, htmlFileCountRows, uttoronRows, vocabRows, constitutionRows, constitutionSliceRows, writingSessionRows, writingColRows, writingDraftCountRows, vivaSessionRows, vivaDossierRows, vivaBoardCountRows] =
     await Promise.all([
       db
         .select()
@@ -144,6 +150,33 @@ export default async function DashboardPage() {
         })
         .from(constitutionSliceProgress)
         .where(eq(constitutionSliceProgress.userId, owner.userId)),
+      db
+        .select({ id: writingDailySessions.id })
+        .from(writingDailySessions)
+        .where(eq(writingDailySessions.userId, owner.userId)),
+      db
+        .select({
+          fsrsState: writingCollocationCards.fsrsState,
+          nextReviewAt: writingCollocationCards.nextReviewAt,
+        })
+        .from(writingCollocationCards)
+        .where(eq(writingCollocationCards.userId, owner.userId)),
+      db
+        .select({ value: count() })
+        .from(writingDrafts)
+        .where(eq(writingDrafts.userId, owner.userId)),
+      db
+        .select({ minutesLogged: vivaDailySessions.minutesLogged })
+        .from(vivaDailySessions)
+        .where(eq(vivaDailySessions.userId, owner.userId)),
+      db
+        .select({ rehearsedCount: vivaDossierEntries.rehearsedCount })
+        .from(vivaDossierEntries)
+        .where(eq(vivaDossierEntries.userId, owner.userId)),
+      db
+        .select({ value: count() })
+        .from(vivaMockBoards)
+        .where(eq(vivaMockBoards.userId, owner.userId)),
     ]);
 
   const nodeCount = Number(nodeCountRows[0]?.value ?? 0);
@@ -187,6 +220,21 @@ export default async function DashboardPage() {
       s.mcqVerified &&
       s.writtenBridgeDone
   ).length;
+  const writingHabitDays = writingSessionRows.length;
+  const writingDueCols = writingColRows.filter((c) => {
+    if (c.fsrsState <= 0) return true;
+    if (!c.nextReviewAt) return true;
+    return c.nextReviewAt.getTime() <= nowMs;
+  }).length;
+  const writingDraftCount = Number(writingDraftCountRows[0]?.value ?? 0);
+  const vivaHours = (
+    vivaSessionRows.reduce((sum, r) => sum + r.minutesLogged, 0) / 60
+  ).toFixed(1);
+  const vivaDossierRehearsals = vivaDossierRows.reduce(
+    (sum, r) => sum + r.rehearsedCount,
+    0
+  );
+  const vivaBoardCount = Number(vivaBoardCountRows[0]?.value ?? 0);
   const attemptCount = Number(attemptCountRows[0]?.value ?? 0);
   const todayTasksTotal = todayStudyTaskRows.length;
   const todayTasksDone = todayStudyTaskRows.filter((t) => t.isCompleted).length;
@@ -286,6 +334,26 @@ export default async function DashboardPage() {
       desc: "4-Block Palace, 4-Station Home Loci, 17 Amendments, Dec 2026 SC Verdicts & Blue-Ink Code-005 Written Lab.",
       href: "/constitution",
       badge: "✓ LIVE • 2026 VERDICTS",
+    },
+    {
+      num: "05",
+      title: "Translation & Writing",
+      metric: String(writingHabitDays),
+      unit: "/66d",
+      subtitle: `${writingDueCols} Due Collocations · ${writingDraftCount} Drafts`,
+      desc: "4-Stage Back-Translation, 4-23-3 Focus Writing, Hybrid Indirect DWCF, Bangla Promito & Late-2026 Data Bank.",
+      href: "/writing",
+      badge: "✓ LIVE • DWCF & WRITING",
+    },
+    {
+      num: "06",
+      title: "100m Viva & Speaking",
+      metric: vivaHours,
+      unit: "/216h",
+      subtitle: `${vivaDossierRehearsals} Dossier Aloud · ${vivaBoardCount} Boards`,
+      desc: "4/3/2 & 45s Fluency, Bengali-L1 Phonetics, 3-Member BPSC Board Sim, 4-Pillar Dossier & 5m Cyclic Sighing.",
+      href: "/viva",
+      badge: "✓ LIVE • 100M VIVA",
     },
   ];
 
@@ -465,8 +533,8 @@ export default async function DashboardPage() {
           </div>
         </div>
 
-        {/* 4-Card Study Modules Grid */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 items-stretch">
+        {/* 5-Card Study Modules Grid */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 items-stretch">
           {studyModules.map((mod) => (
             <div
               key={mod.num}

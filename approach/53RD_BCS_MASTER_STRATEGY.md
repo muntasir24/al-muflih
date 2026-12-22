@@ -75,7 +75,22 @@ Grounded in `Scientific BCS Constitution Study Plan.docx` and aligned with our *
 3. **Dual-Status December 2026 Judicial Tracker & Blue-Ink Written Lab (`Code 005`):**
    - Separates printed `bdlaws` statutory text from operative 2024–2026 Supreme Court verdicts (`Art. 96` SJC confirmed Oct 2024; `15th Amendment` `Art. 7A/7B/44(2)` void & `Art. 142` referendum restored Dec 2024/Jul 2026; `13th Amendment` `Ch. IIA 58B–58E` Caretaker revived prospectively Nov 2025; `Art. 116` AD stay Jun 2026) and the Feb 2026 Referendum (`68.26% Yes`) / pending Jan 2027 18th Amendment Bill, feeding directly into the **Why? & 200m Written Lab** with live blue-ink citation detection.
 
-### 1.6 2026 BPSC Structural Rules, Multi-Exam Leverage & Post-Preli 4-Step Pivot
+### 1.6 Scientific BCS Translation & Focus Writing Engine (`/writing`)
+Grounded in `BCS Translation and Writing Strategy.docx`, `/writing` operationalizes the `610/900` Written marks (`67.78%` across Codes `003`, `002`, `005`, `007`) at `1.20 min/mark`:
+1. **Feasible 4-Block Interleaved Routine (`60m / 90m / 120m` + `15m Floor`):**
+   - Balances Nation's Four Strands across Input Mining, Bidirectional/Back-Translation, Timed Interleaved Output, and Hybrid DWCF + FSRS-6 L1→L2 Collocations, anchored by a **66-day habit tracker** (Lally et al., 2010) and **"Never Miss Twice"** forgiving streak.
+2. **4-Stage Back-Translation & Promito Guardrail:**
+   - Guides `120–150w` English → Cholito Bangla → delayed blind B→E → word-level contrastive diff audit, paired with a live **Bangla Academy Promito & গুরুচণ্ডালী** detector and Dash's 6 Divergence Traps.
+3. **4–23–3 Focus Writing & Hybrid Indirect DWCF:**
+   - Enforces PESTEL-C outlining, uninterrupted drafting (`≥21.7 WPM` target), a mandatory **4-Domain Self-Audit Gate**, **Indirect DWCF** (`[SVA]`, `[TNS]`, `[FRAG]`, `[WO]`, `[ART]`, `[SP/PUNC]`) before self-correction & model reformulation, a Personal Top-5 Error Notebook (`7d`/`21d` spaced review), and a **Living Late-2026 Data Bank**.
+
+### 1.7 100-Mark BCS Viva & Spoken English Engine (`/viva`)
+Grounded in `BCS Viva Speaking Preparation Plan.docx`, `/viva` trains the final `100` marks (`10%` of merit, `50%` qualifying floor) across an 8-month (`45m → 60m → 75m → 90m`, `216` hours) progression:
+1. **Bengali-L1 Forensic Phonetics & `4/3/2` Fluency:** Repairs `/f, v, θ, ð, z, ʒ/` swaps, prepositions, articles, and auxiliaries while compressing spoken answers (`2m → 90s → 45s`) to `125–150 WPM`.
+2. **3-Member BPSC Board Simulator & 4-Pillar Dossier:** Trains `3-3-3` eye contact, `1-sec` pauses, Diplomatic Recovery Phrases, and bilingual keyword bullets (never memorized paragraphs).
+3. **Zero-Taka 2026 AI Stack & Composure:** Integrates Stanford 5-min Cyclic Sighing, Excitement Reappraisal, Yoodli 5-slot rationing, Toastmasters/Peer/Human exposure ladder, and the 14-day Agargaon countdown.
+
+### 1.8 2026 BPSC Structural Rules, Multi-Exam Leverage & Post-Preli 4-Step Pivot
 - **Statutory Rules (Dec 2026):** 32-year max age cap (April 2026 Act), **900 Written + 100 Viva = 1,000 Total Merit** (50% qualifying pass mark in each), `93%` Merit / `7%` Quota, and BPSC's **"One BCS, One Year"** cadence (~10 weeks between Preliminary and Written — requiring early Written Bridge practice).
 - **Multi-Exam Leverage (One Core Deck):** Reuse your core BCS FSRS deck across **PSC Non-Cadre** (`~80%` overlap, 100 MCQ `-0.50`), **Bangladesh Bank AD** (`~65%` overlap, 100 MCQ `-0.25` + GRE analogies), **Primary Assistant Teacher DPE 2025** (`~85%` overlap, 90 MCQ `-0.25`), and **19th NTRCA 2026** (`~50%` General + Subjective 200 MCQ).
 - **Post-Preli 4-Step Written Pivot:** (1) Suspend Preli-only trivia; (2) Keep cross-stage anchors (Constitution, Liberation War, Intl Orgs, Science/ICT) at `80% DR`; (3) Build `~1,200` `Written Anchors` (Economic Review stats, quotes, Art. citations, IR concepts); (4) Dedicate `75–80%` of time to timed handwritten output.

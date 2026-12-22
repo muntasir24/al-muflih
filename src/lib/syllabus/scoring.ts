@@ -191,6 +191,18 @@ export function computeStudyDayScore(params: {
     writtenCount: number;
     slicesCompletedCount: number;
   };
+  writingSummaryToday?: {
+    blocksDone: number;
+    draftsCount: number;
+    translationsCount: number;
+    collocationsReviewed: number;
+  };
+  vivaSummaryToday?: {
+    drillsDone: number;
+    fluencyCount: number;
+    boardsCount: number;
+    dossierRehearsed: number;
+  };
   rules: StudyScoringRules;
 }): {
   positivePoints: number;
@@ -214,6 +226,8 @@ export function computeStudyDayScore(params: {
     examAttemptsToday = [],
     vocabSummaryToday,
     constitutionSummaryToday,
+    writingSummaryToday,
+    vivaSummaryToday,
     rules,
   } = params;
 
@@ -324,6 +338,42 @@ export function computeStudyDayScore(params: {
     }
   }
 
+  let writingPts = 0;
+  if (writingSummaryToday) {
+    writingPts += writingSummaryToday.blocksDone * 6;
+    writingPts += writingSummaryToday.draftsCount * 15;
+    writingPts += writingSummaryToday.translationsCount * 15;
+    writingPts += Math.min(10, writingSummaryToday.collocationsReviewed * 2);
+    writingPts = Math.min(45, writingPts);
+    if (writingPts > 0) {
+      positivePoints += writingPts;
+      items.push({
+        key: `writing-${logDate}`,
+        label: `Translation & Writing (${writingSummaryToday.blocksDone} blocks, ${writingSummaryToday.draftsCount} drafts, ${writingSummaryToday.translationsCount} trans)`,
+        kind: "writing_session",
+        points: writingPts,
+      });
+    }
+  }
+
+  let vivaPts = 0;
+  if (vivaSummaryToday) {
+    vivaPts += vivaSummaryToday.drillsDone * 6;
+    vivaPts += vivaSummaryToday.fluencyCount * 12;
+    vivaPts += vivaSummaryToday.boardsCount * 15;
+    vivaPts += Math.min(10, vivaSummaryToday.dossierRehearsed * 3);
+    vivaPts = Math.min(40, vivaPts);
+    if (vivaPts > 0) {
+      positivePoints += vivaPts;
+      items.push({
+        key: `viva-${logDate}`,
+        label: `Viva & Speaking (${vivaSummaryToday.drillsDone} drills, ${vivaSummaryToday.fluencyCount} fluency, ${vivaSummaryToday.boardsCount} boards)`,
+        kind: "viva_session",
+        points: vivaPts,
+      });
+    }
+  }
+
   const completedChunks = chunksCompletedToday.length + topicsCompletedToday.length;
   const htmlUploads = htmlFilesUploadedToday.length;
   const examAttempts = examAttemptsToday.length;
@@ -334,6 +384,8 @@ export function computeStudyDayScore(params: {
     examAttempts > 0 ||
     vocabPts > 0 ||
     constitutionPts > 0 ||
+    writingPts > 0 ||
+    vivaPts > 0 ||
     missedTasks > 0;
 
   if (
