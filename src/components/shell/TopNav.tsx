@@ -18,6 +18,7 @@ const STUDY_LINKS = [
   { href: "/constitution", label: "Constitution", bn: "সংবিধান" },
   { href: "/writing", label: "Writing", bn: "রাইটিং" },
   { href: "/viva", label: "Viva", bn: "ভাইভা" },
+  { href: "/newspaper", label: "Newspaper", bn: "পত্রিকা" },
 ];
 
 const ANALYTICS_LINK = { href: "/analytics", label: "Analytics", bn: "বিশ্লেষণ" };
@@ -92,7 +93,7 @@ export function TopNav() {
           <span className="h-5 w-[1.5px] bg-[#D4D4CE]" aria-hidden="true" />
 
           {/* Study & BCS Section */}
-          <div className="flex items-center gap-3.5 border border-[#E4E4DF] bg-[#FBFBF8] px-3 py-1">
+          <div className="flex items-center gap-2.5 border border-[#E4E4DF] bg-[#FBFBF8] px-2.5 py-1">
             <span className="font-mono text-[9px] font-extrabold uppercase tracking-wider text-[#52525B]">
               Study
             </span>

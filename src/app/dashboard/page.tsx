@@ -41,6 +41,8 @@ import {
   dailyIbadahLogs,
   dailyStudyTasks,
   mcqExamAttempts,
+  newspaperDailyLogs,
+  newspaperTopics,
   syllabusHtmlFiles,
   syllabusMcqs,
   syllabusNodes,
@@ -72,7 +74,7 @@ export default async function DashboardPage() {
   );
   const historyStart = subtractDaysIso(todayLogical, 125);
 
-  const [todayIbadahRows, scoreRows, nodeCountRows, mcqRows, attemptCountRows, todayStudyTaskRows, htmlFileCountRows, uttoronRows, vocabRows, constitutionRows, constitutionSliceRows, writingSessionRows, writingColRows, writingDraftCountRows, vivaSessionRows, vivaDossierRows, vivaBoardCountRows] =
+  const [todayIbadahRows, scoreRows, nodeCountRows, mcqRows, attemptCountRows, todayStudyTaskRows, htmlFileCountRows, uttoronRows, vocabRows, constitutionRows, constitutionSliceRows, writingSessionRows, writingColRows, writingDraftCountRows, vivaSessionRows, vivaDossierRows, vivaBoardCountRows, newsLogRows, newsTopicRows] =
     await Promise.all([
       db
         .select()
@@ -177,6 +179,14 @@ export default async function DashboardPage() {
         .select({ value: count() })
         .from(vivaMockBoards)
         .where(eq(vivaMockBoards.userId, owner.userId)),
+      db
+        .select({ id: newspaperDailyLogs.id })
+        .from(newspaperDailyLogs)
+        .where(eq(newspaperDailyLogs.userId, owner.userId)),
+      db
+        .select({ status: newspaperTopics.status })
+        .from(newspaperTopics)
+        .where(eq(newspaperTopics.userId, owner.userId)),
     ]);
 
   const nodeCount = Number(nodeCountRows[0]?.value ?? 0);
@@ -235,6 +245,11 @@ export default async function DashboardPage() {
     0
   );
   const vivaBoardCount = Number(vivaBoardCountRows[0]?.value ?? 0);
+  const newsDaysCount = newsLogRows.length;
+  const newsAnimatedCount = newsTopicRows.filter(
+    (t) => t.status === "animated_understood"
+  ).length;
+  const newsPendingCount = newsTopicRows.length - newsAnimatedCount;
   const attemptCount = Number(attemptCountRows[0]?.value ?? 0);
   const todayTasksTotal = todayStudyTaskRows.length;
   const todayTasksDone = todayStudyTaskRows.filter((t) => t.isCompleted).length;
@@ -354,6 +369,16 @@ export default async function DashboardPage() {
       desc: "4/3/2 & 45s Fluency, Bengali-L1 Phonetics, 3-Member BPSC Board Sim, 4-Pillar Dossier & 5m Cyclic Sighing.",
       href: "/viva",
       badge: "✓ LIVE • 100M VIVA",
+    },
+    {
+      num: "07",
+      title: "Newspaper & Animations",
+      metric: String(newsDaysCount),
+      unit: "/days",
+      subtitle: `${newsAnimatedCount} Animated · ${newsPendingCount} To Research`,
+      desc: "5-step NotebookLM Newspaper → Podcast → Quiz → New Topics → Gemini Visual Animation Vault.",
+      href: "/newspaper",
+      badge: "✓ LIVE • NOTEBOOKLM + AI",
     },
   ];
 

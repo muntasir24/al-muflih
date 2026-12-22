@@ -182,6 +182,7 @@ export interface StudyDayBreakdownItem {
     | "constitution_session"
     | "writing_session"
     | "viva_session"
+    | "newspaper_session"
     | "zero_day";
   points: number;
 }

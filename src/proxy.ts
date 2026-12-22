@@ -26,6 +26,7 @@ export const config = {
     "/constitution/:path*",
     "/writing/:path*",
     "/viva/:path*",
+    "/newspaper/:path*",
     "/analytics/:path*",
     "/resources/:path*",
     "/settings/:path*",

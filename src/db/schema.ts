@@ -1627,3 +1627,69 @@ export const vivaSpokenErrors = pgTable(
     index("viva_errors_user_date_idx").on(table.userId, table.logDate),
   ]
 );
+
+// ============================================================================
+// 14. NEWSPAPER CHECKLIST & GEMINI ANIMATION RESEARCH (/newspaper)
+// ============================================================================
+
+export const newspaperDailyLogs = pgTable(
+  "newspaper_daily_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    step1ReadNotebookLm: boolean("step1_read_notebook_lm")
+      .notNull()
+      .default(false),
+    step2ListenPodcast: boolean("step2_listen_podcast")
+      .notNull()
+      .default(false),
+    step3GenerateQuiz: boolean("step3_generate_quiz")
+      .notNull()
+      .default(false),
+    step4CaptureTopics: boolean("step4_capture_topics")
+      .notNull()
+      .default(false),
+    step5AnimateResearch: boolean("step5_animate_research")
+      .notNull()
+      .default(false),
+    sourcesRead: text("sources_read"),
+    quizScore: text("quiz_score"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    uniqueIndex("newspaper_daily_user_date_uidx").on(
+      table.userId,
+      table.logDate
+    ),
+  ]
+);
+
+export const newspaperTopics = pgTable(
+  "newspaper_topics",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    title: text("title").notNull(),
+    category: text("category").notNull().default("Bangladesh"),
+    sourcePaper: text("source_paper"),
+    keyTakeaway: text("key_takeaway"),
+    status: text("status").notNull().default("to_research"),
+    geminiLink: text("gemini_link"),
+    animationHtml: text("animation_html"),
+    animationFileName: text("animation_file_name"),
+    createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  },
+  (table) => [
+    index("newspaper_topics_user_date_idx").on(table.userId, table.logDate),
+    index("newspaper_topics_user_status_idx").on(table.userId, table.status),
+  ]
+);

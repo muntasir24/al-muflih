@@ -8,6 +8,8 @@ import {
   dailyActivityScores,
   dailyStudyTasks,
   mcqExamAttempts,
+  newspaperDailyLogs,
+  newspaperTopics,
   syllabusChunks,
   syllabusHtmlFiles,
   syllabusYoutubeItems,
@@ -304,7 +306,7 @@ export async function syncDailyStudyScore(
   logDate: string,
   todayLogical: string
 ): Promise<void> {
-  const [dayTasks, dayChunks, dayTopics, dayFiles, dayExams, dayVocabLogs, dayVocabDrills, dayConstLogs, dayConstWritten, dayConstSlices, dayWritingSessions, dayWritingDrafts, dayWritingBt, dayWritingCols, dayVivaSessions, dayVivaFluency, dayVivaBoards, dayVivaDossier, settingsRows] =
+  const [dayTasks, dayChunks, dayTopics, dayFiles, dayExams, dayVocabLogs, dayVocabDrills, dayConstLogs, dayConstWritten, dayConstSlices, dayWritingSessions, dayWritingDrafts, dayWritingBt, dayWritingCols, dayVivaSessions, dayVivaFluency, dayVivaBoards, dayVivaDossier, dayNewsLogs, dayNewsTopics, settingsRows] =
     await Promise.all([
       db
         .select()
@@ -500,6 +502,31 @@ export async function syncDailyStudyScore(
           )
         ),
       db
+        .select({
+          step1ReadNotebookLm: newspaperDailyLogs.step1ReadNotebookLm,
+          step2ListenPodcast: newspaperDailyLogs.step2ListenPodcast,
+          step3GenerateQuiz: newspaperDailyLogs.step3GenerateQuiz,
+          step4CaptureTopics: newspaperDailyLogs.step4CaptureTopics,
+          step5AnimateResearch: newspaperDailyLogs.step5AnimateResearch,
+        })
+        .from(newspaperDailyLogs)
+        .where(
+          and(
+            eq(newspaperDailyLogs.userId, userId),
+            eq(newspaperDailyLogs.logDate, logDate)
+          )
+        )
+        .limit(1),
+      db
+        .select({ status: newspaperTopics.status })
+        .from(newspaperTopics)
+        .where(
+          and(
+            eq(newspaperTopics.userId, userId),
+            eq(newspaperTopics.logDate, logDate)
+          )
+        ),
+      db
         .select({ studyScoringRules: userSettings.studyScoringRules })
         .from(userSettings)
         .where(eq(userSettings.userId, userId))
@@ -578,6 +605,21 @@ export async function syncDailyStudyScore(
       fluencyCount: dayVivaFluency.length,
       boardsCount: dayVivaBoards.length,
       dossierRehearsed: dayVivaDossier.length,
+    },
+    newspaperSummaryToday: {
+      stepsDone: dayNewsLogs[0]
+        ? [
+            dayNewsLogs[0].step1ReadNotebookLm,
+            dayNewsLogs[0].step2ListenPodcast,
+            dayNewsLogs[0].step3GenerateQuiz,
+            dayNewsLogs[0].step4CaptureTopics,
+            dayNewsLogs[0].step5AnimateResearch,
+          ].filter(Boolean).length
+        : 0,
+      topicsCaptured: dayNewsTopics.length,
+      topicsAnimated: dayNewsTopics.filter(
+        (t) => t.status === "animated_understood"
+      ).length,
     },
     rules,
   });

@@ -203,6 +203,11 @@ export function computeStudyDayScore(params: {
     boardsCount: number;
     dossierRehearsed: number;
   };
+  newspaperSummaryToday?: {
+    stepsDone: number;
+    topicsCaptured: number;
+    topicsAnimated: number;
+  };
   rules: StudyScoringRules;
 }): {
   positivePoints: number;
@@ -228,6 +233,7 @@ export function computeStudyDayScore(params: {
     constitutionSummaryToday,
     writingSummaryToday,
     vivaSummaryToday,
+    newspaperSummaryToday,
     rules,
   } = params;
 
@@ -374,6 +380,23 @@ export function computeStudyDayScore(params: {
     }
   }
 
+  let newspaperPts = 0;
+  if (newspaperSummaryToday) {
+    newspaperPts += newspaperSummaryToday.stepsDone * 4;
+    newspaperPts += newspaperSummaryToday.topicsCaptured * 5;
+    newspaperPts += newspaperSummaryToday.topicsAnimated * 8;
+    newspaperPts = Math.min(35, newspaperPts);
+    if (newspaperPts > 0) {
+      positivePoints += newspaperPts;
+      items.push({
+        key: `newspaper-${logDate}`,
+        label: `Newspaper & Animations (${newspaperSummaryToday.stepsDone}/5 steps, ${newspaperSummaryToday.topicsCaptured} topics, ${newspaperSummaryToday.topicsAnimated} animated)`,
+        kind: "newspaper_session",
+        points: newspaperPts,
+      });
+    }
+  }
+
   const completedChunks = chunksCompletedToday.length + topicsCompletedToday.length;
   const htmlUploads = htmlFilesUploadedToday.length;
   const examAttempts = examAttemptsToday.length;
@@ -386,6 +409,7 @@ export function computeStudyDayScore(params: {
     constitutionPts > 0 ||
     writingPts > 0 ||
     vivaPts > 0 ||
+    newspaperPts > 0 ||
     missedTasks > 0;
 
   if (
