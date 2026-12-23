@@ -5,7 +5,7 @@ export default function DashboardLoading() {
     <PageLoadingState
       badge="DASHBOARD • OVERVIEW"
       title="Loading your overview..."
-      subtitle="Syncing today's Ibadah status, syllabus counts, and exams."
+      subtitle="Syncing today's Ibadah status, prayer windows, and playlists."
     />
   );
 }

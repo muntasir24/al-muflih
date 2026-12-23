@@ -307,7 +307,6 @@ export async function PATCH(request: NextRequest) {
       userId: owner.userId,
       logDate: data.logDate,
       ibadahPoints: breakdown.ibadahPoints,
-      studyPoints: 0,
       bonusPoints: breakdown.bonusPoints,
       totalPoints: breakdown.ibadahPoints + breakdown.bonusPoints,
       tierAchieved: breakdown.tierAchieved,
@@ -318,7 +317,7 @@ export async function PATCH(request: NextRequest) {
       set: {
         ibadahPoints: breakdown.ibadahPoints,
         bonusPoints: breakdown.bonusPoints,
-        totalPoints: sql`${breakdown.ibadahPoints} + ${dailyActivityScores.studyPoints} + ${breakdown.bonusPoints}`,
+        totalPoints: breakdown.ibadahPoints + breakdown.bonusPoints,
         tierAchieved: breakdown.tierAchieved,
         updatedAt: now,
       },
@@ -330,7 +329,6 @@ export async function PATCH(request: NextRequest) {
     activityScore: {
       logDate: activityRow.logDate,
       ibadahPoints: activityRow.ibadahPoints,
-      studyPoints: activityRow.studyPoints,
       bonusPoints: activityRow.bonusPoints,
       totalPoints: activityRow.totalPoints,
       tierAchieved: activityRow.tierAchieved,

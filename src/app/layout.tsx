@@ -34,9 +34,9 @@ const amiri = Amiri({
 });
 
 export const metadata: Metadata = {
-  title: "Al-Muflih • Ibadah & Skill Dashboard",
+  title: "Al-Muflih • Daily Ibadah & Spiritual Tracker",
   description:
-    "Personal minimalist dashboard for daily Ibadah consistency and competitive exam preparation.",
+    "Minimalist personal dashboard for daily 5 Wakt Salah, Surah Al-Mu'minun self-audit, Adhkar, and Quran Tafseer tracking.",
   manifest: "/manifest.json",
   icons: {
     icon: [
@@ -70,7 +70,7 @@ export default function RootLayout({
           <footer className="border-t border-[#E4E4DF] bg-white py-5 mt-16">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#52525B]">
               <span className="font-mono font-semibold text-[#111111]">
-                AL-MUFLIH • IBADAH & SYLLABUS TRACKER
+                AL-MUFLIH • DAILY IBADAH &amp; SPIRITUAL TRACKER
               </span>
               <span>
                 $0/mo Stack · Neon Postgres 18 (ap-southeast-1) + Better Auth + Vercel (sin1)

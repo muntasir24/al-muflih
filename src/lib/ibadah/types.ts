@@ -33,7 +33,7 @@ export const DEFAULT_MUMINUN_QUESTIONS: Record<MuminunAuditKey, string> = {
   guardChastity: "Did I guard my gaze & chastity today (outside & on mobile)?",
   avoidTransgression:
     "Did I avoid masturbation today so I don't become among the transgressors?",
-  trustsCovenants: "Did I honor my trusts, promises & study commitments today?",
+  trustsCovenants: "Did I honor my trusts, promises & daily commitments today?",
   guardPrayers: "Did I pray all 5 times today?",
   fearfulHearts:
     "Did I avoid thinking I've done enough ibadah, and instead fear whether Allah will accept it?",
@@ -250,7 +250,6 @@ export interface IbadahPatchPayload {
 export interface ActivityScoreDTO {
   logDate: string;
   ibadahPoints: number;
-  studyPoints: number;
   bonusPoints: number;
   totalPoints: number;
   tierAchieved: HeatmapTier;

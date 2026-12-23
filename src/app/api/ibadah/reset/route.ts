@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { and, eq, gt } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -58,28 +58,10 @@ export async function POST(request: NextRequest) {
         .where(
           and(
             eq(dailyActivityScores.userId, owner.userId),
-            eq(dailyActivityScores.logDate, data.logDate),
-            eq(dailyActivityScores.studyPoints, 0)
+            eq(dailyActivityScores.logDate, data.logDate)
           )
         ),
     ]);
-
-    await db
-      .update(dailyActivityScores)
-      .set({
-        ibadahPoints: 0,
-        bonusPoints: 0,
-        totalPoints: dailyActivityScores.studyPoints,
-        tierAchieved: "none",
-        updatedAt: now,
-      })
-      .where(
-        and(
-          eq(dailyActivityScores.userId, owner.userId),
-          eq(dailyActivityScores.logDate, data.logDate),
-          gt(dailyActivityScores.studyPoints, 0)
-        )
-      );
 
     return NextResponse.json({
       reset: true,
@@ -94,12 +76,7 @@ export async function POST(request: NextRequest) {
       .where(eq(dailyIbadahLogs.userId, owner.userId)),
     db
       .delete(dailyActivityScores)
-      .where(
-        and(
-          eq(dailyActivityScores.userId, owner.userId),
-          eq(dailyActivityScores.studyPoints, 0)
-        )
-      ),
+      .where(eq(dailyActivityScores.userId, owner.userId)),
     db
       .update(userSettings)
       .set({
@@ -108,22 +85,6 @@ export async function POST(request: NextRequest) {
       })
       .where(eq(userSettings.userId, owner.userId)),
   ]);
-
-  await db
-    .update(dailyActivityScores)
-    .set({
-      ibadahPoints: 0,
-      bonusPoints: 0,
-      totalPoints: dailyActivityScores.studyPoints,
-      tierAchieved: "none",
-      updatedAt: now,
-    })
-    .where(
-      and(
-        eq(dailyActivityScores.userId, owner.userId),
-        gt(dailyActivityScores.studyPoints, 0)
-      )
-    );
 
   return NextResponse.json({ reset: true, scope: "all" });
 }

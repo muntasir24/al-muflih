@@ -32,8 +32,8 @@ export async function GET() {
       status: "ok",
       database: "connected",
       publicTables: tableCount,
-      expectedTables: 19,
-      schemaReady: tableCount >= 19,
+      expectedTables: 9,
+      schemaReady: tableCount === 9,
       env,
       timestamp: new Date().toISOString(),
     });

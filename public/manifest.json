@@ -1,7 +1,7 @@
 {
-  "name": "Al-Muflih • Ibadah & Skill Dashboard",
+  "name": "Al-Muflih • Daily Ibadah Tracker",
   "short_name": "Al-Muflih",
-  "description": "Personal minimalist dashboard for daily Ibadah & competitive exam preparation.",
+  "description": "Minimalist personal dashboard for daily 5 Wakt Salah, Surah Al-Mu'minun self-audit, Adhkar, and Quran Tafseer tracking.",
   "start_url": "/dashboard",
   "display": "standalone",
   "background_color": "#FBFBF8",

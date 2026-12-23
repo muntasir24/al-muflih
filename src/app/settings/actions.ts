@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { eq, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { requireOwner } from "@/lib/auth/owner";
 import { db } from "@/db";
@@ -27,10 +27,6 @@ import {
   type IbadahScoringRules,
   type PrayerStatus,
 } from "@/lib/ibadah/types";
-import {
-  normalizeStudyScoringRules,
-  type StudyScoringRules,
-} from "@/lib/syllabus/types";
 
 
 const settingsSchema = z.object({
@@ -387,7 +383,6 @@ export async function updateLockedAnswersAction(
         userId: owner.userId,
         logDate,
         ibadahPoints: breakdown.ibadahPoints,
-        studyPoints: 0,
         bonusPoints: breakdown.bonusPoints,
         totalPoints: breakdown.ibadahPoints + breakdown.bonusPoints,
         tierAchieved: breakdown.tierAchieved,
@@ -398,7 +393,7 @@ export async function updateLockedAnswersAction(
         set: {
           ibadahPoints: breakdown.ibadahPoints,
           bonusPoints: breakdown.bonusPoints,
-          totalPoints: sql`${breakdown.ibadahPoints} + ${dailyActivityScores.studyPoints} + ${breakdown.bonusPoints}`,
+          totalPoints: breakdown.ibadahPoints + breakdown.bonusPoints,
           tierAchieved: breakdown.tierAchieved,
           updatedAt: now,
         },
@@ -419,47 +414,6 @@ export async function updateLockedAnswersAction(
       status: "error",
       message:
         err instanceof Error ? err.message : "Failed to update locked answers.",
-    };
-  }
-}
-
-export async function updateStudyScoringRulesAction(
-  _prevState: SettingsActionState,
-  formData: FormData
-): Promise<SettingsActionState> {
-  try {
-    const owner = await requireOwner();
-    const cleaned: StudyScoringRules = normalizeStudyScoringRules({
-      taskDonePoints: Number(formData.get("study_taskDonePoints")),
-      taskMissPenalty: Number(formData.get("study_taskMissPenalty")),
-      chunkDonePoints: Number(formData.get("study_chunkDonePoints")),
-      htmlUploadBonus: Number(formData.get("study_htmlUploadBonus")),
-      dailyGoalTasks: Number(formData.get("study_dailyGoalTasks")),
-      zeroStudyPenalty: Number(formData.get("study_zeroStudyPenalty")),
-      zeroStudyOptional: formData.get("study_zeroStudyOptional") === "on",
-    });
-
-    await db
-      .update(userSettings)
-      .set({
-        studyScoringRules: cleaned,
-        updatedAt: new Date(),
-      })
-      .where(eq(userSettings.userId, owner.userId));
-
-    revalidatePath("/settings");
-    revalidatePath("/syllabus");
-    revalidatePath("/dashboard");
-
-    return {
-      status: "saved",
-      message: "Study Rating points & rules saved to Neon PostgreSQL 18!",
-    };
-  } catch (err) {
-    return {
-      status: "error",
-      message:
-        err instanceof Error ? err.message : "Failed to save study scoring rules.",
     };
   }
 }

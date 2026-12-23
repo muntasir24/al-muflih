@@ -131,7 +131,7 @@ const AYAH_ITEMS: AyahItem[] = [
     tafsirBn:
       "আমানত শুধু টাকা-পয়সা নয় — আপনার দায়িত্ব, পিতা-মাতার প্রত্যাশা, নিজের দেওয়া ওয়াদা, পড়াশোনার কমিটমেন্ট এবং গোপন কথা রক্ষা করাও আমানতের অন্তর্ভুক্ত। মুমিন কখনো খিয়ানত বা ওয়াদা ভঙ্গ করে না। [তাফসীর আস-সা'দী]",
     tafsirEn:
-      "Trusts (Amanah) include every responsibility entrusted to you — promises, family duties, study/work commitments, and keeping confidences. A believer honors both covenants with Allah and commitments with people. [Tafsir as-Sa'di]",
+      "Trusts (Amanah) include every responsibility entrusted to you — promises, family duties, work & daily commitments, and keeping confidences. A believer honors both covenants with Allah and commitments with people. [Tafsir as-Sa'di]",
   },
   {
     key: "guardPrayers",

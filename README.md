@@ -1,15 +1,14 @@
-# Al-Muflih • Ibadah & Skill Dashboard
+# Al-Muflih • Daily Ibadah Tracker
 
-Minimalist white, $0/month full-stack dashboard uniting daily Islamic worship (Ibadah) with competitive exam & skill preparation (Node 26 · Next.js 16.4 · Neon PostgreSQL 18 · Better Auth 1.7 · Drizzle ORM).
+Minimalist white, `$0/month` personal dashboard for daily Islamic worship (5 Wakt Salah, Tahajjud, Surah Al-Mu'minun self-audit, Adhkar, Fasting, and Quran Tafseer playlists) built on Node 26 · Next.js 16.4 · Neon PostgreSQL 18 (`9` tables) · Better Auth 1.7 · Drizzle ORM.
 
-* **Step-by-Step Setup & Examples:** Read [`SETUP.md`](./SETUP.md)
-* **Architecture & Session Continuity:** Read [`phase1.md`](./phase1.md)
+* **User Manual:** Read [`user-manual/00-START-HERE.md`](./user-manual/00-START-HERE.md)
 
 ## Quick Start
 
 ```powershell
 npm install
-# Fill in the 3 required keys in .env.local (see SETUP.md)
+# Fill in the 3 required keys in .env.local (see .env.example)
 npm run db:push
 npm run dev
 ```

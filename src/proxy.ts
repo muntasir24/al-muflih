@@ -20,15 +20,6 @@ export const config = {
   matcher: [
     "/dashboard/:path*",
     "/ibadah/:path*",
-    "/syllabus/:path*",
-    "/exams/:path*",
-    "/vocab/:path*",
-    "/constitution/:path*",
-    "/writing/:path*",
-    "/viva/:path*",
-    "/newspaper/:path*",
-    "/analytics/:path*",
-    "/resources/:path*",
     "/settings/:path*",
   ],
 };

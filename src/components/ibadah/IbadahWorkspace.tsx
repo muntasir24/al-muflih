@@ -300,18 +300,14 @@ export function IbadahWorkspace({
   }, [muminunMap, selectedDate, log.muminunAudit, sadaqahActive]);
 
   const effectiveScoresMap = useMemo(() => {
-    const existing = scoresMap[selectedDate];
     return {
       ...scoresMap,
       [selectedDate]: {
         logDate: selectedDate,
         ibadahPoints: scoreBreakdown.ibadahPoints,
-        studyPoints: existing?.studyPoints ?? 0,
         bonusPoints: scoreBreakdown.bonusPoints,
         totalPoints:
-          scoreBreakdown.ibadahPoints +
-          (existing?.studyPoints ?? 0) +
-          scoreBreakdown.bonusPoints,
+          scoreBreakdown.ibadahPoints + scoreBreakdown.bonusPoints,
         tierAchieved: scoreBreakdown.tierAchieved,
       },
     };

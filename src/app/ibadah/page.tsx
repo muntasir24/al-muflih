@@ -127,7 +127,6 @@ export default async function IbadahPage() {
   const initialScores: ActivityScoreDTO[] = scoreRows.map((s) => ({
     logDate: s.logDate,
     ibadahPoints: s.ibadahPoints,
-    studyPoints: s.studyPoints,
     bonusPoints: s.bonusPoints,
     totalPoints: s.totalPoints,
     tierAchieved: s.tierAchieved,
