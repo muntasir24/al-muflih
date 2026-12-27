@@ -20,6 +20,7 @@ export const config = {
   matcher: [
     "/dashboard/:path*",
     "/ibadah/:path*",
+    "/bcs/:path*",
     "/settings/:path*",
   ],
 };

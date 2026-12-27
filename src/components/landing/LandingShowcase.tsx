@@ -14,34 +14,34 @@ export function LandingShowcase({ envStatus }: LandingShowcaseProps) {
 
   const pillars = [
     {
-      badge: "SALAH",
-      title: lang === "en" ? "5 Wakt Salah" : "৫ ওয়াক্ত নামাজ",
+      badge: "IBADAH",
+      title: lang === "en" ? "5 Wakt & Mu'minun" : "৫ ওয়াক্ত ও মুমিনুন",
       metric: "5",
       unit: "/wakt",
       subtitle: "Fajr · Dhuhr · Asr · Maghrib · Isha",
-      desc: "Masjid / On-Time / Qada tracking, live city prayer times, and Last-Third Tahajjud countdown.",
+      desc: "Masjid / On-Time tracking, Surah Al-Mu'minun (23:1–11) daily self-audit, and Last-Third Tahajjud window.",
       featured: true,
       href: "/ibadah",
     },
     {
-      badge: "QURAN 23:1-11",
-      title: lang === "en" ? "Al-Mu'minun Audit" : "সূরা মুমিনুন অডিট",
-      metric: "8",
-      unit: "/traits",
-      subtitle: "Khushu · Gaze · Sadaqah · Trusts",
-      desc: "Honest daily Quranic self-audit with tap-lock protection and 30-day rolling Sadaqah window.",
+      badge: "53RD BCS FSRS-6",
+      title: lang === "en" ? "Scientific Vocab" : "বিসিএস ভোকাবুলারি",
+      metric: "87%",
+      unit: "/FSRS-6",
+      subtitle: "Note Khata -> 2,100 Target Words",
+      desc: "Anki-parity 21-parameter FSRS-6 scheduler, Tier A/B cards, synonym guard, and 4-strand 1-hour daily routine.",
       featured: false,
-      href: "/ibadah",
+      href: "/bcs/vocab",
     },
     {
-      badge: "ADHKAR & FAST",
-      title: lang === "en" ? "Surahs & Fasting" : "সূরা, দোয়া ও রোজা",
-      metric: "4AM",
-      unit: "/cutoff",
-      subtitle: "Al-Mulk · Baqarah · Mon/Thu · Beed",
-      desc: "Customizable daily Surahs & Duas, Jumu'ah checklist, and automatic Hijri fasting reminders.",
+      badge: "WRITTEN & VIVA",
+      title: lang === "en" ? "Sentences & 3/2/1" : "বাক্য ও স্পিকিং",
+      metric: "1h",
+      unit: "/day",
+      subtitle: "4 Sentences · Shadowing · 3/2/1",
+      desc: "Daily Bangladesh-context sentence building with L1 trap checks, reading counter, and timed 3/2/1 speaking.",
       featured: false,
-      href: "/ibadah",
+      href: "/bcs/vocab",
     },
     {
       badge: "TAFSEER",
@@ -49,7 +49,7 @@ export function LandingShowcase({ envStatus }: LandingShowcaseProps) {
       metric: "100%",
       unit: "/free",
       subtitle: "YouTube Tafseer & Lectures",
-      desc: "Paste any YouTube Tafseer playlist once and track every episode cleanly inside your Ibadah space.",
+      desc: "Track every episode of your Quran Tafseer and Seerah playlists cleanly inside your Ibadah workspace.",
       featured: false,
       href: "/ibadah",
     },
@@ -104,7 +104,7 @@ export function LandingShowcase({ envStatus }: LandingShowcaseProps) {
       {/* 1. Centered Crisp Editorial Hero */}
       <section className="text-center max-w-2xl mx-auto">
         <span className="badge-emerald text-xs font-mono px-3 py-1 mb-6">
-          BISMILLAH • PURE IBADAH WORKSPACE
+          BISMILLAH • IBADAH &amp; 53RD BCS WORKSPACE
         </span>
 
         <h1 className="text-4xl sm:text-5xl font-extrabold tracking-tight text-[#111111] leading-[1.12]">
@@ -113,14 +113,14 @@ export function LandingShowcase({ envStatus }: LandingShowcaseProps) {
 
         <p className="mt-3 text-xl sm:text-2xl font-bold text-[#52525B] font-bangla">
           {lang === "en"
-            ? "5 Wakt Salah, Surah Al-Mu'minun Audit & Daily Adhkar"
-            : "৫ ওয়াক্ত নামাজ, সূরা মুমিনুন আত্মসমালোচনা ও দৈনিক যিকির"}
+            ? "Daily Ibadah Accountability & 53rd BCS Scientific Study"
+            : "দৈনিক ইবাদাহ ও ৫৩তম বিসিএস বিজ্ঞানসম্মত প্রস্তুতি"}
         </p>
 
         <p className="mt-4 text-sm sm:text-base text-[#52525B] leading-relaxed">
           {lang === "en"
-            ? "Track your 5 daily prayers, Tahajjud Last-Third window, Surah Al-Mu'minun (23:1-11) self-audit, daily Surahs, Sunnah fasting, and Quran Tafseer playlists in one quiet, private place."
-            : "৫ ওয়াক্ত নামাজ, তাহাজ্জুদের শেষ তৃতীয়াংশ, সূরা মুমিনুন (২৩:১-১১) আত্মসমালোচনা, দৈনিক সূরা, সুন্নাহ রোজা ও কুরআন তাফসীর প্লেলিস্ট একদম শান্ত ও ব্যক্তিগত পরিবেশে ট্র্যাক করুন।"}
+            ? "Track your 5 daily prayers and Surah Al-Mu'minun audit alongside your 10-month 53rd BCS FSRS-6 vocabulary, sentence-building, and speaking routine in one quiet private workspace."
+            : "৫ ওয়াক্ত নামাজ ও সূরা আল-মুমিনুন আত্মসমালোচনার পাশাপাশি আপনার ১০ মাসের ৫৩তম বিসিএস FSRS-6 ভোকাবুলারি, বাক্য গঠন ও স্পিকিং রুটিন একদম শান্ত পরিবেশে পরিচালনা করুন।"}
         </p>
 
         <div className="mt-8 flex flex-wrap items-center justify-center gap-4">

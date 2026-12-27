@@ -4,6 +4,7 @@ import {
   pgEnum,
   text,
   integer,
+  doublePrecision,
   boolean,
   timestamp,
   jsonb,
@@ -318,5 +319,288 @@ export const quranPlaylistVideos = pgTable(
       table.youtubeVideoId
     ),
     index("quran_playlist_videos_user_pl_idx").on(table.userId, table.playlistId),
+  ]
+);
+
+// ============================================================================
+// 3. 53RD BCS SCIENTIFIC VOCABULARY, FSRS-6 & FOUR STRANDS TABLES
+// ============================================================================
+
+export const bcsVocabTierEnum = pgEnum("bcs_vocab_tier", [
+  "active",
+  "receptive",
+]);
+
+export const bcsReceptiveModeEnum = pgEnum("bcs_receptive_mode", [
+  "context",
+  "spelling_type",
+  "preposition_cloze",
+]);
+
+export const bcsCorpusTierEnum = pgEnum("bcs_corpus_tier", [
+  "ngsl",
+  "awl_nawl",
+  "editorial_idiom",
+  "bcs_pyq",
+]);
+
+export const bcsCardKindEnum = pgEnum("bcs_card_kind", [
+  "active_cloze",
+  "active_collocation",
+  "receptive_context",
+  "receptive_type",
+]);
+
+export const bcsVocabPresets = pgTable(
+  "bcs_vocab_presets",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull().default("53rd_BCS_English"),
+    fsrsVersion: text("fsrs_version").notNull().default("fsrs-6"),
+    weights: jsonb("weights")
+      .$type<number[]>()
+      .notNull()
+      .default([
+        0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722,
+        0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425,
+        0.0912, 0.0658, 0.1542,
+      ]),
+    desiredRetention: doublePrecision("desired_retention").notNull().default(0.87),
+    maximumInterval: integer("maximum_interval").notNull().default(36500),
+    learningStepsSecs: jsonb("learning_steps_secs")
+      .$type<number[]>()
+      .notNull()
+      .default([60, 600]),
+    relearningStepsSecs: jsonb("relearning_steps_secs")
+      .$type<number[]>()
+      .notNull()
+      .default([600]),
+    enableFuzz: boolean("enable_fuzz").notNull().default(true),
+    campaignStartDate: text("campaign_start_date")
+      .notNull()
+      .default("2027-01-01"),
+    backlogRecoveryMode: boolean("backlog_recovery_mode")
+      .notNull()
+      .default(false),
+    lastOptimizedAt: timestamp("last_optimized_at", { withTimezone: true }),
+    optimizedRevlogCount: integer("optimized_revlog_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [uniqueIndex("bcs_vocab_presets_user_uidx").on(table.userId)]
+);
+
+export const bcsVocabNotes = pgTable(
+  "bcs_vocab_notes",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    headword: text("headword").notNull(),
+    normalizedHeadword: text("normalized_headword").notNull(),
+    tier: bcsVocabTierEnum("tier").notNull().default("active"),
+    receptiveMode: bcsReceptiveModeEnum("receptive_mode")
+      .notNull()
+      .default("context"),
+    corpusTier: bcsCorpusTierEnum("corpus_tier").notNull().default("ngsl"),
+    partOfSpeech: text("part_of_speech").notNull().default("v."),
+    isUncountable: boolean("is_uncountable").notNull().default(false),
+    banglaMeaning: text("bangla_meaning").notNull(),
+    englishMeaning: text("english_meaning"),
+    contextSentence: text("context_sentence").notNull(),
+    collocations: jsonb("collocations").$type<string[]>().notNull().default([]),
+    collocationPromptBn: text("collocation_prompt_bn"),
+    wordFamily: jsonb("word_family")
+      .$type<{
+        noun?: string;
+        verb?: string;
+        adj?: string;
+        adv?: string;
+      }>()
+      .notNull()
+      .default({}),
+    mentalSceneBd: text("mental_scene_bd"),
+    khataNote: text("khata_note"),
+    anchorSynonym: text("anchor_synonym"),
+    anchorAntonym: text("anchor_antonym"),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    createdLogDate: text("created_log_date").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("bcs_vocab_notes_user_date_idx").on(table.userId, table.createdLogDate),
+    index("bcs_vocab_notes_user_headword_idx").on(
+      table.userId,
+      table.normalizedHeadword
+    ),
+  ]
+);
+
+export const bcsVocabCards = pgTable(
+  "bcs_vocab_cards",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    presetId: uuid("preset_id")
+      .notNull()
+      .references(() => bcsVocabPresets.id, { onDelete: "cascade" }),
+    noteId: uuid("note_id")
+      .notNull()
+      .references(() => bcsVocabNotes.id, { onDelete: "cascade" }),
+    cardKind: bcsCardKindEnum("card_kind").notNull(),
+    state: integer("state").notNull().default(0),
+    step: integer("step"),
+    stability: doublePrecision("stability"),
+    difficulty: doublePrecision("difficulty"),
+    dueAt: timestamp("due_at", { withTimezone: true }).defaultNow().notNull(),
+    dueStudyDay: integer("due_study_day"),
+    buriedUntilStudyDay: integer("buried_until_study_day"),
+    lastReviewAt: timestamp("last_review_at", { withTimezone: true }),
+    scheduledDays: integer("scheduled_days").notNull().default(0),
+    reps: integer("reps").notNull().default(0),
+    lapses: integer("lapses").notNull().default(0),
+    leeched: boolean("leeched").notNull().default(false),
+    needsLeechSurgery: boolean("needs_leech_surgery").notNull().default(false),
+    suspended: boolean("suspended").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("bcs_vocab_cards_queue_idx").on(
+      table.userId,
+      table.suspended,
+      table.state,
+      table.dueStudyDay,
+      table.dueAt
+    ),
+    index("bcs_vocab_cards_note_idx").on(table.userId, table.noteId),
+  ]
+);
+
+export const bcsVocabRevlogs = pgTable(
+  "bcs_vocab_revlogs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => bcsVocabCards.id, { onDelete: "cascade" }),
+    noteId: uuid("note_id")
+      .notNull()
+      .references(() => bcsVocabNotes.id, { onDelete: "cascade" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    logDate: text("log_date").notNull(),
+    rating: integer("rating").notNull(),
+    stateBefore: integer("state_before").notNull(),
+    stepBefore: integer("step_before"),
+    dueAtBefore: timestamp("due_at_before", { withTimezone: true }).notNull(),
+    dueStudyDayBefore: integer("due_study_day_before"),
+    lastReviewAtBefore: timestamp("last_review_at_before", {
+      withTimezone: true,
+    }),
+    scheduledDaysBefore: integer("scheduled_days_before").notNull().default(0),
+    repsBefore: integer("reps_before").notNull().default(0),
+    lapsesBefore: integer("lapses_before").notNull().default(0),
+    leechedBefore: boolean("leeched_before").notNull().default(false),
+    needsLeechSurgeryBefore: boolean("needs_leech_surgery_before")
+      .notNull()
+      .default(false),
+    elapsedDays: integer("elapsed_days").notNull().default(0),
+    scheduledDays: integer("scheduled_days").notNull().default(0),
+    scheduledSecs: integer("scheduled_secs").notNull().default(0),
+    stabilityBefore: doublePrecision("stability_before"),
+    difficultyBefore: doublePrecision("difficulty_before"),
+    stabilityAfter: doublePrecision("stability_after").notNull(),
+    difficultyAfter: doublePrecision("difficulty_after").notNull(),
+    reviewDurationMs: integer("review_duration_ms"),
+  },
+  (table) => [
+    index("bcs_vocab_revlogs_user_time_idx").on(
+      table.userId,
+      table.reviewedAt
+    ),
+    index("bcs_vocab_revlogs_card_time_idx").on(
+      table.cardId,
+      table.reviewedAt
+    ),
+  ]
+);
+
+export const bcsVocabDailyLogs = pgTable(
+  "bcs_vocab_daily_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    neverMissZeroMode: boolean("never_miss_zero_mode").notNull().default(false),
+    isWeekendSwap: boolean("is_weekend_swap").notNull().default(false),
+    reviewsCompleted: integer("reviews_completed").notNull().default(0),
+    newCardsLearned: integer("new_cards_learned").notNull().default(0),
+    newNotesAdded: integer("new_notes_added").notNull().default(0),
+    srsDurationSecs: integer("srs_duration_secs").notNull().default(0),
+    mfiDone: boolean("mfi_done").notNull().default(false),
+    mfiMinutes: integer("mfi_minutes").notNull().default(0),
+    mfiSource: text("mfi_source"),
+    estimatedWordsRead: integer("estimated_words_read").notNull().default(0),
+    mfoSentences: jsonb("mfo_sentences")
+      .$type<
+        Array<{
+          noteId?: string;
+          headword: string;
+          collocationUsed: string;
+          draftSentence: string;
+          correctedSentence?: string;
+          l1AuditPassed: boolean;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    shadowingDone: boolean("shadowing_done").notNull().default(false),
+    monologue321Done: boolean("monologue_321_done").notNull().default(false),
+    monologueTopic: text("monologue_topic"),
+    spottedSlipsNote: text("spotted_slips_note"),
+    weekendWrittenDrillDone: boolean("weekend_written_drill_done")
+      .notNull()
+      .default(false),
+    weekendDrillType: text("weekend_drill_type"),
+    weekendDrillText: text("weekend_drill_text"),
+    weekendVivaDone: boolean("weekend_viva_done").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_vocab_daily_user_date_uidx").on(
+      table.userId,
+      table.logDate
+    ),
   ]
 );

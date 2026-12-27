@@ -10,6 +10,7 @@ import { useUiLanguage } from "./LanguageProvider";
 const NAV_LINKS = [
   { href: "/dashboard", label: "Overview", bn: "ড্যাশবোর্ড" },
   { href: "/ibadah", label: "Daily Ibadah", bn: "দৈনিক ইবাদাহ" },
+  { href: "/bcs", label: "53rd BCS", bn: "৫৩তম বিসিএস" },
 ];
 
 export function TopNav() {

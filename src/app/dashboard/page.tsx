@@ -1,12 +1,10 @@
 import Link from "next/link";
 import { and, eq, gte } from "drizzle-orm";
 import {
-  CheckCircle2,
   Settings,
   ArrowRight,
-  ArrowUpRight,
-  Database,
   Flame,
+  GraduationCap,
   MoonStar,
   PlaySquare,
 } from "lucide-react";
@@ -27,6 +25,7 @@ import {
   type IbadahLogDTO,
 } from "@/lib/ibadah/types";
 import { loadUserPlaylists } from "@/lib/ibadah/playlists-server";
+import { loadBcsHubSummary } from "@/lib/bcs/vocab-server";
 import { db } from "@/db";
 import { dailyActivityScores, dailyIbadahLogs } from "@/db/schema";
 
@@ -47,7 +46,7 @@ export default async function DashboardPage() {
   );
   const historyStart = subtractDaysIso(todayLogical, 125);
 
-  const [todayIbadahRows, scoreRows, playlists] = await Promise.all([
+  const [todayIbadahRows, scoreRows, playlists, bcsSummary] = await Promise.all([
     db
       .select()
       .from(dailyIbadahLogs)
@@ -68,6 +67,11 @@ export default async function DashboardPage() {
         )
       ),
     loadUserPlaylists(owner.userId),
+    loadBcsHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
   ]);
 
   const row = todayIbadahRows[0];
@@ -133,8 +137,8 @@ export default async function DashboardPage() {
   );
 
   return (
-    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
-      {/* Greeting Header */}
+    <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-7">
+      {/* Calm Greeting Header */}
       <section className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b-2 border-[#111111] pb-5">
         <div>
           <span className="badge-emerald text-xs font-mono px-3 py-1">
@@ -144,172 +148,152 @@ export default async function DashboardPage() {
             Assalamu Alaikum, {settings.displayName || owner.name}
           </h1>
           <p className="mt-1 text-xs sm:text-sm text-[#52525B]">
-            Your calm, distraction-free daily Ibadah &amp; spiritual accountability overview.
+            Two calm daily pillars: protect your Deen first, then build your
+            53rd BCS mastery one focused hour at a time.
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <Link
-            href="/api/health"
-            target="_blank"
-            className="inline-flex items-center gap-1 px-3 py-1.5 text-xs font-mono font-bold border border-[#111111] bg-white text-[#16A34A] hover:bg-[#ECFDF3]"
-          >
-            <Database className="w-3.5 h-3.5" />
-            /api/health
-            <ArrowUpRight className="w-3.5 h-3.5" />
-          </Link>
-          <Link href="/settings" className="btn-secondary px-4 py-1.5 text-xs">
-            <Settings className="w-3.5 h-3.5" />
-            Preferences ({settings.madhab.toUpperCase()})
-          </Link>
-        </div>
+        <Link href="/settings" className="btn-secondary px-4 py-2 text-xs shrink-0">
+          <Settings className="w-3.5 h-3.5" />
+          <span>Settings</span>
+        </Link>
       </section>
 
-      {/* Main Ibadah Status Banner */}
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 bg-[#ECFDF3] border-2 border-[#16A34A] px-4 py-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <span className="bg-[#16A34A] text-white font-mono text-[10px] font-extrabold px-2.5 py-1 uppercase tracking-wider">
-              DAILY IBADAH
-            </span>
-            <h2 className="text-base sm:text-lg font-extrabold text-[#14532D]">
-              Daily Ibadah &amp; Spiritual Covenant
-            </h2>
-            <span className="badge-yellow text-[10px] px-2 py-0.5 border border-[#111111]">
-              {ibadahBreakdown.tierAchieved === "bonus"
-                ? "★ BONUS TIER ACHIEVED"
-                : ibadahBreakdown.tierAchieved === "base"
-                ? "✓ BASE TIER COMPLETE"
-                : `${settings.city} · ${settings.madhab.toUpperCase()}`}
-            </span>
-          </div>
-
-          <Link href="/ibadah" className="btn-emerald-flat px-4 py-2 text-xs">
-            <span>Open Daily Ibadah</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
-
-        {/* 4 Live KPI Cards */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-          <div className="card-featured bg-white p-4">
-            <div className="flex items-center justify-between text-xs font-mono text-[#52525B]">
-              <span>5 WAKT SALAH</span>
-              <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
-            </div>
-            <div className="mt-2 text-3xl font-extrabold font-mono text-[#111111]">
-              {ibadahBreakdown.fardCompletedCount}
-              <span className="text-sm text-[#52525B]">/5</span>
-            </div>
-            <p className="mt-1 text-[11px] text-[#52525B]">
-              Fajr · Dhuhr · Asr · Maghrib · Isha
-            </p>
-          </div>
-
-          <div className="card-crisp bg-white p-4">
-            <div className="flex items-center justify-between text-xs font-mono text-[#52525B]">
-              <span>AL-MU&apos;MINUN</span>
-              <MoonStar className="w-4 h-4 text-[#111111]" />
-            </div>
-            <div className="mt-2 text-3xl font-extrabold font-mono text-[#111111]">
-              {ibadahBreakdown.muminunYesCount}
-              <span className="text-sm text-[#52525B]">/{MUMINUN_TOTAL}</span>
-            </div>
-            <p className="mt-1 text-[11px] text-[#52525B]">
-              Surah Al-Mu&apos;minun (23:1–11) daily audit
-            </p>
-          </div>
-
-          <div className="card-crisp bg-white p-4">
-            <div className="flex items-center justify-between text-xs font-mono text-[#52525B]">
-              <span>SURAHS &amp; DUAS</span>
-              <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
-            </div>
-            <div className="mt-2 text-3xl font-extrabold font-mono text-[#111111]">
-              {ibadahBreakdown.dailyItemsDoneCount}
-              <span className="text-sm text-[#52525B]">
-                /{ibadahBreakdown.dailyItemsTotalCount}
+      {/* Two-Block Daily Mission View */}
+      <section className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-stretch">
+        {/* MISSION 01: Daily Ibadah */}
+        <div className="card-featured bg-white flex flex-col justify-between">
+          <div>
+            <div className="bg-[#16A34A] text-white px-5 py-2.5 border-b-2 border-[#111111] flex items-center justify-between text-xs font-mono font-bold">
+              <span className="inline-flex items-center gap-1.5">
+                <MoonStar className="w-3.5 h-3.5" />
+                01 • DAILY IBADAH
+              </span>
+              <span>
+                {ibadahBreakdown.tierAchieved === "bonus"
+                  ? "★ BONUS TIER"
+                  : ibadahBreakdown.tierAchieved === "base"
+                  ? "✓ BASE COMPLETE"
+                  : settings.madhab.toUpperCase()}
               </span>
             </div>
-            <p className="mt-1 text-[11px] text-[#52525B]">
-              Daily Surahs, Adhkar &amp; Tafseer playlists
-            </p>
-          </div>
 
-          <div className="card-crisp bg-white p-4">
-            <div className="flex items-center justify-between text-xs font-mono text-[#52525B]">
-              <span>IBADAH STREAK</span>
-              <Flame className="w-4 h-4 text-[#16A34A]" />
+            <div className="p-5 space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center font-mono">
+                <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
+                  <div className="text-lg font-extrabold text-[#111111]">
+                    {ibadahBreakdown.fardCompletedCount}/5
+                  </div>
+                  <div className="text-[10px] text-[#52525B]">SALAH</div>
+                </div>
+                <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
+                  <div className="text-lg font-extrabold text-[#111111]">
+                    {ibadahBreakdown.muminunYesCount}/{MUMINUN_TOTAL}
+                  </div>
+                  <div className="text-[10px] text-[#52525B]">MU&apos;MINUN</div>
+                </div>
+                <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
+                  <div className="text-lg font-extrabold text-[#111111]">
+                    {ibadahBreakdown.dailyItemsDoneCount}/
+                    {ibadahBreakdown.dailyItemsTotalCount}
+                  </div>
+                  <div className="text-[10px] text-[#52525B]">SURAHS</div>
+                </div>
+                <div className="p-2.5 bg-[#ECFDF3] border border-[#16A34A]">
+                  <div className="text-lg font-extrabold text-[#16A34A] inline-flex items-center gap-1">
+                    <Flame className="w-4 h-4" />
+                    {streak.currentStreak}d
+                  </div>
+                  <div className="text-[10px] text-[#15803D]">STREAK</div>
+                </div>
+              </div>
+
+              <p className="text-xs text-[#52525B] flex items-center gap-2">
+                <PlaySquare className="w-3.5 h-3.5 text-[#16A34A] shrink-0" />
+                <span>
+                  Tafseer Playlists:{" "}
+                  <strong className="text-[#111111]">
+                    {completedEpisodes}/{totalEpisodes}
+                  </strong>{" "}
+                  episodes completed
+                </span>
+              </p>
             </div>
-            <div className="mt-2 text-3xl font-extrabold font-mono text-[#16A34A]">
-              {streak.currentStreak}d
+          </div>
+
+          <div className="p-5 pt-0">
+            <Link href="/ibadah" className="btn-primary w-full py-2.5 text-xs sm:text-sm">
+              <span>Open Daily Ibadah</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+
+        {/* MISSION 02: 53rd BCS Daily Study */}
+        <div className="card-crisp bg-white flex flex-col justify-between">
+          <div>
+            <div className="bg-[#111111] text-white px-5 py-2.5 flex items-center justify-between text-xs font-mono font-bold">
+              <span className="inline-flex items-center gap-1.5">
+                <GraduationCap className="w-3.5 h-3.5 text-[#4ADE80]" />
+                02 • 53RD BCS STUDY (1H/DAY)
+              </span>
+              <span className="text-[#FACC15]">
+                {bcsSummary.campaign.isPreCampaign
+                  ? `STARTS IN ${bcsSummary.campaign.daysUntilStart}D`
+                  : `DAY ${bcsSummary.campaign.campaignDay}/300`}
+              </span>
             </div>
-            <p className="mt-1 text-[11px] text-[#52525B]">
-              {streak.totalActiveDays} active days · Best {streak.bestStreak}d
-            </p>
-          </div>
-        </div>
-      </section>
 
-      {/* 3 Quick-Access Cards */}
-      <section className="grid grid-cols-1 md:grid-cols-3 gap-5 items-stretch">
-        <div className="card-crisp bg-white p-5 flex flex-col justify-between gap-4">
-          <div>
-            <span className="font-mono text-[10px] font-extrabold uppercase tracking-wider text-[#15803D]">
-              01 • PRAYER &amp; AUDIT
-            </span>
-            <h3 className="mt-1 text-base font-extrabold text-[#111111]">
-              Daily Ibadah Tracker
-            </h3>
-            <p className="mt-1.5 text-xs text-[#52525B] leading-relaxed">
-              Log 5 Wakt Salah, Tahajjud, Surah Al-Mu&apos;minun (23:1–11), Sunnah fasting, and inspect your Ibadah Rating Graph &amp; Heatmap.
-            </p>
-          </div>
-          <Link href="/ibadah" className="btn-emerald-flat py-2.5 text-xs w-full">
-            <span>Open Daily Ibadah</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
+            <div className="p-5 space-y-4">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center font-mono">
+                <div className="p-2.5 bg-[#ECFDF3] border border-[#16A34A]">
+                  <div className="text-lg font-extrabold text-[#16A34A]">
+                    {bcsSummary.dueCardsCount}
+                  </div>
+                  <div className="text-[10px] text-[#15803D]">DUE CARDS</div>
+                </div>
+                <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
+                  <div className="text-lg font-extrabold text-[#111111]">
+                    {bcsSummary.todayAddedWords}/{bcsSummary.dailyWordTarget}
+                  </div>
+                  <div className="text-[10px] text-[#52525B]">KHATA TODAY</div>
+                </div>
+                <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
+                  <div className="text-lg font-extrabold text-[#111111]">
+                    {bcsSummary.strandsDone}/4
+                  </div>
+                  <div className="text-[10px] text-[#52525B]">60M STRANDS</div>
+                </div>
+                <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
+                  <div className="text-lg font-extrabold text-[#111111]">
+                    {bcsSummary.totalNotes}
+                  </div>
+                  <div className="text-[10px] text-[#52525B]">WORD BANK</div>
+                </div>
+              </div>
 
-        <div className="card-crisp bg-white p-5 flex flex-col justify-between gap-4">
-          <div>
-            <span className="font-mono text-[10px] font-extrabold uppercase tracking-wider text-[#52525B]">
-              02 • QURAN TAFSEER
-            </span>
-            <h3 className="mt-1 text-base font-extrabold text-[#111111] flex items-center gap-2">
-              <PlaySquare className="w-4 h-4 text-[#16A34A]" />
-              Quran Tafseer Playlists
-            </h3>
-            <p className="mt-1.5 text-xs text-[#52525B] leading-relaxed">
-              {playlists.length} active playlist{playlists.length === 1 ? "" : "s"} ·{" "}
-              <strong className="text-[#111111]">
-                {completedEpisodes}/{totalEpisodes}
-              </strong>{" "}
-              episodes completed.
-            </p>
+              <p className="text-xs text-[#52525B]">
+                {bcsSummary.campaign.phase.title} ·{" "}
+                <strong className="text-[#111111]">
+                  {bcsSummary.reviewsCompletedToday}
+                </strong>{" "}
+                FSRS-6 reviews completed today
+              </p>
+            </div>
           </div>
-          <Link href="/ibadah" className="btn-outline-ink py-2.5 text-xs w-full">
-            <span>Continue Listening</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
-        </div>
 
-        <div className="card-crisp bg-white p-5 flex flex-col justify-between gap-4">
-          <div>
-            <span className="font-mono text-[10px] font-extrabold uppercase tracking-wider text-[#52525B]">
-              03 • PREFERENCES
-            </span>
-            <h3 className="mt-1 text-base font-extrabold text-[#111111]">
-              Prayer &amp; Audit Settings
-            </h3>
-            <p className="mt-1.5 text-xs text-[#52525B] leading-relaxed">
-              Unlock accidental Surah Al-Mu&apos;minun taps, customize daily Surahs &amp; Duas, or update City, Madhab, and 4:00 AM cutoff.
-            </p>
+          <div className="p-5 pt-0 flex flex-wrap gap-2.5">
+            <Link
+              href="/bcs/vocab"
+              className="btn-emerald-flat flex-1 py-2.5 text-xs sm:text-sm"
+            >
+              <span>Start 1h Vocab Session</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link href="/bcs" className="btn-outline-ink px-4 py-2.5 text-xs">
+              53rd BCS Hub
+            </Link>
           </div>
-          <Link href="/settings" className="btn-outline-ink py-2.5 text-xs w-full">
-            <span>Open Settings</span>
-            <ArrowRight className="w-3.5 h-3.5" />
-          </Link>
         </div>
       </section>
     </main>
