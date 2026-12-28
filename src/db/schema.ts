@@ -604,3 +604,142 @@ export const bcsVocabDailyLogs = pgTable(
     ),
   ]
 );
+
+
+// ============================================================================
+// 4. 53RD BCS 2-HOUR NEWSPAPER, TRANSLATION, WRITING & SPEAKING TABLES
+//    (Zero digital GK FSRS — physical 10-Tab Binder Khata pointer only)
+// ============================================================================
+
+export const bcsNewspaperDailyLogs = pgTable(
+  "bcs_newspaper_daily_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    sessionMode: text("session_mode").notNull().default("weekday_4x30"),
+
+    // Block 1 (Min 0-30): Meaning-Focused Input (Triage + 1 English + 1 Bangla)
+    pdfName: text("pdf_name"),
+    englishTitle: text("english_title"),
+    englishSource: text("english_source"),
+    englishPage: text("english_page"),
+    englishThemeTab: integer("english_theme_tab"),
+    englishWordCount: integer("english_word_count"),
+    pass1ReadSecs: integer("pass1_read_secs"),
+    readingWpm: integer("reading_wpm"),
+    pass1Done: boolean("pass1_done").notNull().default(false),
+    pass2Done: boolean("pass2_done").notNull().default(false),
+    pass3Done: boolean("pass3_done").notNull().default(false),
+    banglaTitle: text("bangla_title"),
+    banglaSource: text("bangla_source"),
+    banglaPage: text("bangla_page"),
+    banglaThemeTab: integer("bangla_theme_tab"),
+    banglaReadDone: boolean("bangla_read_done").notNull().default(false),
+    skipSummary: text("skip_summary"),
+    block1Done: boolean("block1_done").notNull().default(false),
+
+    // Block 2 (Min 30-60): Language-Focused Learning (Collocations, Sentence Combining & Translation)
+    collocations: jsonb("collocations")
+      .$type<
+        Array<{
+          chunkEn: string;
+          meaningBn: string;
+          sourceSentence?: string;
+          vocabNoteId?: string;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    mentorSentences: jsonb("mentor_sentences")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    sentenceCombiningDone: boolean("sentence_combining_done")
+      .notNull()
+      .default(false),
+    translationDone: boolean("translation_done").notNull().default(false),
+    translationScore25: integer("translation_score_25"),
+    translationTrapsNote: text("translation_traps_note"),
+    block2Done: boolean("block2_done").notNull().default(false),
+
+    // Block 3 (Min 60-90): Meaning-Focused Output (Handwritten Draft + 2-Pass Coach + Physical 10-Tab Khata)
+    focusErrors: jsonb("focus_errors").$type<string[]>().notNull().default([]),
+    outlineDone: boolean("outline_done").notNull().default(false),
+    writingTaskType: text("writing_task_type"),
+    handwrittenDone: boolean("handwritten_done").notNull().default(false),
+    handwrittenWordsEst: integer("handwritten_words_est"),
+    writingScore10: doublePrecision("writing_score_10"),
+    weakestSentencesNote: text("weakest_sentences_note"),
+    khataNoteSummary: text("khata_note_summary"),
+    khataLoggedDone: boolean("khata_logged_done").notNull().default(false),
+    block3Done: boolean("block3_done").notNull().default(false),
+
+    // Block 4 (Min 90-120): Speaking Fluency & Viva Engine
+    shadowingDone: boolean("shadowing_done").notNull().default(false),
+    shadowingPasses: integer("shadowing_passes").notNull().default(0),
+    speakingDrillDone: boolean("speaking_drill_done").notNull().default(false),
+    speakingTop3Slips: text("speaking_top3_slips"),
+    vivaQaDone: boolean("viva_qa_done").notNull().default(false),
+    block4Done: boolean("block4_done").notNull().default(false),
+
+    // Friday 2-Hour Zero-AI Consolidation Simulation
+    fridayTimedWriteDone: boolean("friday_timed_write_done")
+      .notNull()
+      .default(false),
+    fridayKhataAuditDone: boolean("friday_khata_audit_done")
+      .notNull()
+      .default(false),
+    fridayCollocationRepairDone: boolean("friday_collocation_repair_done")
+      .notNull()
+      .default(false),
+    fridayVivaMockDone: boolean("friday_viva_mock_done")
+      .notNull()
+      .default(false),
+
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_news_daily_user_date_uidx").on(
+      table.userId,
+      table.logDate
+    ),
+  ]
+);
+
+export const bcsNewspaperMonthlyAudits = pgTable(
+  "bcs_newspaper_monthly_audits",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    auditMonth: text("audit_month").notNull(),
+    auditDate: text("audit_date").notNull(),
+    unseenReadingWpm: integer("unseen_reading_wpm"),
+    errorsPer100Words: doublePrecision("errors_per_100_words"),
+    timedEssayWords55m: integer("timed_essay_words_55m"),
+    speaking60sSlips: integer("speaking_60s_slips"),
+    khataCitationsCount: integer("khata_citations_count"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_news_monthly_user_month_uidx").on(
+      table.userId,
+      table.auditMonth
+    ),
+  ]
+);

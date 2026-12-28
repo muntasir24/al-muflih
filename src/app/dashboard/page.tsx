@@ -26,6 +26,7 @@ import {
 } from "@/lib/ibadah/types";
 import { loadUserPlaylists } from "@/lib/ibadah/playlists-server";
 import { loadBcsHubSummary } from "@/lib/bcs/vocab-server";
+import { loadBcsNewspaperHubSummary } from "@/lib/bcs/newspaper-server";
 import { db } from "@/db";
 import { dailyActivityScores, dailyIbadahLogs } from "@/db/schema";
 
@@ -46,33 +47,39 @@ export default async function DashboardPage() {
   );
   const historyStart = subtractDaysIso(todayLogical, 125);
 
-  const [todayIbadahRows, scoreRows, playlists, bcsSummary] = await Promise.all([
-    db
-      .select()
-      .from(dailyIbadahLogs)
-      .where(
-        and(
-          eq(dailyIbadahLogs.userId, owner.userId),
-          eq(dailyIbadahLogs.logDate, todayLogical)
+  const [todayIbadahRows, scoreRows, playlists, bcsSummary, newsSummary] =
+    await Promise.all([
+      db
+        .select()
+        .from(dailyIbadahLogs)
+        .where(
+          and(
+            eq(dailyIbadahLogs.userId, owner.userId),
+            eq(dailyIbadahLogs.logDate, todayLogical)
+          )
         )
-      )
-      .limit(1),
-    db
-      .select()
-      .from(dailyActivityScores)
-      .where(
-        and(
-          eq(dailyActivityScores.userId, owner.userId),
-          gte(dailyActivityScores.logDate, historyStart)
-        )
+        .limit(1),
+      db
+        .select()
+        .from(dailyActivityScores)
+        .where(
+          and(
+            eq(dailyActivityScores.userId, owner.userId),
+            gte(dailyActivityScores.logDate, historyStart)
+          )
+        ),
+      loadUserPlaylists(owner.userId),
+      loadBcsHubSummary(
+        owner.userId,
+        settings.timezone,
+        settings.dayCutoffHour
       ),
-    loadUserPlaylists(owner.userId),
-    loadBcsHubSummary(
-      owner.userId,
-      settings.timezone,
-      settings.dayCutoffHour
-    ),
-  ]);
+      loadBcsNewspaperHubSummary(
+        owner.userId,
+        settings.timezone,
+        settings.dayCutoffHour
+      ),
+    ]);
 
   const row = todayIbadahRows[0];
   const todayLog: IbadahLogDTO = row
@@ -235,7 +242,7 @@ export default async function DashboardPage() {
             <div className="bg-[#111111] text-white px-5 py-2.5 flex items-center justify-between text-xs font-mono font-bold">
               <span className="inline-flex items-center gap-1.5">
                 <GraduationCap className="w-3.5 h-3.5 text-[#4ADE80]" />
-                02 • 53RD BCS STUDY (1H/DAY)
+                02 • 53RD BCS STUDY (1H VOCAB + 2H NEWS)
               </span>
               <span className="text-[#FACC15]">
                 {bcsSummary.campaign.isPreCampaign
@@ -250,7 +257,7 @@ export default async function DashboardPage() {
                   <div className="text-lg font-extrabold text-[#16A34A]">
                     {bcsSummary.dueCardsCount}
                   </div>
-                  <div className="text-[10px] text-[#15803D]">DUE CARDS</div>
+                  <div className="text-[10px] text-[#15803D]">DUE VOCAB</div>
                 </div>
                 <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
                   <div className="text-lg font-extrabold text-[#111111]">
@@ -266,9 +273,9 @@ export default async function DashboardPage() {
                 </div>
                 <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
                   <div className="text-lg font-extrabold text-[#111111]">
-                    {bcsSummary.totalNotes}
+                    {newsSummary.blocksDone}/{newsSummary.blocksTotal}
                   </div>
-                  <div className="text-[10px] text-[#52525B]">WORD BANK</div>
+                  <div className="text-[10px] text-[#52525B]">2H NEWS</div>
                 </div>
               </div>
 
@@ -277,7 +284,14 @@ export default async function DashboardPage() {
                 <strong className="text-[#111111]">
                   {bcsSummary.reviewsCompletedToday}
                 </strong>{" "}
-                FSRS-6 reviews completed today
+                Vocab reviews · Newspaper 4×30m:{" "}
+                <strong className="text-[#111111]">
+                  {newsSummary.blocksDone}/{newsSummary.blocksTotal}
+                </strong>{" "}
+                blocks
+                {newsSummary.latestWpm
+                  ? ` · ${newsSummary.latestWpm} wpm`
+                  : ""}
               </p>
             </div>
           </div>
@@ -287,11 +301,18 @@ export default async function DashboardPage() {
               href="/bcs/vocab"
               className="btn-emerald-flat flex-1 py-2.5 text-xs sm:text-sm"
             >
-              <span>Start 1h Vocab Session</span>
+              <span>1h Vocab</span>
+              <ArrowRight className="w-4 h-4" />
+            </Link>
+            <Link
+              href="/bcs/newspaper"
+              className="btn-primary flex-1 py-2.5 text-xs sm:text-sm"
+            >
+              <span>2h Newspaper</span>
               <ArrowRight className="w-4 h-4" />
             </Link>
             <Link href="/bcs" className="btn-outline-ink px-4 py-2.5 text-xs">
-              53rd BCS Hub
+              Hub
             </Link>
           </div>
         </div>

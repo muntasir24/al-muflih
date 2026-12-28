@@ -4,19 +4,16 @@ import {
   BookOpen,
   GraduationCap,
   Layers,
+  Newspaper,
   Sparkles,
 } from "lucide-react";
 import { getOwnerWithSettings } from "@/lib/auth/owner";
 import { loadBcsHubSummary } from "@/lib/bcs/vocab-server";
+import { loadBcsNewspaperHubSummary } from "@/lib/bcs/newspaper-server";
 
 export const dynamic = "force-dynamic";
 
 const UPCOMING_MODULES = [
-  {
-    code: "02",
-    title: "English Newspaper & Editorial Translation",
-    subtitle: "The Daily Star / TBS · 300k Reading & B<->E Translation",
-  },
   {
     code: "03",
     title: "English Grammar & Literature",
@@ -46,11 +43,18 @@ const UPCOMING_MODULES = [
 
 export default async function BcsHubPage() {
   const { owner, settings } = await getOwnerWithSettings();
-  const summary = await loadBcsHubSummary(
-    owner.userId,
-    settings.timezone,
-    settings.dayCutoffHour
-  );
+  const [summary, newsSummary] = await Promise.all([
+    loadBcsHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsNewspaperHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+  ]);
 
   const { campaign } = summary;
 
@@ -146,6 +150,87 @@ export default async function BcsHubPage() {
               <div className="text-[10px] text-[#52525B]">AVG RECALL</div>
               <div className="text-xl font-extrabold text-[#111111] mt-0.5">
                 {summary.averagePredictedRecall}%
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Active Module 02: 2-Hour Newspaper, Translation, Writing & Speaking */}
+      <section className="card-crisp bg-white overflow-hidden">
+        <div className="bg-[#111111] text-white px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold">
+          <span className="inline-flex items-center gap-1.5">
+            <Newspaper className="w-3.5 h-3.5 text-[#4ADE80]" />
+            MODULE 02 • ACTIVE (2 HOURS / DAY • 4×30M + GEMINI 4 NEON)
+          </span>
+          <span className="text-[#FACC15]">
+            {newsSummary.campaign.phase.shortTitle.toUpperCase()}
+          </span>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-extrabold text-[#111111]">
+                2-Hour Newspaper Triage, B↔E Translation, Freehand Writing &amp;
+                Speaking
+              </h2>
+              <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl">
+                Triage 70 MB daily clippings in Gemini 4 Neon, read ONLY the
+                Top-2 editorials, handwrite 12m translations &amp; 15m drafts
+                with 2-pass Neon feedback, jot 1 evergreen fact in your physical
+                10-Tab Khata, and speak in Gemini Live—saving +1h/day for Math
+                &amp; basics.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              <Link
+                href="/bcs/newspaper"
+                className="btn-primary px-6 py-2.5 text-xs sm:text-sm"
+              >
+                <span>Open 2h Newspaper Cockpit</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/bcs/newspaper?tab=scorecard"
+                className="btn-secondary px-4 py-2.5 text-xs"
+              >
+                Zero-AI Scorecard
+              </Link>
+              <Link
+                href="/bcs/newspaper?tab=rulebook"
+                className="btn-outline-ink px-4 py-2.5 text-xs"
+              >
+                Neon Skills &amp; Rules
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">TODAY&apos;S BLOCKS</div>
+              <div className="text-xl font-extrabold text-[#16A34A] mt-0.5">
+                {newsSummary.blocksDone}/{newsSummary.blocksTotal}
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">EDITORIALS READ</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {newsSummary.totalEditorialsRead}
+                <span className="text-xs text-[#52525B]">/257</span>
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">COLLOCATIONS</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {newsSummary.totalCollocationsLogged}
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">LATEST SPEED</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {newsSummary.latestWpm ? `${newsSummary.latestWpm} wpm` : "—"}
               </div>
             </div>
           </div>
