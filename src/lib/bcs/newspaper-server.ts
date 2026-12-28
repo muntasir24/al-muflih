@@ -27,7 +27,7 @@ function emptyNewspaperDailyLog(
   const isFriday = dow === 5;
   return {
     logDate,
-    sessionMode: isFriday ? "friday_simulation" : "weekday_4x30",
+    sessionMode: isFriday ? "friday_simulation" : "weekday_3x30",
     pdfName: null,
     englishTitle: null,
     englishSource: null,
@@ -78,8 +78,14 @@ function emptyNewspaperDailyLog(
 
 function normalizeSessionMode(raw: string): NewspaperSessionMode {
   if (raw === "friday_simulation") return "friday_simulation";
-  if (raw === "zero_day_15m" || raw === "zero_day_20m") return "zero_day_15m";
-  return "weekday_4x30";
+  if (
+    raw === "zero_day_10m" ||
+    raw === "zero_day_15m" ||
+    raw === "zero_day_20m"
+  ) {
+    return "zero_day_10m";
+  }
+  return "weekday_3x30";
 }
 
 function dailyRowToDto(
@@ -149,18 +155,16 @@ function countBlocksDoneForRow(
     return (
       (row.fridayTimedWriteDone ? 1 : 0) +
       (row.fridayKhataAuditDone ? 1 : 0) +
-      (row.fridayCollocationRepairDone ? 1 : 0) +
-      (row.fridayVivaMockDone ? 1 : 0)
+      (row.fridayCollocationRepairDone ? 1 : 0)
     );
   }
-  if (mode === "zero_day_15m") {
-    return (row.pass1Done ? 1 : 0) + (row.speakingDrillDone ? 1 : 0);
+  if (mode === "zero_day_10m") {
+    return (row.pass1Done ? 1 : 0) + (row.khataLoggedDone ? 1 : 0);
   }
   return (
     (row.block1Done ? 1 : 0) +
     (row.block2Done ? 1 : 0) +
-    (row.block3Done ? 1 : 0) +
-    (row.block4Done ? 1 : 0)
+    (row.block3Done ? 1 : 0)
   );
 }
 
@@ -324,21 +328,19 @@ export async function loadBcsNewspaperHubSummary(
     log.sessionMode === "friday_simulation"
       ? (log.fridayTimedWriteDone ? 1 : 0) +
         (log.fridayKhataAuditDone ? 1 : 0) +
-        (log.fridayCollocationRepairDone ? 1 : 0) +
-        (log.fridayVivaMockDone ? 1 : 0)
-      : log.sessionMode === "zero_day_15m"
-      ? (log.pass1Done ? 1 : 0) + (log.speakingDrillDone ? 1 : 0)
+        (log.fridayCollocationRepairDone ? 1 : 0)
+      : log.sessionMode === "zero_day_10m"
+      ? (log.pass1Done ? 1 : 0) + (log.khataLoggedDone ? 1 : 0)
       : (log.block1Done ? 1 : 0) +
         (log.block2Done ? 1 : 0) +
-        (log.block3Done ? 1 : 0) +
-        (log.block4Done ? 1 : 0);
+        (log.block3Done ? 1 : 0);
 
   return {
     todayLogical: data.todayLogical,
     campaign: data.campaign,
     sessionMode: log.sessionMode,
     blocksDone,
-    blocksTotal: log.sessionMode === "zero_day_15m" ? 2 : 4,
+    blocksTotal: log.sessionMode === "zero_day_10m" ? 2 : 3,
     totalEditorialsRead: data.stats.totalEditorialsRead,
     totalCollocationsLogged: data.stats.totalCollocationsLogged,
     totalHandwrittenDrafts: data.stats.totalHandwrittenDrafts,

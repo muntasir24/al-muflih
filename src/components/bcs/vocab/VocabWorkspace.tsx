@@ -38,6 +38,7 @@ export function VocabWorkspace({
   const [data, setData] = useState<VocabWorkspacePayload>(initialData);
   const [activeTab, setActiveTab] = useState<VocabTabKey>(initialTab);
   const [seedingStarter, setSeedingStarter] = useState(false);
+  const [showFlowGuide, setShowFlowGuide] = useState(true);
 
   // Testing / DB Reset state
   const [resetPanelOpen, setResetPanelOpen] = useState(false);
@@ -192,10 +193,6 @@ export function VocabWorkspace({
   const mfoStrandDone =
     dailyLog.mfoSentences.filter((s) => s.draftSentence.trim().length > 0)
       .length >= 1 || dailyLog.weekendWrittenDrillDone;
-  const fdStrandDone =
-    dailyLog.shadowingDone ||
-    dailyLog.monologue321Done ||
-    dailyLog.weekendVivaDone;
 
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 space-y-6">
@@ -220,7 +217,7 @@ export function VocabWorkspace({
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111111] tracking-tight mt-1">
-            53rd BCS Vocabulary, Sentences &amp; Fluency
+            53rd BCS Vocabulary, Note Khata &amp; Sentences (45m/day)
           </h1>
         </div>
 
@@ -261,8 +258,8 @@ export function VocabWorkspace({
             <CalendarClock className="w-3.5 h-3.5" />
             <span>
               {dailyLog.isWeekendSwap
-                ? "Weekend Written/Viva: ON"
-                : "Weekend Swap"}
+                ? "Weekend Written Drill: ON"
+                : "Weekend Written Drill"}
             </span>
           </button>
         </div>
@@ -292,30 +289,74 @@ export function VocabWorkspace({
         </section>
       )}
 
-      {/* 4-Strand 60-Min Progress Pills */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      {/* User-Friendly 45-Minute Flow Guide + Link to Module 03 Speaking */}
+      <section className="card-crisp bg-[#FFFDF0] p-4 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-mono font-extrabold uppercase text-[#111111]">
+              HOW YOUR 45-MINUTE DAILY ROUTINE WORKS (3 FOCUSED STEPS)
+            </span>
+            <Link
+              href="/bcs/speaking"
+              className="px-2.5 py-0.5 bg-[#ECFDF3] border border-[#16A34A] text-[10px] font-mono font-bold text-[#15803D] hover:bg-[#16A34A] hover:text-white transition-colors"
+            >
+              Speaking &amp; Viva moved to Module 03 (/bcs/speaking) →
+            </Link>
+          </div>
+          <button
+            type="button"
+            onClick={() => setShowFlowGuide((v) => !v)}
+            className="px-2.5 py-1 text-[11px] font-mono font-bold border border-[#111111] bg-white hover:bg-[#111111] hover:text-white cursor-pointer"
+          >
+            {showFlowGuide ? "Hide Guide" : "Show Guide"}
+          </button>
+        </div>
+
+        {showFlowGuide && (
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 text-xs font-bangla">
+            <div className="p-2.5 bg-white border border-[#111111]">
+              <strong className="text-[#15803D]">
+                Step 1 ({phase.minutesSplit.lfl}m) · Flashcards + Upload:
+              </strong>{" "}
+              Clear due FSRS-6 cards first, then add today&apos;s {phase.dailyNewWords} words via AI Generate &amp; Save.
+            </div>
+            <div className="p-2.5 bg-white border border-[#111111]">
+              <strong className="text-[#111111]">
+                Step 2 ({phase.minutesSplit.mfi}m) · Note Khata &amp; 14d+ Syn:
+              </strong>{" "}
+              Handwrite today&apos;s words &amp; collocations in your Note Khata and test unlocked 14d+ Syn/Ant below.
+            </div>
+            <div className="p-2.5 bg-white border border-[#111111]">
+              <strong className="text-[#111111]">
+                Step 3 ({phase.minutesSplit.mfo}m) · 4 BCS Sentences:
+              </strong>{" "}
+              Write 4 original Bangladesh sentences, check in Gemini chat, and handwrite each corrected line once.
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 3-Block 45-Min Progress Pills */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         {[
           {
-            label: `01 FSRS Reviews (${phase.minutesSplit.lfl}m)`,
+            label: `01 FSRS-6 Reviews (${phase.minutesSplit.lfl}m)`,
             done: srsStrandDone,
             sub: `${dailyLog.reviewsCompleted} revs · +${stats.todayAddedActive + stats.todayAddedReceptive}w`,
           },
           {
             label: `02 Note Khata & Syn (${phase.minutesSplit.mfi}m)`,
             done: mfiStrandDone,
-            sub: mfiStrandDone ? `Khata ✓ (${dailyLog.mfiMinutes || phase.minutesSplit.mfi}m)` : "Write & 14d+ Syn/Ant",
+            sub: mfiStrandDone
+              ? `Khata ✓ (${dailyLog.mfiMinutes || phase.minutesSplit.mfi}m)`
+              : "Write & 14d+ Syn/Ant",
           },
           {
-            label: `03 Sentences (${phase.minutesSplit.mfo}m)`,
+            label: `03 BCS Sentences (${phase.minutesSplit.mfo}m)`,
             done: mfoStrandDone,
             sub: `${
               dailyLog.mfoSentences.filter((s) => s.draftSentence.trim()).length
             } written`,
-          },
-          {
-            label: `04 Speak 3/2/1 (${phase.minutesSplit.fd}m)`,
-            done: fdStrandDone,
-            sub: dailyLog.shadowingDone ? "Shadow ✓" : "Shadow + Talk",
           },
         ].map((st) => (
           <div
@@ -345,7 +386,7 @@ export function VocabWorkspace({
       <nav className="flex flex-wrap gap-2 border-b-2 border-[#111111] pb-3">
         {(
           [
-            { key: "study", label: "01 • Daily 60m Study" },
+            { key: "study", label: "01 • Daily 45m Study" },
             {
               key: "vault",
               label: `02 • Note Khata Vault (${stats.totalNotes})`,

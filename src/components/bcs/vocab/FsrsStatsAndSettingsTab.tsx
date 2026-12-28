@@ -110,14 +110,15 @@ export function FsrsStatsAndSettingsTab({
 
         <div className="card-crisp bg-white p-4">
           <div className="text-[10px] font-mono uppercase text-[#52525B]">
-            SPOKEN FLUENCY
+            MATURE MEMORY (S ≥ 21D)
           </div>
           <div className="text-2xl font-extrabold font-mono text-[#111111] mt-1">
-            {(stats.totalSpeakingMinutes / 60).toFixed(1)}h
-            <span className="text-xs text-[#52525B]">/65.5h</span>
+            {stats.matureCardsCount}
+            <span className="text-xs text-[#52525B]"> mature</span>
           </div>
           <div className="text-[11px] font-mono text-[#52525B] mt-1">
-            {stats.totalReviewsAllTime} total FSRS-6 reviews
+            {stats.totalReviewsAllTime} FSRS-6 reviews · {stats.leechCount}{" "}
+            leeches
           </div>
         </div>
       </section>
@@ -133,6 +134,10 @@ export function FsrsStatsAndSettingsTab({
             {stats.leechCount}
           </span>
         </div>
+        <p className="text-[11px] text-[#52525B]">
+          Shows how many flashcards are scheduled each day over the next 2
+          weeks so you can spot spikes early.
+        </p>
 
         <div className="grid grid-cols-14 gap-1.5 items-end h-32 pt-4">
           {stats.forecast14Days.map((d) => {

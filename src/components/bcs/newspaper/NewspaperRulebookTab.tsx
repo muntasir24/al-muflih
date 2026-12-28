@@ -1,15 +1,18 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   AlertTriangle,
+  ArrowDown,
   BookOpenCheck,
   CalendarDays,
   Check,
   Copy,
+  MessageSquarePlus,
   NotebookPen,
-  ShieldCheck,
   Sparkles,
+  Workflow,
 } from "lucide-react";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import { GEMINI_NEON_SKILLS } from "@/lib/bcs/newspaper-prompts";
@@ -17,6 +20,150 @@ import {
   NEWSPAPER_PHASES,
   THEMATIC_TABS,
 } from "@/lib/bcs/newspaper-types";
+
+interface FlowStep {
+  num: string;
+  time: string;
+  tool: string;
+  titleEn: string;
+  titleBn: string;
+  descEn: string;
+  descBn: string;
+}
+
+interface FlowBlock {
+  blockTitleEn: string;
+  blockTitleBn: string;
+  durationEn: string;
+  headerBg: string;
+  steps: FlowStep[];
+}
+
+const DAILY_FLOW_BLOCKS: readonly FlowBlock[] = [
+  {
+    blockTitleEn: "BLOCK 1 • SMART TRIAGE & TOP-2 READING",
+    blockTitleBn: "ব্লক ১ • দ্রুত বাছাই ও সেরা ২টি আর্টিকেল পড়া",
+    durationEn: "MIN 0–30",
+    headerBg: "bg-[#16A34A] text-white",
+    steps: [
+      {
+        num: "01",
+        time: "0–5 min",
+        tool: "Gemini Chat 1 + Al-Muflih",
+        titleEn: "Triage the 70 MB PDF once, then paste into Al-Muflih",
+        titleBn: "৭০ MB PDF একবার Chat 1-এ দিয়ে উত্তরটি Al-Muflih-এ পেস্ট করুন",
+        descEn:
+          "In Al-Muflih Block 1, click 'Copy /bcs-news-triage Prompt'. Open a '+ New Chat' in gemini.google.com (Thread 1), attach your 70 MB PDF, and send. Copy Gemini's full reply -> click '1-Paste Neon Output' in Al-Muflih -> Import. Then CLOSE Chat 1.",
+        descBn:
+          "Al-Muflih-এর Block 1 থেকে 'Copy /bcs-news-triage Prompt' চাপুন। gemini.google.com-এ নতুন '+ New Chat' (Thread 1) খুলে ৭০ MB PDF সংযুক্ত করে পাঠান। উত্তরটি কপি করে Al-Muflih-এ '1-Paste Neon Output' দিয়ে সেভ করুন, তারপর Chat 1 বন্ধ করে দিন।",
+      },
+      {
+        num: "02",
+        time: "5–23 min",
+        tool: "PDF Viewer + Al-Muflih WPM",
+        titleEn: "Read ONLY #1 English Editorial in 3 Focused Passes",
+        titleBn: "কেবল #১ ইংরেজি সম্পাদকীয় ৩ ধাপে পড়ুন",
+        descEn:
+          "Open only that 1 chosen English article in your PDF reader. Pass 1 (5m): click 'Start WPM' and read straight through with ZERO dictionary, then 'Stop & Save WPM'. Pass 2 (8m): look up max 6–8 key words. Pass 3 (5m): mark 5 natural collocations + 2 mentor sentences.",
+        descBn:
+          "আপনার PDF রিডারে শুধু বাছাই করা #১ ইংরেজি আর্টিকেলটি খুলুন। Pass 1 (৫ মি): 'Start WPM' চেপে ডিকশনারি ছাড়া একবার পড়ুন ও WPM সেভ করুন। Pass 2 (৮ মি): সর্বোচ্চ ৬–৮টি কঠিন শব্দের অর্থ দেখুন। Pass 3 (৫ মি): ৫টি কলোকেশন ও ২টি চমৎকার বাক্য চিহ্নিত করুন।",
+      },
+      {
+        num: "03",
+        time: "23–30 min",
+        tool: "PDF Viewer",
+        titleEn: "Read #1 Bangla Policy Op-Ed",
+        titleBn: "#১ বাংলা কলামটি দ্রুত পড়ে নিন",
+        descEn:
+          "Read only the 1 selected Bangla editorial for Bangladesh policy terminology and clear local framing, then tick 'Read ✓' and 'Block 1 Done'. Ignore all remaining pages of the PDF!",
+        descBn:
+          "বাংলাদেশের নীতি বিশ্লেষণ ও পরিভাষার জন্য কেবল বাছাই করা #১ বাংলা কলামটি পড়ে 'Read ✓' ও 'Block 1 Done' টিক দিন। PDF-এর বাকি পৃষ্ঠা বাদ দিন!",
+      },
+    ],
+  },
+  {
+    blockTitleEn: "BLOCK 2 • COLLOCATIONS & B↔E TRANSLATION",
+    blockTitleBn: "ব্লক ২ • কলোকেশন ও বাংলা-ইংরেজি অনুবাদ",
+    durationEn: "MIN 30–60",
+    headerBg: "bg-[#111111] text-white",
+    steps: [
+      {
+        num: "04",
+        time: "30–36 min",
+        tool: "Notebook + Al-Muflih Vocab Bridge",
+        titleEn: "Review 5 Collocations & 2 Mentor Sentences",
+        titleBn: "৫টি কলোকেশন ও ২টি মডেল বাক্য দেখে নিন",
+        descEn:
+          "Look at the 5 collocations imported into Block 2. Click '+ Send to Vocab' on the 2–3 highest-utility phrases so they enter Module 01 Vocab FSRS-6 flashcards automatically.",
+        descBn:
+          "Block 2-এ আসা ৫টি কলোকেশন দেখুন। সবচেয়ে দরকারি ২–৩টির পাশে '+ Send to Vocab' ক্লিক করুন—এগুলো সরাসরি Module 01 Vocab FSRS-6 কার্ডে যোগ হবে।",
+      },
+      {
+        num: "05",
+        time: "36–42 min",
+        tool: "Pen & Paper + Gemini Chat 2 (No PDF!)",
+        titleEn: "Combine 2–3 Simple Sentences by Hand",
+        titleBn: "হাতে ২–৩টি জটিল বাক্য জুড়ে লিখুন",
+        descEn:
+          "Open a fresh empty '+ New Chat' in Gemini (Thread 2 — NEVER attach the PDF here!). Click 'Copy /bcs-sentence-builder Prompt' in Block 2, run it in Chat 2, and combine 2–3 short clauses on paper by hand.",
+        descBn:
+          "Gemini-তে একদম নতুন '+ New Chat' (Thread 2 — এখানে PDF দেবেন না!) খুলুন। Block 2 থেকে 'Copy /bcs-sentence-builder Prompt' কপি করে চালান এবং কাগজে হাতে ২–৩টি ছোট বাক্য জুড়ে বড় বাক্য লিখুন।",
+      },
+      {
+        num: "06",
+        time: "42–60 min",
+        tool: "Pen & Paper -> Gemini Chat 2",
+        titleEn: "12m Pen Translation + 6m AI Photo Check",
+        titleBn: "১২ মি হাতে অনুবাদ + ৬ মি ছবি তুলে AI ফিডব্যাক",
+        descEn:
+          "Click 'Start 12m Pen' and handwrite Bangla->English & English->Bangla excerpts on paper FIRST. Then snap a photo of your notebook page, upload to Thread 2 with 'Copy /bcs-translator-mentor', fix 2 hints yourself, and save your /25 score.",
+        descBn:
+          "'Start 12m Pen' চেপে আগে খাতায় নিজ হাতে বাংলা->ইংরেজি ও ইংরেজি->বাংলা অনুবাদ লিখুন। তারপর খাতার ছবি তুলে Thread 2-এ '/bcs-translator-mentor' দিয়ে হিন্টস দেখে নিজে ভুল শুধরে /২৫ নম্বর সেভ করুন।",
+      },
+    ],
+  },
+  {
+    blockTitleEn: "BLOCK 3 • HANDWRITTEN DRAFT & PHYSICAL 10-TAB KHATA",
+    blockTitleBn: "ব্লক ৩ • ফোন উল্টে হাতে লেখা ও ফিজিক্যাল ১০-ট্যাব খাতা",
+    durationEn: "MIN 60–90",
+    headerBg: "bg-[#111111] text-white",
+    steps: [
+      {
+        num: "07",
+        time: "60–78 min",
+        tool: "Pen & Paper (Phone Face Down!)",
+        titleEn: "3m 4-Line Blueprint + 15m Nonstop Handwritten Draft",
+        titleBn: "৩ মি কাঠামো + ১৫ মি ফোন উল্টে রেখে টানা হাতে লেখা",
+        descEn:
+          "Jot a 4-line plan (Thesis, 2 Points, Counter-point, Solution). Flip your phone face down, hit 'Start 15m Phone-Down', and handwrite nonstop using at least 3 of today's 5 collocations.",
+        descBn:
+          "কাগজে ৪ লাইনের প্ল্যান লিখুন। ফোন উল্টে রেখে 'Start 15m Phone-Down' চেপে আজকের ৫টি কলোকেশনের অন্তত ৩টি ব্যবহার করে টানা ১৫ মিনিট হাতে লিখুন।",
+      },
+      {
+        num: "08",
+        time: "78–85 min",
+        tool: "Camera -> Gemini Chat 2",
+        titleEn: "2-Pass Writing Check (Only 2 Weekly Grammar Targets)",
+        titleBn: "ছবি তুলে ২টি সাপ্তাহিক গ্রামার ভুল চেক",
+        descEn:
+          "Take a photo of your handwritten page -> send to Thread 2 with 'Copy /bcs-writing-coach'. It checks ONLY your 2 weekly auto grammar targets -> underline & self-correct -> get your /10 score + 2 upgraded topper sentences.",
+        descBn:
+          "হাতে লেখার ছবি তুলে Thread 2-এ 'Copy /bcs-writing-coach' দিন। এটি কেবল এই সপ্তাহের ২টি অটো গ্রামার ভুল দেখাবে—আপনি নিজে শুধরে নেওয়ার পর /১০ স্কোর ও ২টি উন্নত বাক্য দেবে।",
+      },
+      {
+        num: "09",
+        time: "85–90 min",
+        tool: "Physical 10-Tab Ring Binder",
+        titleEn: "Jot 1–2 Evergreen Laws/Facts + 'Why?' in Physical Khata",
+        titleBn: "ফিজিক্যাল ১০-ট্যাব খাতায় ১–২টি স্থায়ী তথ্য + 'কেন?' লিখুন",
+        descEn:
+          "Open the matching Tab (01–10) in your physical binder khata. In your own words, write ONLY 1–2 evergreen laws, Constitutional articles, or structural facts + 1 'Why / Impact?' line, then tick 'Physical 10-Tab Khata Updated ✓'.",
+        descBn:
+          "আপনার ফিজিক্যাল ১০-ট্যাব বাইন্ডারের সংশ্লিষ্ট ট্যাব খুলুন। নিজের ভাষায় কেবল ১–২টি স্থায়ী আইন, অনুচ্ছেদ বা তথ্য + ১টি 'কেন/প্রভাব' লাইন লিখুন এবং 'Physical 10-Tab Khata Updated ✓' টিক দিন।",
+      },
+    ],
+  },
+] as const;
 
 export function NewspaperRulebookTab() {
   const { lang, setLang } = useUiLanguage();
@@ -34,7 +181,7 @@ export function NewspaperRulebookTab() {
   }
 
   return (
-    <div className="space-y-5 font-bangla">
+    <div className="space-y-6 font-bangla">
       {/* Header & Purpose */}
       <section className="card-featured bg-white p-5 sm:p-6 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E4E4DF]">
@@ -42,8 +189,8 @@ export function NewspaperRulebookTab() {
             <BookOpenCheck className="w-5 h-5 text-[#16A34A] shrink-0" />
             <h2 className="text-lg sm:text-xl font-extrabold text-[#111111]">
               {isEn
-                ? "Simple 2-Hour (4×30m) Newspaper, Translation, Writing & Speaking Rulebook"
-                : "প্রতিদিন ২ ঘণ্টার (৪×৩০ মি) সহজ পত্রিকা, অনুবাদ, রচনা ও স্পিকিং রুলবুক"}
+                ? "Simple 90-Minute (3×30m) Newspaper & 2-Thread Rulebook"
+                : "প্রতিদিন ৯০ মিনিটের (৩×৩০ মি) সহজ পত্রিকা ও ২-থ্রেড রুলবুক"}
             </h2>
           </div>
 
@@ -76,29 +223,43 @@ export function NewspaperRulebookTab() {
         <p className="text-xs sm:text-sm text-[#52525B] leading-relaxed">
           {isEn ? (
             <>
-              <strong>Why 2 hours/day (4×30m) + Zero digital GK flashcards wins:</strong>{" "}
-              ~160–170 of 200 BCS Preliminary marks come from static basics
-              (Math, Bangla, English Grammar/Lit, Science, ICT, static BD/IA).
-              Trimming your daily newspaper session from 3h to{" "}
-              <strong>2 hours (4 × 30m)</strong> and dropping digital GK
-              flashcards saves{" "}
-              <strong>+1 full hour every day (+300 hours over 10 months)</strong>{" "}
-              for building your zero-basics subjects—while keeping 100% of
-              Paul Nation&apos;s Four Strands (Reading, Translation, Handwriting
-              &amp; Speaking) that govern{" "}
-              <strong>655 / 1,000 Written + Viva merit marks</strong>!
+              <strong>Why this 90-minute (3×30m) system works:</strong> Your daily
+              newspaper PDF (~39 pages) would take 5+ hours to read
+              cover-to-cover. By letting <strong>Gemini 4 Neon Pro</strong>{" "}
+              triage the PDF in 5 minutes and reading ONLY the{" "}
+              <strong>Top 1 English + Top 1 Bangla</strong> editorials, you
+              spend the rest of your 90 minutes on high-return{" "}
+              <strong>
+                B↔E translation, handwritten drafts, and physical 10-Tab Khata
+                notes
+              </strong>{" "}
+              — while your daily spoken fluency &amp; Viva practice now runs in{" "}
+              <Link
+                href="/bcs/speaking"
+                className="text-[#16A34A] font-bold underline"
+              >
+                Module 03 (/bcs/speaking)
+              </Link>
+              !
             </>
           ) : (
             <>
-              <strong>কেন প্রতিদিন ২ ঘণ্টা (৪×৩০ মি) এবং ডিজিটাল GK ফ্ল্যাশকার্ড বাদ দেওয়া সেরা সিদ্ধান্ত:</strong>{" "}
-              বিসিএস প্রিলিমিনারির ২০০ নম্বরের মধ্যে ১৬০–১৭০ নম্বরই আসে স্থায়ী
-              বেসিক বিষয় (গণিত, বাংলা, ইংরেজি ব্যাকরণ/সাহিত্য, বিজ্ঞান, ICT ও
-              স্থায়ী সাধারণ জ্ঞান) থেকে। তাই পত্রিকা সেশন ৩ ঘণ্টা থেকে কমিয়ে{" "}
-              <strong>২ ঘণ্টা (৪ × ৩০ মিনিট)</strong> করলে এবং ডিজিটাল GK কার্ড বাদ দিলে
-              আপনার প্রতিদিন <strong>পুরো ১ ঘণ্টা (+১০ মাসে ৩০০ ঘণ্টা)</strong>{" "}
-              বাঁচবে গণিত ও বেসিক শক্ত করার জন্য—অথচ লিখিত ও ভাইভার{" "}
-              <strong>৬৫৫ নম্বরের</strong> জন্য দরকারি পড়া, অনুবাদ, হাতে লেখা ও
-              স্পিকিং ১০০% অক্ষুণ্ণ থাকবে!
+              <strong>কেন এই ৯০ মিনিটের (৩×৩০ মি) রুটিনটি কার্যকর:</strong>{" "}
+              প্রতিদিনের পত্রিকা PDF পুরোটা পড়তে গেলে ৫ ঘণ্টার বেশি লাগে।{" "}
+              <strong>Gemini 4 Neon Pro</strong> দিয়ে ৫ মিনিটে বাছাই করে কেবল{" "}
+              <strong>সেরা ১টি ইংরেজি + সেরা ১টি বাংলা</strong> আর্টিকেল পড়লে
+              বাকি পুরো সময় আপনি{" "}
+              <strong>
+                অনুবাদ, হাতে লেখা ও ফিজিক্যাল ১০-ট্যাব খাতায়
+              </strong>{" "}
+              দিতে পারবেন — আর ইংরেজি স্পিকিং ও ভাইভা প্র্যাকটিস চলবে আলাদা{" "}
+              <Link
+                href="/bcs/speaking"
+                className="text-[#16A34A] font-bold underline"
+              >
+                Module 03 (/bcs/speaking)
+              </Link>
+              -এ!
             </>
           )}
         </p>
@@ -131,118 +292,236 @@ export function NewspaperRulebookTab() {
         </div>
       </section>
 
-      {/* SECTION 01: The 2-Thread Gemini 4 Neon Pro Protocol (Zero NotebookLM) */}
-      <section className="card-crisp bg-white p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <Sparkles className="w-4 h-4 text-[#16A34A]" />
+      {/* SECTION 01: What Is a "Thread" in Gemini & How to Use 2 Chats */}
+      <section className="card-crisp bg-white p-5 space-y-4">
+        <div className="flex items-center gap-2 pb-2 border-b border-[#E4E4DF]">
+          <MessageSquarePlus className="w-4 h-4 text-[#16A34A]" />
           <h3 className="text-sm font-mono font-extrabold uppercase text-[#111111]">
             01 •{" "}
             {isEn
-              ? "Your Simple 3-Part Stack (No NotebookLM & Zero 70 MB PDF Upload to Al-Muflih!)"
-              : "সহজ ৩-ধাপের ওয়ার্কফ্লো (NotebookLM ছাড়াই শুধু Gemini 4 Neon + খাতা + Al-Muflih)"}
+              ? 'What Is a "Thread" in Gemini? (Plain Guide + Why 2 Separate Chats)'
+              : 'Gemini-তে "Thread" কী? (সহজ ব্যাখ্যা ও কেন প্রতিদিন ২টি আলাদা Chat খুলবেন)'}
           </h3>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs leading-relaxed">
-          <div className="p-3.5 bg-[#ECFDF3]/55 border border-[#16A34A] space-y-1">
+        {/* Plain Definition + Why 2 Chats */}
+        <div className="p-3.5 bg-[#FFFDF0] border-2 border-[#111111] space-y-2 text-xs leading-relaxed">
+          <div>
+            <strong className="text-[#111111]">
+              {isEn ? 'What is a "Thread"?' : '"Thread" বা থ্রেড মানে কী?'}
+            </strong>{" "}
+            {isEn ? (
+              <>
+                In <code className="font-mono font-bold">gemini.google.com</code>,
+                one <strong>Thread simply means one Chat conversation</strong>{" "}
+                (what you start when you click{" "}
+                <strong>&ldquo;+ New Chat&rdquo;</strong> in the top-left
+                sidebar).
+              </>
+            ) : (
+              <>
+                <code className="font-mono font-bold">gemini.google.com</code>-এ
+                একটি <strong>Thread মানে হলো মাত্র একটি আলাদা Chat</strong>{" "}
+                (বাম পাশের কোনায় <strong>&ldquo;+ New Chat&rdquo;</strong>{" "}
+                চাপলে যে নতুন চ্যাট খোলে)।
+              </>
+            )}
+          </div>
+          <div className="text-[#52525B]">
+            <strong className="text-[#B91C1C]">
+              {isEn
+                ? "Why use 2 separate Chats every day instead of 1?"
+                : "একটি Chat-এ সব না করে প্রতিদিন ২টি আলাদা Chat কেন?"}
+            </strong>{" "}
+            {isEn
+              ? "Your newspaper PDF is ~70 MB (~36,000 words). If you ask translation/writing questions inside the SAME chat where you uploaded the 70 MB PDF, Gemini re-reads all 70 MB every single reply — making it slow and burning your Gemini Pro daily quota fast. Keeping Thread 1 only for PDF triage and Thread 2 empty (zero PDF) keeps every reply instant!"
+              : "আপনার পত্রিকার PDF প্রায় ৭০ MB (~৩৬,০০০ শব্দ)। যে Chat-এ ৭০ MB PDF আপলোড করেছেন, সেখানেই অনুবাদ ও রচনা লিখলে প্রতিবার উত্তর দেওয়ার সময় Gemini-কে পুরো ৭০ MB আবার পড়তে হয়—ফলে উত্তর ধীর হয় এবং আপনার Pro লিমিট দ্রুত শেষ হয়ে যায়। তাই Thread 1 শুধু PDF বাছাইয়ে এবং Thread 2 সম্পূর্ণ ফাঁকা (PDF ছাড়া) রাখলে প্র্যাকটিস সুপার ফাস্ট হবে!"}
+          </div>
+        </div>
+
+        {/* 2 Clear Chat Cards */}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs leading-relaxed">
+          <div className="p-3.5 bg-[#ECFDF3]/55 border-2 border-[#16A34A] space-y-1.5">
+            <div className="text-[10px] font-mono font-bold text-[#15803D]">
+              CHAT 1 • 5 MIN ONLY
+            </div>
             <div className="font-extrabold text-[#111111]">
-              1. Gemini Neon Thread 1 (Triage)
+              {isEn
+                ? "Thread 1 = PDF Triage Chat"
+                : "Thread 1 = শুধু PDF বাছাইয়ের Chat"}
             </div>
             <p className="text-[#52525B]">
               {isEn
-                ? "Attach your ~70 MB PDF once -> run /bcs-news-triage -> copy output & 1-paste into Al-Muflih. Close Thread 1 so you never re-send 70 MB PDF tokens!"
-                : "প্রতিদিন শুধু ১ বার Thread 1-এ ৭০ MB PDF দিয়ে /bcs-news-triage চালান -> উত্তরটি কপি করে Al-Muflih-এ ১ ক্লিকে পেস্ট করুন। এরপর নতুন থ্রেডে যান।"}
+                ? "1) Click '+ New Chat'. 2) Attach your 70 MB PDF once. 3) Paste '/bcs-news-triage' from Al-Muflih. 4) Copy reply -> 1-paste into Al-Muflih Block 1. 5) Close this chat and NEVER send another message inside it today."
+                : "১) '+ New Chat' খুলুন। ২) ৭০ MB PDF আপলোড করুন। ৩) Al-Muflih থেকে '/bcs-news-triage' পেস্ট করুন। ৪) উত্তর কপি করে Block 1-এ পেস্ট করুন। ৫) এই Chat-টি বন্ধ করুন—আজ এখানে আর কোনো মেসেজ দেবেন না।"}
             </p>
           </div>
 
-          <div className="p-3.5 bg-[#FBFBF8] border border-[#111111] space-y-1">
+          <div className="p-3.5 bg-[#FBFBF8] border-2 border-[#111111] space-y-1.5">
+            <div className="text-[10px] font-mono font-bold text-[#111111]">
+              CHAT 2 • ZERO PDF ATTACHED
+            </div>
             <div className="font-extrabold text-[#111111]">
-              2. Gemini Neon Thread 2 + Physical Khata
+              {isEn
+                ? "Thread 2 = Daily Coaching Chat"
+                : "Thread 2 = প্রতিদিন শেখার ও ফিডব্যাকের Chat"}
             </div>
             <p className="text-[#52525B]">
               {isEn
-                ? "Write 12m translations & 15m drafts on PAPER first (phone face down). Snap a photo to Thread 2 for 2-pass hints, and jot 1 evergreen fact in your 10-Tab Khata!"
-                : "ফোন উল্টে রেখে আগে খাতায় ১২ মি অনুবাদ ও ১৫ মি লেখা শেষ করুন। তারপর ছবি Thread 2-এ দিয়ে হিন্টস নিন এবং ১০-ট্যাব খাতায় ১টি স্থায়ী তথ্য লিখুন!"}
-            </p>
-          </div>
-
-          <div className="p-3.5 bg-[#FBFBF8] border border-[#111111] space-y-1">
-            <div className="font-extrabold text-[#111111]">
-              3. Al-Muflih + Gemini Live Voice
-            </div>
-            <p className="text-[#52525B]">
-              {isEn
-                ? "Al-Muflih runs your 4×30m timers, sends best collocations to Module 01 Vocab FSRS-6, and tracks WPM & Zero-AI monthly scores while Gemini Live drills 3/2/1 + Viva."
-                : "Al-Muflih আপনার ৪×৩০ মিনিটের টাইমার, Vocab FSRS-6 ব্রিজ ও মাসিক Zero-AI স্কোরকার্ড রাখবে; আর Gemini Live-এ প্রতিদিন স্পিকিং ও ভাইভা প্র্যাকটিস করবেন!"}
+                ? "1) Click '+ New Chat' again (NO PDF!). 2) Use this clean chat for all 3 coaching steps: /bcs-sentence-builder (Min 36), photo of your handwritten translation + /bcs-translator-mentor (Min 54), and photo of your 15m draft + /bcs-writing-coach (Min 78)."
+                : "১) আবার নতুন '+ New Chat' খুলুন (এখানে কোনো PDF দেবেন না!)। ২) এই একটি পরিষ্কার Chat-এই ৩টি কাজ করবেন: /bcs-sentence-builder, খাতার অনুবাদের ছবি + /bcs-translator-mentor, এবং ১৫ মি লেখার ছবি + /bcs-writing-coach।"}
             </p>
           </div>
         </div>
+
+        {/* First-Time 5-Min Setup (Do Once) */}
+        <div className="p-3.5 bg-[#ECFDF3]/40 border border-[#16A34A] text-xs space-y-1.5">
+          <div className="font-mono font-extrabold uppercase text-[11px] text-[#15803D] flex items-center gap-1.5">
+            <Sparkles className="w-3.5 h-3.5" />
+            <span>
+              {isEn
+                ? "First-Time 5-Minute Setup (Save These 4 Skills Once)"
+                : "প্রথম দিনের ৫ মিনিটের সেটআপ (৪টি স্কিল জীবনে মাত্র ১ বার সেভ করবেন)"}
+            </span>
+          </div>
+          <p className="text-[#111111] leading-relaxed">
+            {isEn ? (
+              <>
+                Open{" "}
+                <code className="font-mono font-bold">gemini.google.com</code> →{" "}
+                <strong>Customize → Skills → Create manually</strong>, then copy
+                and save each of the 4 skills from{" "}
+                <strong>Section 05</strong> below. After that, typing{" "}
+                <code className="font-mono font-bold">/bcs-</code> in any
+                Gemini chat shows your custom tutor commands automatically!
+              </>
+            ) : (
+              <>
+                <code className="font-mono font-bold">gemini.google.com</code>{" "}
+                খুলে <strong>Customize → Skills → Create manually</strong>-তে
+                যান, তারপর নিচের <strong>Section 05</strong> থেকে ৪টি স্কিল
+                কপি করে সেভ করে রাখুন। এরপর যেকোনো নতুন Chat-এ{" "}
+                <code className="font-mono font-bold">/bcs-</code> লিখলেই
+                আপনার কাস্টম টিউটরগুলো চলে আসবে!
+              </>
+            )}
+          </p>
+        </div>
       </section>
 
-      {/* SECTION 02: 4x30m Daily Schedule & 10-Tab Physical Khata */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <section className="card-crisp bg-white p-5 space-y-2.5 text-xs leading-relaxed">
+      {/* SECTION 02: Visual Step-by-Step 2-Hour Flowchart (00:00 -> 02:00) */}
+      <section className="card-crisp bg-white p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E4E4DF]">
           <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#16A34A]" />
-            <h3 className="text-sm font-mono font-extrabold uppercase">
-              02 • {isEn ? "4 × 30m Daily Clock (2 Hours)" : "প্রতিদিনের ৪ × ৩০ মিনিট রুটিন (২ ঘণ্টা)"}
-            </h3>
-          </div>
-          <div className="space-y-2">
-            <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
-              <strong>Min 0–30 (Input):</strong> 5m Neon Triage → 18m 3-Pass
-              English Anchor Read (5m straight WPM + 8m lookups + 5m collocation
-              hunt) → 7m Bangla Policy Op-Ed.
-            </div>
-            <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
-              <strong>Min 30–60 (Language):</strong> 6m 5 Bilingual Collocations
-              + 2 Mentor Sentences → 6m Handwritten Sentence Combining → 12m Pen
-              Translation + 6m <code>/bcs-translator-mentor</code>.
-            </div>
-            <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
-              <strong>Min 60–90 (Output &amp; Khata):</strong> 3m 4-line
-              outline → 15m Phone-Down draft → 7m{" "}
-              <code>/bcs-writing-coach</code> (2 weekly errors only) → 5m
-              Physical 10-Tab Khata (1–2 evergreen facts + &ldquo;Why?&rdquo;).
-            </div>
-            <div className="p-2.5 bg-[#ECFDF3] border border-[#16A34A]">
-              <strong>Min 90–120 (Speaking &amp; Viva):</strong> 8m 5-Pass
-              Shadowing (BBC/VOA) → 14m 3/2/1 (4/3/2 in Month 5+) + 2m +AE in
-              Gemini Live → 8m 3 Viva Q&amp;As.
-            </div>
-          </div>
-        </section>
-
-        <section className="card-crisp bg-white p-5 space-y-2.5 text-xs leading-relaxed">
-          <div className="flex items-center gap-2">
-            <NotebookPen className="w-4 h-4 text-[#16A34A]" />
-            <h3 className="text-sm font-mono font-extrabold uppercase">
-              03 •{" "}
+            <Workflow className="w-4 h-4 text-[#16A34A]" />
+            <h3 className="text-sm font-mono font-extrabold uppercase text-[#111111]">
+              02 •{" "}
               {isEn
-                ? "Physical 10-Tab Thematic Binder Khata"
-                : "ফিজিক্যাল ১০-ট্যাব থিম্যাটিক খাতার সূচি"}
+                ? "Visual Step-by-Step 90-Minute Flowchart (Follow Top to Bottom)"
+                : "ছবি/ফ্লোচার্ট আকারে ৯০ মিনিটের ৯টি সহজ ধাপ (উপর থেকে নিচে অনুসরণ করুন)"}
             </h3>
           </div>
-          <p className="text-[#52525B]">
-            {isEn
-              ? "Never write notes date-by-date. Divide one physical ring binder into these 10 permanent tabs (Months 1–6: 1–2 evergreen laws/articles; Months 7–10: fresh Budget/Survey stats):"
-              : "তারিখ অনুযায়ী খাতা লিখবেন না। একটি ফিজিক্যাল বাইন্ডার খাতাকে নিচের ১০টি স্থায়ী ট্যাবে ভাগ করুন (মাস ১–৬: কেবল স্থায়ী আইন/অনুচ্ছেদ; মাস ৭–১০: বাজেট ও সমীক্ষার তাজা তথ্য):"}
-          </p>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
-            {THEMATIC_TABS.map((t) => (
+          <span className="text-[10px] font-mono font-bold px-2 py-0.5 bg-[#111111] text-[#FACC15]">
+            TOTAL: 90 MIN (3 × 30M)
+          </span>
+        </div>
+
+        <div className="space-y-4">
+          {DAILY_FLOW_BLOCKS.map((block, bIdx) => (
+            <div
+              key={block.durationEn}
+              className="border-2 border-[#111111] bg-[#FBFBF8] overflow-hidden"
+            >
               <div
-                key={t.id}
-                className="px-2.5 py-1.5 bg-[#FBFBF8] border border-[#E4E4DF]"
+                className={`${block.headerBg} px-4 py-2 border-b-2 border-[#111111] flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-extrabold`}
               >
-                <strong className="font-mono">{t.shortEn}:</strong>{" "}
-                <span className="text-[#52525B]">
-                  {isEn ? t.labelEn : t.labelBn}
+                <span>
+                  {isEn ? block.blockTitleEn : block.blockTitleBn}
+                </span>
+                <span className="px-2 py-0.5 bg-white text-[#111111] text-[10px]">
+                  {block.durationEn}
                 </span>
               </div>
-            ))}
-          </div>
-        </section>
-      </div>
+
+              <div className="p-3.5 sm:p-4 space-y-1.5">
+                {block.steps.map((step, sIdx) => {
+                  const isLastStepOverall =
+                    bIdx === DAILY_FLOW_BLOCKS.length - 1 &&
+                    sIdx === block.steps.length - 1;
+                  return (
+                    <div key={step.num}>
+                      <div className="p-3 bg-white border border-[#111111] flex flex-col sm:flex-row sm:items-start gap-3">
+                        <div className="flex sm:flex-col items-center sm:items-start gap-2 sm:gap-1 shrink-0 sm:w-32">
+                          <span className="px-2 py-0.5 bg-[#16A34A] text-white font-mono font-extrabold text-xs">
+                            STEP {step.num}
+                          </span>
+                          <span className="font-mono text-[11px] font-bold text-[#111111]">
+                            {step.time}
+                          </span>
+                        </div>
+
+                        <div className="flex-1 space-y-1 text-xs">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="font-extrabold text-[#111111] text-sm">
+                              {isEn ? step.titleEn : step.titleBn}
+                            </span>
+                            <span className="px-2 py-0.5 bg-[#FFFDF0] border border-[#111111] text-[10px] font-mono font-bold text-[#111111]">
+                              {step.tool}
+                            </span>
+                          </div>
+                          <p className="text-[#52525B] leading-relaxed">
+                            {isEn ? step.descEn : step.descBn}
+                          </p>
+                        </div>
+                      </div>
+
+                      {!isLastStepOverall &&
+                        sIdx < block.steps.length - 1 && (
+                          <div className="flex justify-center py-0.5">
+                            <ArrowDown className="w-4 h-4 text-[#16A34A]" />
+                          </div>
+                        )}
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* SECTION 03: Physical 10-Tab Thematic Binder Khata */}
+      <section className="card-crisp bg-white p-5 space-y-2.5 text-xs leading-relaxed">
+        <div className="flex items-center gap-2">
+          <NotebookPen className="w-4 h-4 text-[#16A34A]" />
+          <h3 className="text-sm font-mono font-extrabold uppercase">
+            03 •{" "}
+            {isEn
+              ? "Physical 10-Tab Thematic Binder Khata"
+              : "ফিজিক্যাল ১০-ট্যাব থিম্যাটিক খাতার সূচি"}
+          </h3>
+        </div>
+        <p className="text-[#52525B]">
+          {isEn
+            ? "Never write notes date-by-date. Divide one physical ring binder into these 10 permanent tabs (Months 1–6: 1–2 evergreen laws/articles; Months 7–10: fresh Budget/Survey stats):"
+            : "তারিখ অনুযায়ী খাতা লিখবেন না। একটি ফিজিক্যাল বাইন্ডার খাতাকে নিচের ১০টি স্থায়ী ট্যাবে ভাগ করুন (মাস ১–৬: কেবল স্থায়ী আইন/অনুচ্ছেদ; মাস ৭–১০: বাজেট ও সমীক্ষার তাজা তথ্য):"}
+        </p>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 text-[11px]">
+          {THEMATIC_TABS.map((t) => (
+            <div
+              key={t.id}
+              className="px-2.5 py-2 bg-[#FBFBF8] border border-[#E4E4DF]"
+            >
+              <div className="font-mono font-bold text-[#111111]">
+                {t.shortEn}
+              </div>
+              <div className="text-[#52525B] mt-0.5">
+                {isEn ? t.labelEn : t.labelBn}
+              </div>
+            </div>
+          ))}
+        </div>
+      </section>
 
       {/* SECTION 04: 10-Month 4-Phase Roadmap */}
       <section className="card-crisp bg-white p-5 space-y-3 overflow-x-auto">

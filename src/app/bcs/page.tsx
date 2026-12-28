@@ -4,38 +4,40 @@ import {
   BookOpen,
   GraduationCap,
   Layers,
+  Mic,
   Newspaper,
   Sparkles,
 } from "lucide-react";
 import { getOwnerWithSettings } from "@/lib/auth/owner";
 import { loadBcsHubSummary } from "@/lib/bcs/vocab-server";
 import { loadBcsNewspaperHubSummary } from "@/lib/bcs/newspaper-server";
+import { loadBcsSpeakingHubSummary } from "@/lib/bcs/speaking-server";
 
 export const dynamic = "force-dynamic";
 
 const UPCOMING_MODULES = [
   {
-    code: "03",
+    code: "04",
     title: "English Grammar & Literature",
     subtitle: "30 Preli + 30 Written Grammar + Literature",
   },
   {
-    code: "04",
+    code: "05",
     title: "Bangla Language & Literature",
     subtitle: "35 Preli + 200 Written",
   },
   {
-    code: "05",
+    code: "06",
     title: "Bangladesh & International Affairs",
     subtitle: "50 Preli + 300 Written",
   },
   {
-    code: "06",
+    code: "07",
     title: "Mathematical Reasoning & Mental Ability",
     subtitle: "30 Preli + 100 Written",
   },
   {
-    code: "07",
+    code: "08",
     title: "General Science, ICT & Ethics",
     subtitle: "40 Preli + 100 Written",
   },
@@ -43,13 +45,18 @@ const UPCOMING_MODULES = [
 
 export default async function BcsHubPage() {
   const { owner, settings } = await getOwnerWithSettings();
-  const [summary, newsSummary] = await Promise.all([
+  const [summary, newsSummary, speakingSummary] = await Promise.all([
     loadBcsHubSummary(
       owner.userId,
       settings.timezone,
       settings.dayCutoffHour
     ),
     loadBcsNewspaperHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsSpeakingHubSummary(
       owner.userId,
       settings.timezone,
       settings.dayCutoffHour
@@ -91,7 +98,7 @@ export default async function BcsHubPage() {
         <div className="bg-[#16A34A] text-white px-5 py-2.5 border-b-2 border-[#111111] flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold">
           <span className="inline-flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5" />
-            MODULE 01 • ACTIVE (1 HOUR / DAY • FSRS-6 + 4 STRANDS)
+            MODULE 01 • ACTIVE (45 MIN / DAY • FSRS-6 + 3 STRANDS)
           </span>
           <span>{campaign.phase.monthsLabel.toUpperCase()}</span>
         </div>
@@ -100,12 +107,12 @@ export default async function BcsHubPage() {
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
               <h2 className="text-xl font-extrabold text-[#111111]">
-                English Vocabulary, Sentence Building &amp; Fluency
+                English Vocabulary &amp; Sentence Building
               </h2>
               <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl">
                 Upload your daily Note Khata words, review on Anki-parity FSRS-6
-                (87% retention), strengthen Note Khata &amp; 14d+ Syn/Ant, write
-                original Bangladesh sentences, and practice 3/2/1 speaking.
+                (87% retention), strengthen Note Khata &amp; 14d+ Syn/Ant, and
+                write original Bangladesh sentences. Speaking moved to Module 03.
               </p>
             </div>
 
@@ -114,7 +121,7 @@ export default async function BcsHubPage() {
                 href="/bcs/vocab"
                 className="btn-primary px-6 py-2.5 text-xs sm:text-sm"
               >
-                <span>Open Today&apos;s 1h Workspace</span>
+                <span>Open Today&apos;s 45m Workspace</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
@@ -143,7 +150,7 @@ export default async function BcsHubPage() {
             <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
               <div className="text-[10px] text-[#52525B]">TODAY&apos;S STRANDS</div>
               <div className="text-xl font-extrabold text-[#111111] mt-0.5">
-                {summary.strandsDone}/4
+                {summary.strandsDone}/{summary.strandsTotal}
               </div>
             </div>
             <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
@@ -156,12 +163,12 @@ export default async function BcsHubPage() {
         </div>
       </section>
 
-      {/* Active Module 02: 2-Hour Newspaper, Translation, Writing & Speaking */}
+      {/* Active Module 02: 90-Minute Newspaper, Translation & Writing */}
       <section className="card-crisp bg-white overflow-hidden">
         <div className="bg-[#111111] text-white px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold">
           <span className="inline-flex items-center gap-1.5">
             <Newspaper className="w-3.5 h-3.5 text-[#4ADE80]" />
-            MODULE 02 • ACTIVE (2 HOURS / DAY • 4×30M + GEMINI 4 NEON)
+            MODULE 02 • ACTIVE (90 MIN / DAY • 3×30M + GEMINI 4 NEON)
           </span>
           <span className="text-[#FACC15]">
             {newsSummary.campaign.phase.shortTitle.toUpperCase()}
@@ -172,15 +179,14 @@ export default async function BcsHubPage() {
           <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
             <div>
               <h2 className="text-xl font-extrabold text-[#111111]">
-                2-Hour Newspaper Triage, B↔E Translation, Freehand Writing &amp;
-                Speaking
+                90-Minute Newspaper Triage, B↔E Translation &amp; Freehand
+                Writing
               </h2>
               <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl">
                 Triage 70 MB daily clippings in Gemini 4 Neon, read ONLY the
-                Top-2 editorials, handwrite 12m translations &amp; 15m drafts
-                with 2-pass Neon feedback, jot 1 evergreen fact in your physical
-                10-Tab Khata, and speak in Gemini Live—saving +1h/day for Math
-                &amp; basics.
+                Top-2 editorials, handwrite translations &amp; 15m drafts with
+                2-pass Neon feedback, and jot 1 evergreen fact in your physical
+                10-Tab Khata. Speaking moved to Module 03.
               </p>
             </div>
 
@@ -189,7 +195,7 @@ export default async function BcsHubPage() {
                 href="/bcs/newspaper"
                 className="btn-primary px-6 py-2.5 text-xs sm:text-sm"
               >
-                <span>Open 2h Newspaper Cockpit</span>
+                <span>Open 90m Newspaper Cockpit</span>
                 <ArrowRight className="w-4 h-4" />
               </Link>
               <Link
@@ -231,6 +237,83 @@ export default async function BcsHubPage() {
               <div className="text-[10px] text-[#52525B]">LATEST SPEED</div>
               <div className="text-xl font-extrabold text-[#111111] mt-0.5">
                 {newsSummary.latestWpm ? `${newsSummary.latestWpm} wpm` : "—"}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Active Module 03: English Speaking & BCS Viva (25-30m/day) */}
+      <section className="card-crisp bg-white overflow-hidden">
+        <div className="bg-[#16A34A] text-white px-5 py-2.5 border-b-2 border-[#111111] flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold">
+          <span className="inline-flex items-center gap-1.5">
+            <Mic className="w-3.5 h-3.5" />
+            MODULE 03 • ACTIVE (25–30 MIN / DAY • INTROVERT VIVA SYSTEM)
+          </span>
+          <span>{speakingSummary.campaign.phase.shortTitle.toUpperCase()}</span>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-extrabold text-[#111111]">
+                English Speaking &amp; BCS Viva (Gemini Live + Neon 1-Pass
+                Repair)
+              </h2>
+              <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl">
+                Built specifically for introverts with 25–30m/day: 3m calming
+                prime + 7m 3/2/1 fluency drills + 12m Gemini Live voice roleplay
+                + 8m Neon 1-Pass self-repair, STAR Viva Vault, and Monthly
+                Comfort Ladder (Rung 1 to 5).
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              <Link
+                href="/bcs/speaking"
+                className="btn-primary px-6 py-2.5 text-xs sm:text-sm"
+              >
+                <span>Open 30m Speaking Cockpit</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/bcs/speaking?tab=vault"
+                className="btn-secondary px-4 py-2.5 text-xs"
+              >
+                Viva Profile &amp; Vault
+              </Link>
+              <Link
+                href="/bcs/speaking?tab=rulebook"
+                className="btn-outline-ink px-4 py-2.5 text-xs"
+              >
+                Introvert Rulebook
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">TODAY&apos;S BLOCKS</div>
+              <div className="text-xl font-extrabold text-[#16A34A] mt-0.5">
+                {speakingSummary.blocksDone}/{speakingSummary.blocksTotal}
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">DUE ERROR CARDS</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {speakingSummary.dueErrorsCount}
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">COMFORT RUNG</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                Rung {speakingSummary.comfortRung}/5
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">STAR VIVA VAULT</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {speakingSummary.starStoriesCompleted}/15
               </div>
             </div>
           </div>

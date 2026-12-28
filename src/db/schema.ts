@@ -172,6 +172,13 @@ export const userSettings = pgTable("user_settings", {
   >(),
   ramadanMode: boolean("ramadan_mode").notNull().default(false),
   uiLanguage: text("ui_language").notNull().default("en"),
+  bcsVivaProfile: jsonb("bcs_viva_profile").$type<{
+    honorsSubject?: string;
+    degreeTitle?: string;
+    homeDistrict?: string;
+    firstCadre?: string;
+    secondCadre?: string;
+  }>(),
   telegramChatId: text("telegram_chat_id"),
   telegramLinkToken: text("telegram_link_token"),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
@@ -740,6 +747,187 @@ export const bcsNewspaperMonthlyAudits = pgTable(
     uniqueIndex("bcs_news_monthly_user_month_uidx").on(
       table.userId,
       table.auditMonth
+    ),
+  ]
+);
+
+// ============================================================================
+// 5. 53RD BCS ENGLISH SPEAKING & INTROVERT VIVA ENGINE (25-30 MIN/DAY)
+// ============================================================================
+
+export const bcsSpeakingDailyLogs = pgTable(
+  "bcs_speaking_daily_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    sessionMode: text("session_mode").notNull().default("weekday_30m"),
+    comfortRung: integer("comfort_rung").notNull().default(1),
+    vivaDomain: text("viva_domain")
+      .notNull()
+      .default("constitution_liberation"),
+    topicTitle: text("topic_title"),
+    threeBulletCues: jsonb("three_bullet_cues")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+
+    // Block 0 (Min 0-3): Spaced Error & Rescue Frame Warm-Up
+    spacedErrorsReviewed: integer("spaced_errors_reviewed").notNull().default(0),
+    rescueFrameId: text("rescue_frame_id"),
+    warmupDone: boolean("warmup_done").notNull().default(false),
+
+    // Block 1 (Min 3-7): Capped Prosodic Shadowing (4-5 passes max)
+    shadowingSource: text("shadowing_source").notNull().default("bbc_news"),
+    shadowingPasses: integer("shadowing_passes").notNull().default(0),
+    shadowingSecs: integer("shadowing_secs").notNull().default(0),
+    shadowingDone: boolean("shadowing_done").notNull().default(false),
+
+    // Block 2 (Min 7-22): Engine A Active Voice (Gemini Live / AI Studio Live)
+    engineSurface: text("engine_surface")
+      .notNull()
+      .default("gemini_live_mobile"),
+    monologue321Done: boolean("monologue_321_done").notNull().default(false),
+    liveVivaQaDone: boolean("live_viva_qa_done").notNull().default(false),
+    webcamPostureActive: boolean("webcam_posture_active")
+      .notNull()
+      .default(false),
+    banglaSwitchHandled: boolean("bangla_switch_handled")
+      .notNull()
+      .default(false),
+    standingImpromptu60sDone: boolean("standing_impromptu_60s_done")
+      .notNull()
+      .default(false),
+    speakingDurationSecs: integer("speaking_duration_secs").notNull().default(0),
+    speakingDone: boolean("speaking_done").notNull().default(false),
+
+    // Block 3 (Min 22-28): Engine B 1-Pass Self-Repair Audit & 3x Motor Repair
+    neonAuditDone: boolean("neon_audit_done").notNull().default(false),
+    spokenRepairs3xDone: boolean("spoken_repairs_3x_done")
+      .notNull()
+      .default(false),
+    vivaSubstanceNote: text("viva_substance_note"),
+
+    // Day 6 Raw-Audio Prosody & Intelligibility Lab
+    rawAudioUploadedDone: boolean("raw_audio_uploaded_done")
+      .notNull()
+      .default(false),
+    prosodyStressNotes: text("prosody_stress_notes"),
+    asrMismatchCheckDone: boolean("asr_mismatch_check_done")
+      .notNull()
+      .default(false),
+
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_speaking_daily_user_date_uidx").on(
+      table.userId,
+      table.logDate
+    ),
+  ]
+);
+
+export const bcsSpeakingErrorItems = pgTable(
+  "bcs_speaking_error_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    createdLogDate: text("created_log_date").notNull(),
+    errorCategory: text("error_category").notNull().default("sva_3rd_person"),
+    originalSlip: text("original_slip").notNull(),
+    selfRepairHint: text("self_repair_hint"),
+    officerUpgrade: text("officer_upgrade").notNull(),
+    whyReason: text("why_reason"),
+    intervalStage: integer("interval_stage").notNull().default(0),
+    nextDueLogDate: text("next_due_log_date").notNull(),
+    timesSpoken3x: integer("times_spoken_3x").notNull().default(0),
+    isMastered: boolean("is_mastered").notNull().default(false),
+    lastPracticedDate: text("last_practiced_date"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("bcs_speaking_errors_due_idx").on(
+      table.userId,
+      table.isMastered,
+      table.nextDueLogDate
+    ),
+  ]
+);
+
+export const bcsSpeakingVivaScripts = pgTable(
+  "bcs_speaking_viva_scripts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    scriptKind: text("script_kind").notNull(),
+    slotCode: text("slot_code").notNull(),
+    competencyCategory: text("competency_category").notNull(),
+    title: text("title").notNull(),
+    cueSituation: text("cue_situation"),
+    cueTask: text("cue_task"),
+    cueActions: text("cue_actions"),
+    cueResult: text("cue_result"),
+    rehearsedCount: integer("rehearsed_count").notNull().default(0),
+    lastRehearsedDate: text("last_rehearsed_date"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_speaking_scripts_user_slot_uidx").on(
+      table.userId,
+      table.slotCode
+    ),
+  ]
+);
+
+export const bcsSpeakingMonthlyBenchmarks = pgTable(
+  "bcs_speaking_monthly_benchmarks",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    benchmarkMonth: text("benchmark_month").notNull(),
+    benchmarkDate: text("benchmark_date").notNull(),
+    promptUsed: text("prompt_used").notNull(),
+    totalWords2Min: integer("total_words_2min"),
+    speechRateWpm: integer("speech_rate_wpm"),
+    midClausePauses2s: integer("mid_clause_pauses_2s"),
+    fillersPerMin: doublePrecision("fillers_per_min"),
+    errorFreeClausePct: doublePrecision("error_free_clause_pct"),
+    humanMocksCompletedThisMonth: integer("human_mocks_completed_this_month")
+      .notNull()
+      .default(0),
+    comfortScore1To5: integer("comfort_score_1_to_5"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_speaking_bench_user_month_uidx").on(
+      table.userId,
+      table.benchmarkMonth
     ),
   ]
 );

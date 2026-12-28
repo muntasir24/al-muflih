@@ -74,8 +74,8 @@ export const BCS_PHASES: readonly BcsPhaseSpec[] = [
     focusText:
       "Close NGSL Bands 1–7 (2,809 lemmas) + top 150 everyday collocations & phrasal verbs.",
     checkpointText:
-      "Retake NGSLT (target >=85% across all 5 bands); speak 2 uninterrupted minutes on familiar topics.",
-    minutesSplit: { lfl: 12, mfi: 14, mfo: 18, fd: 16 },
+      "Retake NGSLT (target >=85% across all 5 bands); build 4 clean BD sentences daily.",
+    minutesSplit: { lfl: 13, mfi: 14, mfo: 18, fd: 0 },
   },
   {
     phaseNumber: 2,
@@ -92,7 +92,7 @@ export const BCS_PHASES: readonly BcsPhaseSpec[] = [
       "Coxhead AWL (570) + NAWL + Word Power Made Easy roots + 200 core BCS idioms.",
     checkpointText:
       "Score >=80% on NAWL test; complete Noun/Verb/Adj/Adv grids; write 120-word paragraphs with <3 errors.",
-    minutesSplit: { lfl: 16, mfi: 14, mfo: 16, fd: 14 },
+    minutesSplit: { lfl: 16, mfi: 13, mfo: 16, fd: 0 },
   },
   {
     phaseNumber: 3,
@@ -109,7 +109,7 @@ export const BCS_PHASES: readonly BcsPhaseSpec[] = [
       "10th–50th BCS PYQ synonyms, spellings, prepositions + Daily Star / TBS editorials + top 250 GRE overlaps.",
     checkpointText:
       ">=80% on timed 43rd–50th BCS Preli sets; meaning-based B<->E editorial translation.",
-    minutesSplit: { lfl: 19, mfi: 13, mfo: 16, fd: 12 },
+    minutesSplit: { lfl: 18, mfi: 12, mfo: 15, fd: 0 },
   },
   {
     phaseNumber: 4,
@@ -126,7 +126,7 @@ export const BCS_PHASES: readonly BcsPhaseSpec[] = [
       "Leech surgery + recurring L1 writing error repair + BCS Written usage & 100-word summary drills.",
     checkpointText:
       "Finish 2 full timed BCS Written Part-A Grammar & Summary sections inside exam limits.",
-    minutesSplit: { lfl: 16, mfi: 12, mfo: 18, fd: 14 },
+    minutesSplit: { lfl: 16, mfi: 12, mfo: 17, fd: 0 },
   },
   {
     phaseNumber: 5,
@@ -140,10 +140,10 @@ export const BCS_PHASES: readonly BcsPhaseSpec[] = [
     dailyReceptiveWords: 0,
     dailyNewCards: 0,
     focusText:
-      "0 new words. Pure FSRS-6 maintenance + timed Preli mocks, Written essays/translations & Mock Viva.",
+      "0 new words. Pure FSRS-6 maintenance + timed Preli mocks & Written essays/translations.",
     checkpointText:
-      "~93.3% projected Day-300 recall (~1,960 retained items) + calm 60-second English Viva answers.",
-    minutesSplit: { lfl: 11, mfi: 10, mfo: 22, fd: 17 },
+      "~93.3% projected Day-300 recall (~1,960 retained items) + sharp Written sentence accuracy.",
+    minutesSplit: { lfl: 12, mfi: 11, mfo: 22, fd: 0 },
   },
 ];
 

@@ -34,14 +34,14 @@ export function LandingShowcase({ envStatus }: LandingShowcaseProps) {
       href: "/bcs/vocab",
     },
     {
-      badge: "WRITTEN & VIVA",
-      title: lang === "en" ? "Sentences & 3/2/1" : "বাক্য ও স্পিকিং",
-      metric: "1h",
+      badge: "ENGLISH SPEAKING & VIVA",
+      title: lang === "en" ? "Speaking & BCS Viva" : "স্পিকিং ও ভাইভা",
+      metric: "30m",
       unit: "/day",
-      subtitle: "4 Sentences · Shadowing · 3/2/1",
-      desc: "Daily Bangladesh-context sentence building with L1 trap checks, reading counter, and timed 3/2/1 speaking.",
+      subtitle: "4 Blocks · Gemini Live · Neon Audit",
+      desc: "Daily 25–30m introvert-friendly speaking: 3/2/1 + Fluency Drills, Gemini Live Oral, Neon 1-Pass Repair & STAR Viva Identity Vault.",
       featured: false,
-      href: "/bcs/vocab",
+      href: "/bcs/speaking",
     },
     {
       badge: "TAFSEER",
@@ -280,7 +280,7 @@ export function LandingShowcase({ envStatus }: LandingShowcaseProps) {
           <div className="flex items-center gap-2 text-[#111111] font-semibold">
             <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
             <span>
-              9 PostgreSQL 18 tables, Better Auth v1.7, Single-Owner Lock &amp; Live Ibadah Settings.
+              20 PostgreSQL 18 tables, Better Auth v1.7, Single-Owner Lock &amp; Live Ibadah Settings.
             </span>
           </div>
           <Link

@@ -14,7 +14,13 @@ const collocationZ = z.object({
 const patchDailyZ = z.object({
   logDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   sessionMode: z
-    .enum(["weekday_4x30", "friday_simulation", "zero_day_15m"])
+    .enum([
+      "weekday_3x30",
+      "weekday_4x30",
+      "friday_simulation",
+      "zero_day_10m",
+      "zero_day_15m",
+    ])
     .optional(),
   pdfName: z.string().max(180).nullable().optional(),
   englishTitle: z.string().max(240).nullable().optional(),
@@ -90,7 +96,7 @@ export async function PATCH(request: NextRequest) {
   const insertValues: typeof bcsNewspaperDailyLogs.$inferInsert = {
     userId: owner.userId,
     logDate: d.logDate,
-    sessionMode: d.sessionMode ?? "weekday_4x30",
+    sessionMode: d.sessionMode ?? "weekday_3x30",
     pdfName: d.pdfName ?? null,
     englishTitle: d.englishTitle ?? null,
     englishSource: d.englishSource ?? null,

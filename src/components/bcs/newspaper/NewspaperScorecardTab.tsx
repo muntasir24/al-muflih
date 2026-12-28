@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   CheckCircle2,
   Download,
@@ -37,7 +38,6 @@ export function NewspaperScorecardTab({
   );
   const [errorsPer100, setErrorsPer100] = useState("");
   const [essayWords, setEssayWords] = useState("");
-  const [speakingSlips, setSpeakingSlips] = useState("");
   const [khataCitations, setKhataCitations] = useState("");
   const [notes, setNotes] = useState("");
   const [saving, setSaving] = useState(false);
@@ -58,7 +58,7 @@ export function NewspaperScorecardTab({
           unseenReadingWpm: wpm ? Number(wpm) : null,
           errorsPer100Words: errorsPer100 ? Number(errorsPer100) : null,
           timedEssayWords55m: essayWords ? Number(essayWords) : null,
-          speaking60sSlips: speakingSlips ? Number(speakingSlips) : null,
+          speaking60sSlips: null,
           khataCitationsCount: khataCitations ? Number(khataCitations) : null,
           notes: notes.trim() || null,
         }),
@@ -119,23 +119,23 @@ export function NewspaperScorecardTab({
 
         <div className="card-crisp bg-white p-4">
           <div className="text-[10px] font-mono uppercase text-[#52525B]">
-            SPEAKING &amp; PHYSICAL KHATA
+            PHYSICAL 10-TAB KHATA
           </div>
           <div className="text-2xl font-extrabold font-mono text-[#111111] mt-1">
-            {stats.totalSpeakingSessions}
-            <span className="text-xs text-[#52525B]"> live</span>
+            {stats.khataDaysLogged}
+            <span className="text-xs text-[#52525B]"> days</span>
           </div>
           <div className="text-[11px] font-mono text-[#52525B] mt-1">
-            Physical 10-Tab Khata: {stats.khataDaysLogged} days
+            Friday Zero-AI Tests: {stats.fridayMocksCompleted}/43
           </div>
         </div>
       </section>
 
-      {/* Recent 2-Hour Sessions & Printable Notes Export */}
+      {/* Recent 90-Min Sessions & Printable Notes Export */}
       <section className="card-crisp bg-white p-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E4E4DF]">
           <span className="text-xs font-mono font-extrabold uppercase">
-            RECENT 2-HOUR SESSIONS &amp; COLLOCATION / KHATA LOG EXPORT
+            RECENT 90-MIN SESSIONS &amp; COLLOCATION / KHATA LOG EXPORT
           </span>
           <div className="flex flex-wrap items-center gap-3 text-[11px] font-mono">
             <a
@@ -157,8 +157,8 @@ export function NewspaperScorecardTab({
 
         {stats.recentSessions.length === 0 ? (
           <p className="text-xs text-[#52525B]">
-            No newspaper sessions recorded yet. Load the Dec-27 sample or start
-            today&apos;s 2-hour cockpit!
+            No newspaper sessions recorded yet. Start today&apos;s 2-hour
+            cockpit to see your progress here!
           </p>
         ) : (
           <div className="overflow-x-auto">
@@ -190,7 +190,7 @@ export function NewspaperScorecardTab({
                     </td>
                     <td className="p-2 font-mono">{s.writingScore10 ?? "—"}</td>
                     <td className="p-2 font-mono font-bold text-[#15803D]">
-                      {s.blocksDone}/4
+                      {s.blocksDone}/3
                     </td>
                   </tr>
                 ))}
@@ -210,7 +210,13 @@ export function NewspaperScorecardTab({
             </span>
           </div>
           <span className="text-[11px] font-mono text-[#52525B]">
-            Phone OFF · Pen &amp; Paper Only · Beats AI Illusion
+            Phone OFF · Pen &amp; Paper Only ·{" "}
+            <Link
+              href="/bcs/speaking?tab=benchmark"
+              className="text-[#16A34A] font-bold hover:underline"
+            >
+              2-Min Spoken Benchmark in /bcs/speaking →
+            </Link>
           </span>
         </div>
 
@@ -279,7 +285,7 @@ export function NewspaperScorecardTab({
           <div className="text-[11px] font-mono font-bold uppercase text-[#111111]">
             Log Your Monthly 90-Min Zero-AI Check
           </div>
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-2.5">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5">
             <div>
               <label className="block text-[10px] font-mono text-[#52525B] mb-1">
                 Month
@@ -326,18 +332,6 @@ export function NewspaperScorecardTab({
                 value={essayWords}
                 onChange={(e) => setEssayWords(e.target.value)}
                 placeholder="460"
-                className="input-minimal font-mono text-xs py-1.5"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-mono text-[#52525B] mb-1">
-                60s Speak Slips
-              </label>
-              <input
-                type="number"
-                value={speakingSlips}
-                onChange={(e) => setSpeakingSlips(e.target.value)}
-                placeholder="5"
                 className="input-minimal font-mono text-xs py-1.5"
               />
             </div>
@@ -406,8 +400,7 @@ export function NewspaperScorecardTab({
                   {a.timedEssayWords55m ?? "—"}w
                 </div>
                 <div className="text-[11px] text-[#15803D]">
-                  60s Slips: {a.speaking60sSlips ?? "—"} · Khata Citations:{" "}
-                  {a.khataCitationsCount ?? "—"}
+                  Khata Citations: {a.khataCitationsCount ?? "—"}
                 </div>
                 {a.notes && (
                   <p className="font-sans text-[11px] text-[#52525B] pt-1">

@@ -1,17 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
-  AlertTriangle,
   BookOpen,
   Check,
   CheckCircle2,
   ClipboardPaste,
   Copy,
-  ExternalLink,
   HelpCircle,
   Languages,
-  Mic,
   NotebookPen,
   Pause,
   PenLine,
@@ -20,7 +18,6 @@ import {
   RotateCcw,
   Sparkles,
   Trash2,
-  Volume2,
 } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
@@ -28,7 +25,6 @@ import { parseNeonTriagePaste } from "@/lib/bcs/newspaper-parser";
 import {
   buildDailyTriageRunPrompt,
   buildFridayZeroAiGuide,
-  buildGeminiLiveVoiceScript,
   buildSentenceBuilderRunPrompt,
   buildTranslatorRunPrompt,
   buildWritingCoachRunPrompt,
@@ -36,8 +32,6 @@ import {
 import {
   getThematicTabById,
   THEMATIC_TABS,
-  WEEKLY_ERROR_CYCLES,
-  WEEKLY_ERROR_OPTIONS,
   type NewspaperCampaignInfo,
   type NewspaperCollocationItem,
   type NewspaperDailyLogDTO,
@@ -50,8 +44,6 @@ interface DailyNewspaperCockpitProps {
   dailyLog: NewspaperDailyLogDTO;
   onPatchDailyLog: (patch: Partial<NewspaperDailyLogDTO>) => void;
   onRefresh: () => Promise<void>;
-  onSeedDemo: () => Promise<void>;
-  seedingDemo: boolean;
 }
 
 function fmtClock(secs: number): string {
@@ -67,8 +59,6 @@ export function DailyNewspaperCockpit({
   dailyLog,
   onPatchDailyLog,
   onRefresh,
-  onSeedDemo,
-  seedingDemo,
 }: DailyNewspaperCockpitProps) {
   const { lang } = useUiLanguage();
   const isEn = lang === "en";
@@ -82,6 +72,10 @@ export function DailyNewspaperCockpit({
     null
   );
   const [parseError, setParseError] = useState<string | null>(null);
+  const [extractingTriage, setExtractingTriage] = useState(false);
+  const [extractSourceNote, setExtractSourceNote] = useState<string | null>(
+    null
+  );
   const [importingTriage, setImportingTriage] = useState(false);
   const [importSuccess, setImportSuccess] = useState<string | null>(null);
 
@@ -101,35 +95,6 @@ export function DailyNewspaperCockpit({
   // Block 3 (Min 60-90): 15m Phone-Down Timer & Physical 10-Tab Khata Pointer
   const [wrRunning, setWrRunning] = useState(false);
   const [wrSecs, setWrSecs] = useState(900); // 15 min phone-down handwritten draft
-  const [khataTabHelper, setKhataTabHelper] = useState<number>(
-    dailyLog.englishThemeTab ?? 1
-  );
-
-  // Block 4 (Min 90-120): 8m 5-Pass Shadowing & 3/2/1 (or 4/3/2) + Viva Timer
-  const [shadowRunning, setShadowRunning] = useState(false);
-  const [shadowSecs, setShadowSecs] = useState(480); // 8 min shadowing
-  const [ttsExcerpt, setTtsExcerpt] = useState("");
-
-  const speakStages = useMemo(
-    () =>
-      campaign.use432Timer
-        ? [
-            { label: "Round 1 • 4:00", secs: 240 },
-            { label: "+AE Fixes • 2:00", secs: 120 },
-            { label: "Round 2 • 3:00", secs: 180 },
-            { label: "Round 3 • 2:00", secs: 120 },
-          ]
-        : [
-            { label: "Round 1 • 3:00", secs: 180 },
-            { label: "+AE Fixes • 2:00", secs: 120 },
-            { label: "Round 2 • 2:00", secs: 120 },
-            { label: "Round 3 • 1:00", secs: 60 },
-          ],
-    [campaign.use432Timer]
-  );
-  const [speakStageIdx, setSpeakStageIdx] = useState(0);
-  const [speakSecs, setSpeakSecs] = useState<number>(speakStages[0].secs);
-  const [speakRunning, setSpeakRunning] = useState(false);
 
   // Friday 50m Zero-AI Exam Timer
   const [fridayRunning, setFridayRunning] = useState(false);
@@ -171,34 +136,6 @@ export function DailyNewspaperCockpit({
   }, [wrRunning]);
 
   useEffect(() => {
-    if (!shadowRunning) return;
-    const id = setInterval(() => {
-      setShadowSecs((p) => {
-        if (p <= 1) {
-          setShadowRunning(false);
-          return 0;
-        }
-        return p - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [shadowRunning]);
-
-  useEffect(() => {
-    if (!speakRunning) return;
-    const id = setInterval(() => {
-      setSpeakSecs((p) => {
-        if (p <= 1) {
-          setSpeakRunning(false);
-          return 0;
-        }
-        return p - 1;
-      });
-    }, 1000);
-    return () => clearInterval(id);
-  }, [speakRunning]);
-
-  useEffect(() => {
     if (!fridayRunning) return;
     const id = setInterval(() => {
       setFridaySecs((p) => {
@@ -234,16 +171,49 @@ export function DailyNewspaperCockpit({
     });
   }
 
-  function handleParseNeonPaste() {
+  async function handleParseNeonPaste() {
     setParseError(null);
+    setExtractSourceNote(null);
     setImportSuccess(null);
-    const res = parseNeonTriagePaste(pasteText);
-    if (!res.ok) {
-      setParsedPreview(null);
-      setParseError(res.error);
+    const localRes = parseNeonTriagePaste(pasteText);
+    if (localRes.ok) {
+      setParsedPreview(localRes.data);
       return;
     }
-    setParsedPreview(res.data);
+
+    if (pasteText.trim().length < 15) {
+      setParsedPreview(null);
+      setParseError(localRes.error);
+      return;
+    }
+
+    setExtractingTriage(true);
+    try {
+      const res = await fetch("/api/bcs/newspaper/smart-extract", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ rawText: pasteText }),
+      });
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        data?: ParsedTriageImport;
+        usedAi?: boolean;
+      };
+      if (!res.ok || !json.data) {
+        throw new Error(json.error ?? localRes.error);
+      }
+      setParsedPreview(json.data);
+      if (json.usedAi) {
+        setExtractSourceNote(
+          "Smart-Extracted from raw Neon reply via Free Gemini API (Gemini 4 Neon Pro did all triage)."
+        );
+      }
+    } catch (err) {
+      setParsedPreview(null);
+      setParseError(err instanceof Error ? err.message : localRes.error);
+    } finally {
+      setExtractingTriage(false);
+    }
   }
 
   async function handleConfirmNeonImport() {
@@ -391,17 +361,6 @@ export function DailyNewspaperCockpit({
     setNewMentorSentence("");
   }
 
-  function handleInsertTabPrefix(tabId: number) {
-    setKhataTabHelper(tabId);
-    const prefix = `Tab ${String(tabId).padStart(2, "0")}: `;
-    const cur = dailyLog.khataNoteSummary?.trim() ?? "";
-    if (!cur) {
-      onPatchDailyLog({ khataNoteSummary: prefix });
-    } else if (!cur.startsWith("Tab ")) {
-      onPatchDailyLog({ khataNoteSummary: `${prefix}${cur}` });
-    }
-  }
-
   // Day-of-week thematic label for triage prompt
   const dayNames = [
     "Sunday (Constitution / Governance / Ethics)",
@@ -422,32 +381,32 @@ export function DailyNewspaperCockpit({
     "Bangladesh's economic & governance priorities";
 
   // ---------------------------------------------------------------------------
-  // MODE A: 15-MIN ZERO-DAY SURVIVAL MODE
+  // MODE A: 10-MIN ZERO-DAY SURVIVAL MODE
   // ---------------------------------------------------------------------------
-  if (dailyLog.sessionMode === "zero_day_15m") {
+  if (dailyLog.sessionMode === "zero_day_10m") {
     return (
       <div className="space-y-5">
         <section className="card-crisp bg-[#FFFDF0] p-4 sm:p-5 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <span className="badge-yellow text-[10px] font-mono px-2.5 py-0.5 border border-[#111111]">
-              15-MIN ZERO-DAY SURVIVAL MODE ACTIVE
+              10-MIN NEWSPAPER ZERO-DAY SURVIVAL MODE ACTIVE
             </span>
             <span className="text-[11px] font-mono text-[#52525B]">
-              Heavy writing paused guilt-free — protect Math/Prelims energy!
+              Heavy translation &amp; essay writing paused guilt-free
             </span>
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs font-bangla pt-1">
             <div className="p-2.5 bg-white border border-[#111111]">
               <strong>{isEn ? "Step 1 (5m):" : "ধাপ ১ (৫ মি):"}</strong>{" "}
               {isEn
-                ? "Read 1 Daily Star editorial straight through without a dictionary so your reading streak stays alive."
+                ? "Read 1 Daily Star editorial straight through without a dictionary so your reading speed stays sharp."
                 : "ডিকশনারি ছাড়া ১টি ইংরেজি সম্পাদকীয় টানা ৫ মিনিট পড়ে ফেলুন।"}
             </div>
             <div className="p-2.5 bg-white border border-[#111111]">
-              <strong>{isEn ? "Step 2 (10m):" : "ধাপ ২ (১০ মি):"}</strong>{" "}
+              <strong>{isEn ? "Step 2 (5m):" : "ধাপ ২ (৫ মি):"}</strong>{" "}
               {isEn
-                ? "Open Gemini Live with earphones, paste the script below, and run one 3/2/1 spoken summary."
-                : "ইয়ারফোনে Gemini Live খুলে নিচের স্ক্রিপ্টটি পেস্ট করে ১ বার ৩/২/১ স্পিকিং করুন।"}
+                ? "Jot 1 evergreen fact or 2 natural collocations in your physical 10-Tab Khata & tick below."
+                : "ফিজিক্যাল ১০-ট্যাব খাতায় ১টি স্থায়ী তথ্য বা ২টি কলোকেশন লিখে নিচে টিক দিন।"}
             </div>
           </div>
         </section>
@@ -510,19 +469,18 @@ export function DailyNewspaperCockpit({
         <section className="card-crisp bg-white p-5 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E4E4DF]">
             <div className="flex items-center gap-2">
-              <Mic className="w-4 h-4 text-[#16A34A]" />
+              <NotebookPen className="w-4 h-4 text-[#16A34A]" />
               <span className="text-xs font-mono font-extrabold uppercase">
-                10-MIN SPEAKING SURVIVAL • {speakStages[speakStageIdx].label} (
-                {fmtClock(speakSecs)})
+                5-MIN PHYSICAL 10-TAB KHATA / COLLOCATION CHECK
               </span>
             </div>
             <label className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
               <input
                 type="checkbox"
-                checked={dailyLog.speakingDrillDone}
+                checked={dailyLog.khataLoggedDone}
                 onChange={() =>
                   onPatchDailyLog({
-                    speakingDrillDone: !dailyLog.speakingDrillDone,
+                    khataLoggedDone: !dailyLog.khataLoggedDone,
                   })
                 }
                 className="w-4 h-4 accent-[#16A34A]"
@@ -531,66 +489,21 @@ export function DailyNewspaperCockpit({
             </label>
           </div>
 
-          <div className="flex flex-wrap gap-1.5">
-            {speakStages.map((st, idx) => (
-              <button
-                key={st.label}
-                type="button"
-                onClick={() => {
-                  setSpeakStageIdx(idx);
-                  setSpeakSecs(st.secs);
-                  setSpeakRunning(true);
-                }}
-                className={`px-3 py-1.5 text-xs font-mono font-bold border cursor-pointer ${
-                  speakStageIdx === idx
-                    ? "bg-[#111111] text-[#FACC15] border-[#111111]"
-                    : "bg-white text-[#111111] border-[#E4E4DF]"
-                }`}
-              >
-                {st.label}
-              </button>
-            ))}
-            <button
-              type="button"
-              onClick={() => setSpeakRunning((r) => !r)}
-              className="btn-secondary px-3 py-1.5 text-xs"
-            >
-              {speakRunning ? "Pause" : "Resume"}
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={() =>
-              void copyText(
-                "liveVoice",
-                buildGeminiLiveVoiceScript({
-                  topic: activeTopic,
-                  use432Timer: campaign.use432Timer,
-                  englishThemeTab: dailyLog.englishThemeTab,
-                })
-              )
+          <input
+            value={dailyLog.khataNoteSummary ?? ""}
+            onChange={(e) =>
+              onPatchDailyLog({ khataNoteSummary: e.target.value })
             }
-            className="btn-primary px-4 py-2 text-xs"
-          >
-            {copiedKey === "liveVoice" ? (
-              <Check className="w-3.5 h-3.5" />
-            ) : (
-              <Copy className="w-3.5 h-3.5" />
-            )}
-            <span>
-              {copiedKey === "liveVoice"
-                ? "Copied Gemini Live Script!"
-                : "Copy Gemini Live 3/2/1 + Viva Script"}
-            </span>
-          </button>
+            placeholder="Quick note of 1 evergreen law/fact or 2 collocations logged today..."
+            className="input-minimal text-xs py-1.5 w-full"
+          />
         </section>
       </div>
     );
   }
 
   // ---------------------------------------------------------------------------
-  // MODE B: FRIDAY 2-HOUR CONSOLIDATION & ZERO-AI TEST MODE
+  // MODE B: FRIDAY 95-MIN CONSOLIDATION & ZERO-AI TEST MODE
   // ---------------------------------------------------------------------------
   if (dailyLog.sessionMode === "friday_simulation") {
     return (
@@ -599,10 +512,10 @@ export function DailyNewspaperCockpit({
           <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#E4E4DF]">
             <div>
               <span className="badge-black text-[10px] font-mono px-2.5 py-0.5">
-                FRIDAY MODE • NO NEW NEWSPAPER PDF (2 HOURS / 120 MIN)
+                FRIDAY MODE • NO NEW NEWSPAPER PDF (95 MIN WRITTEN + KHATA)
               </span>
               <h3 className="text-lg font-extrabold text-[#111111] mt-1.5">
-                Zero-AI Handwritten Exam, Physical 10-Tab Khata Audit &amp; Viva
+                Zero-AI Handwritten Exam, Physical 10-Tab Khata &amp; Collocation Repair
               </h3>
             </div>
             <div className="text-right font-mono">
@@ -613,11 +526,11 @@ export function DailyNewspaperCockpit({
             </div>
           </div>
 
-          <div className="p-3 bg-[#FFFDF0] border border-[#111111] text-xs font-bangla grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+          <div className="p-3 bg-[#FFFDF0] border border-[#111111] text-xs font-bangla grid grid-cols-1 sm:grid-cols-3 gap-2">
             <div>
               <strong>{isEn ? "Step 1 (50m):" : "ধাপ ১ (৫০ মি):"}</strong>{" "}
               {isEn
-                ? "Phone OFF. Handwrite timed BCS test on paper."
+                ? "Phone OFF. Handwrite timed BCS Written test on paper."
                 : "ফোন বন্ধ রেখে কাগজে ঘড়ি ধরে লিখিত পরীক্ষা দিন।"}
             </div>
             <div>
@@ -632,19 +545,13 @@ export function DailyNewspaperCockpit({
                 ? "Rewrite 5 weak sentences from Sat–Thu using this week's collocations."
                 : "সারা সপ্তাহের ৫টি দুর্বল ইংরেজি বাক্য কলোকেশন দিয়ে শুদ্ধ করে লিখুন।"}
             </div>
-            <div>
-              <strong>{isEn ? "Step 4 (25m):" : "ধাপ ৪ (২৫ মি):"}</strong>{" "}
-              {isEn
-                ? "Do 15m English Viva mock in Gemini Live + review top slips."
-                : "Gemini Live-এ ১৫ মিনিট ইংরেজি ভাইভা মক দিন।"}
-            </div>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div className="p-4 bg-[#FBFBF8] border-1.5 border-[#111111] space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-extrabold">
-                  1. 50M TIMED ZERO-AI HANDWRITTEN TEST
+                  1. 50M TIMED ZERO-AI TEST
                 </span>
                 <label className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
                   <input
@@ -692,7 +599,7 @@ export function DailyNewspaperCockpit({
             <div className="p-4 bg-[#FBFBF8] border-1.5 border-[#111111] space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-extrabold">
-                  2. 25M PHYSICAL 10-TAB KHATA REVIEW
+                  2. 25M PHYSICAL 10-TAB KHATA
                 </span>
                 <label className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
                   <input
@@ -718,7 +625,7 @@ export function DailyNewspaperCockpit({
             <div className="p-4 bg-[#FBFBF8] border-1.5 border-[#111111] space-y-2">
               <div className="flex items-center justify-between">
                 <span className="text-xs font-mono font-extrabold">
-                  3. 20M COLLOCATION &amp; 2-ERROR SENTENCE REPAIR
+                  3. 20M SENTENCE REPAIR
                 </span>
                 <label className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
                   <input
@@ -740,47 +647,6 @@ export function DailyNewspaperCockpit({
                 rewrite each cleanly on paper using your logged collocations.
               </p>
             </div>
-
-            <div className="p-4 bg-[#FBFBF8] border-1.5 border-[#111111] space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-extrabold">
-                  4. 25M • 15-MIN ENGLISH VIVA MOCK (GEMINI LIVE)
-                </span>
-                <label className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={dailyLog.fridayVivaMockDone}
-                    onChange={() =>
-                      onPatchDailyLog({
-                        fridayVivaMockDone: !dailyLog.fridayVivaMockDone,
-                      })
-                    }
-                    className="w-4 h-4 accent-[#16A34A]"
-                  />
-                  <span>Done</span>
-                </label>
-              </div>
-              <button
-                type="button"
-                onClick={() =>
-                  void copyText(
-                    "fridayViva",
-                    buildGeminiLiveVoiceScript({
-                      topic: activeTopic,
-                      use432Timer: campaign.use432Timer,
-                    })
-                  )
-                }
-                className="btn-secondary px-4 py-2 text-xs"
-              >
-                {copiedKey === "fridayViva" ? (
-                  <Check className="w-3.5 h-3.5 text-[#16A34A]" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                <span>Copy Gemini Live Viva Board Prompt</span>
-              </button>
-            </div>
           </div>
         </section>
       </div>
@@ -788,40 +654,29 @@ export function DailyNewspaperCockpit({
   }
 
   // ---------------------------------------------------------------------------
-  // MODE C: WEEKDAY 4 x 30M PROTOCOL (MINUTES 0–120 = 2 HOURS)
+  // MODE C: WEEKDAY 3 x 30M PROTOCOL (MINUTES 0–90 = 1.5 HOURS)
   // ---------------------------------------------------------------------------
   return (
     <div className="space-y-6">
-      {/* Beginner Quick-Flow Guide & Sample Data Strip */}
+      {/* Beginner Quick-Flow Guide */}
       <section className="card-crisp bg-[#FFFDF0] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <HelpCircle className="w-4 h-4 text-[#16A34A] shrink-0" />
             <span className="text-xs font-mono font-extrabold uppercase text-[#111111]">
               {isEn
-                ? "HOW YOUR 2-HOUR (4×30M) WORKFLOW WORKS — SAVES +1H/DAY FOR MATH & BASICS"
-                : "প্রতিদিন ২ ঘণ্টার (৪×৩০ মি) সহজ রুটিন — গণিত ও বেসিকের জন্য ১ ঘণ্টা সাশ্রয়"}
+                ? "HOW YOUR 90-MINUTE (3×30M) DAILY WORKFLOW WORKS"
+                : "প্রতিদিন ৯০ মিনিটের (৩×৩০ মি) সহজ রুটিন"}
             </span>
+            <Link
+              href="/bcs/speaking"
+              className="px-2.5 py-0.5 bg-[#ECFDF3] border border-[#16A34A] text-[10px] font-mono font-bold text-[#15803D] hover:bg-[#16A34A] hover:text-white transition-colors"
+            >
+              Speaking &amp; Viva moved to Module 03 (/bcs/speaking) →
+            </Link>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={seedingDemo}
-              onClick={() => void onSeedDemo()}
-              className="btn-secondary px-3 py-1 text-[11px]"
-              title="Populate realistic Dec-27 BCS newspaper sample data so you can preview every block"
-            >
-              {seedingDemo ? (
-                <AlMuflihSpinner size="xs" />
-              ) : (
-                <Sparkles className="w-3 h-3 text-[#16A34A]" />
-              )}
-              <span>
-                {seedingDemo ? "Loading Sample..." : "Load Dec-27 Sample Day"}
-              </span>
-            </button>
-
             <button
               type="button"
               onClick={() => setShowStepGuides((v) => !v)}
@@ -849,25 +704,25 @@ export function DailyNewspaperCockpit({
             <div className="p-2.5 bg-white border border-[#111111]">
               <div className="font-extrabold text-[#111111]">
                 {isEn
-                  ? "2. Pen + Paper Khata -> Thread 2 (Min 30–90)"
-                  : "২. কলম ও ১০-ট্যাব খাতা → থ্রেড ২ (৩০–৯০ মি)"}
+                  ? "2. Collocations & B↔E Translation (Min 30–60)"
+                  : "২. কলোকেশন ও অনুবাদ — থ্রেড ২ (৩০–৬০ মি)"}
               </div>
               <p className="text-[#52525B] mt-0.5 leading-snug">
                 {isEn
-                  ? "Handwrite 12m B<->E translation & 15m phone-down draft first, snap photo to Thread 2 for 2-pass hints, and jot 1 evergreen fact in your physical Khata."
-                  : "ফোন রেখে হাতে ১২ মি অনুবাদ ও ১৫ মি রচনা লিখুন, ছবি তুলে Thread 2 থেকে হিন্টস নিন এবং খাতায় ১–২টি স্থায়ী তথ্য লিখুন।"}
+                  ? "Send best collocations to Vocab FSRS-6, combine 2–3 sentences, and handwrite 12m B↔E translation before snapping a photo to Thread 2."
+                  : "সেরা কলোকেশনগুলো Vocab-এ পাঠান, ২–৩টি বাক্য জুড়ে লিখুন এবং আগে খাতায় ১২ মি অনুবাদ লিখে ছবি Thread 2-এ দিন।"}
               </p>
             </div>
             <div className="p-2.5 bg-white border border-[#111111]">
               <div className="font-extrabold text-[#111111]">
                 {isEn
-                  ? "3. Shadowing + Gemini Live Viva (Min 90–120)"
-                  : "৩. শ্যাডোইং + Gemini Live ভাইভা (৯০–১২০ মি)"}
+                  ? "3. Phone-Down Draft & 10-Tab Khata (Min 60–90)"
+                  : "৩. ফোন উল্টে লেখা ও ১০-ট্যাব খাতা (৬০–৯০ মি)"}
               </div>
               <p className="text-[#52525B] mt-0.5 leading-snug">
                 {isEn
-                  ? "Zero digital GK flashcards! Spend the final 30m purely on 8m BBC/VOA shadowing, 3/2/1 speaking, and 3 Viva Qs in Gemini Live."
-                  : "ডিজিটাল GK কার্ডের ঝামেলা নেই! শেষ ৩০ মিনিট শুধু ৮ মি শ্যাডোইং এবং Gemini Live-এ ৩/২/১ স্পিকিং ও ৩টি ভাইভা প্রশ্নের উত্তর দিন।"}
+                  ? "Flip phone face down, handwrite 15m nonstop, get 2-error hints from Thread 2, and jot 1–2 evergreen facts in your physical 10-Tab Khata."
+                  : "ফোন উল্টে রেখে ১৫ মি টানা হাতে লিখুন, Thread 2 থেকে ২টি ভুলের হিন্টস নিন এবং খাতায় ১–২টি স্থায়ী তথ্য লিখুন।"}
               </p>
             </div>
           </div>
@@ -991,18 +846,26 @@ export function DailyNewspaperCockpit({
                   rows={5}
                   value={pasteText}
                   onChange={(e) => setPasteText(e.target.value)}
-                  placeholder="Paste Gemini 4 Neon's full reply (containing ---AL-MUFLIH-IMPORT--- ... ---END-AL-MUFLIH-IMPORT---) here..."
+                  placeholder="Paste Gemini 4 Neon's reply here (with ---AL-MUFLIH-IMPORT--- JSON OR raw plain triage text — Smart AI Extractor handles both!)"
                   className="input-minimal font-mono text-xs"
                 />
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
-                    disabled={!pasteText.trim()}
-                    onClick={handleParseNeonPaste}
+                    disabled={!pasteText.trim() || extractingTriage}
+                    onClick={() => void handleParseNeonPaste()}
                     className="btn-primary px-4 py-1.5 text-xs disabled:opacity-50"
                   >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Preview Parsed Mission</span>
+                    {extractingTriage ? (
+                      <AlMuflihSpinner size="xs" invert />
+                    ) : (
+                      <Sparkles className="w-3.5 h-3.5" />
+                    )}
+                    <span>
+                      {extractingTriage
+                        ? "Smart-Extracting Neon Reply..."
+                        : "Preview Parsed Mission"}
+                    </span>
                   </button>
                   {parseError && (
                     <span className="text-xs font-bold text-[#DC2626]">
@@ -1013,6 +876,11 @@ export function DailyNewspaperCockpit({
 
                 {parsedPreview && (
                   <div className="p-3.5 bg-[#FBFBF8] border border-[#111111] space-y-3 text-xs">
+                    {extractSourceNote && (
+                      <div className="text-[11px] font-mono font-bold text-[#15803D]">
+                        ✓ {extractSourceNote}
+                      </div>
+                    )}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                       <div className="p-2.5 bg-white border border-[#16A34A]">
                         <div className="text-[10px] font-mono text-[#15803D] font-bold">
@@ -1675,54 +1543,23 @@ export function DailyNewspaperCockpit({
             </div>
           )}
 
-          {/* Weekly 2-Error Focus Lock */}
-          <div className="p-3 bg-[#FFFDF0] border-2 border-[#111111] flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-[#CA8A04] shrink-0" />
-              <span>
-                <strong>2 Weekly Target Errors (g = 0.68):</strong>{" "}
+          {/* Auto Weekly Grammar Focus (Read-only indicator synced with /bcs-writing-coach) */}
+          <div className="px-3 py-2 bg-[#FFFDF0] border border-[#E4E4DF] flex flex-wrap items-center justify-between gap-2 text-xs">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 bg-[#111111] text-[#FACC15] text-[10px] font-mono font-bold uppercase">
+                {isEn
+                  ? "This Week's Auto Grammar Focus"
+                  : "এই সপ্তাহের অটো গ্রামার ফোকাস"}
+              </span>
+              <span className="font-bold text-[#111111]">
                 {dailyLog.focusErrors.join(" + ")}
               </span>
             </div>
-            <div className="flex flex-wrap gap-1.5">
-              {WEEKLY_ERROR_CYCLES.map((pair, idx) => {
-                const active =
-                  dailyLog.focusErrors[0] === pair[0] &&
-                  dailyLog.focusErrors[1] === pair[1];
-                return (
-                  <button
-                    key={pair[0]}
-                    type="button"
-                    onClick={() => onPatchDailyLog({ focusErrors: [...pair] })}
-                    className={`px-2 py-0.5 text-[10px] font-mono font-bold border cursor-pointer ${
-                      active
-                        ? "bg-[#111111] text-[#FACC15] border-[#111111]"
-                        : "bg-white text-[#52525B] border-[#E4E4DF]"
-                    }`}
-                  >
-                    Wk {idx + 1}
-                  </button>
-                );
-              })}
-              <select
-                value={dailyLog.focusErrors[0] ?? WEEKLY_ERROR_OPTIONS[0]}
-                onChange={(e) =>
-                  onPatchDailyLog({
-                    focusErrors: [
-                      e.target.value,
-                      dailyLog.focusErrors[1] ?? WEEKLY_ERROR_OPTIONS[1],
-                    ],
-                  })
-                }
-                className="input-minimal text-[10px] font-mono py-0.5 px-1.5 w-auto"
-              >
-                {WEEKLY_ERROR_OPTIONS.map((opt) => (
-                  <option key={opt} value={opt}>
-                    {opt}
-                  </option>
-                ))}
-              </select>
-            </div>
+            <span className="text-[11px] font-mono text-[#52525B]">
+              {isEn
+                ? "Auto-sent to /bcs-writing-coach"
+                : "/bcs-writing-coach প্রম্পটে অটো-যুক্ত"}
+            </span>
           </div>
 
           {/* Step 3A–3C: 3m Blueprint + 15m Phone-Down Draft + 2-Pass Writing Coach */}
@@ -1863,13 +1700,13 @@ export function DailyNewspaperCockpit({
             </div>
           </div>
 
-          {/* Step 3D: Pure 5m Physical 10-Tab Binder Khata Check (Zero Digital GK FSRS) */}
+          {/* Step 3D: 5m Physical 10-Tab Binder Khata Check */}
           <div className="p-4 bg-[#ECFDF3]/45 border-2 border-[#16A34A] space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-1.5">
                 <NotebookPen className="w-4 h-4 text-[#15803D]" />
                 <span className="text-[11px] font-mono font-extrabold uppercase text-[#111111]">
-                  STEP 3D (5M) • PHYSICAL 10-TAB BINDER KHATA CHECK (ZERO DIGITAL GK DECK)
+                  STEP 3D (5M) • PHYSICAL 10-TAB BINDER KHATA CHECK
                 </span>
               </div>
               <label className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer bg-white px-2.5 py-1 border border-[#16A34A]">
@@ -1891,304 +1728,18 @@ export function DailyNewspaperCockpit({
               {isEn ? campaign.phase.gkRuleEn : campaign.phase.gkRuleBn}
             </p>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
-              <select
-                value={khataTabHelper}
-                onChange={(e) => handleInsertTabPrefix(Number(e.target.value))}
-                className="sm:col-span-4 input-minimal text-xs font-mono py-1.5 bg-white"
-              >
-                {THEMATIC_TABS.map((t) => (
-                  <option key={t.id} value={t.id}>
-                    {t.shortEn}
-                  </option>
-                ))}
-              </select>
-              <input
-                value={dailyLog.khataNoteSummary ?? ""}
-                onChange={(e) =>
-                  onPatchDailyLog({ khataNoteSummary: e.target.value })
-                }
-                placeholder="Optional 1-line reminder of what you wrote in your physical binder (e.g. Tab 07: LDC Nov 24, 2029)..."
-                className="sm:col-span-8 input-minimal text-xs py-1.5 bg-white"
-              />
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* =================================================================== */}
-      {/* BLOCK 4 (Min 90–120): 5-Pass Shadowing + Gemini Live 3/2/1 & Viva   */}
-      {/* =================================================================== */}
-      <section className="card-crisp bg-white overflow-hidden">
-        <div className="bg-[#111111] text-white px-4 sm:px-5 py-2.5 flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 text-xs font-mono font-bold">
-            <Mic className="w-4 h-4 text-[#4ADE80]" />
-            <span>
-              BLOCK 4 (MIN 90–120) • 5-PASS SHADOWING &amp; GEMINI LIVE SPEAKING
-              / VIVA
-            </span>
-          </div>
-          <label className="inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
             <input
-              type="checkbox"
-              checked={dailyLog.block4Done}
-              onChange={() =>
-                onPatchDailyLog({ block4Done: !dailyLog.block4Done })
+              value={dailyLog.khataNoteSummary ?? ""}
+              onChange={(e) =>
+                onPatchDailyLog({ khataNoteSummary: e.target.value })
               }
-              className="w-3.5 h-3.5 accent-[#4ADE80]"
+              placeholder={
+                isEn
+                  ? "Optional 1-line note of what you wrote in your physical 10-Tab Khata (e.g. Tab 07: LDC Nov 24, 2029)..."
+                  : "ঐচ্ছিক ১-লাইন নোট: ফিজিক্যাল ১০-ট্যাব খাতায় আজ কী লিখলেন (যেমন: Tab 07: LDC ২০২৯)..."
+              }
+              className="input-minimal text-xs py-1.5 bg-white w-full"
             />
-            <span>Block 4 Done</span>
-          </label>
-        </div>
-
-        <div className="p-4 sm:p-5 space-y-4">
-          {showStepGuides && (
-            <div className="p-3 bg-[#FBFBF8] border border-[#E4E4DF] grid grid-cols-1 sm:grid-cols-3 gap-2 text-[11px] font-bangla leading-snug">
-              <div>
-                <strong className="text-[#15803D]">
-                  {isEn ? "Step 1 (90–98m):" : "ধাপ ১ (৯০–৯৮ মি):"}
-                </strong>{" "}
-                {isEn
-                  ? "Play a 60–90s BBC/VOA clip & echo aloud 4–5 passes matching rhythm, pauses, and stress."
-                  : "BBC/VOA থেকে ৬০–৯০ সেকেন্ডের ক্লিপ চালিয়ে ৪–৫ বার হুবহু উচ্চারণ অনুকরণ করুন।"}
-              </div>
-              <div>
-                <strong className="text-[#111111]">
-                  {isEn ? "Step 2 (98–112m):" : "ধাপ ২ (৯৮–১১২ মি):"}
-                </strong>{" "}
-                {isEn
-                  ? "Copy the Gemini Live script, open voice mode, speak 3m -> fix 3 slips (+AE) -> repeat 2m -> 1m."
-                  : "Gemini Live স্ক্রিপ্ট কপি করে ভয়েস মোডে ৩ মি বলুন -> ৩টি ভুল শুধরে ২ মি -> ১ মি বলুন।"}
-              </div>
-              <div>
-                <strong className="text-[#111111]">
-                  {isEn ? "Step 3 (112–120m):" : "ধাপ ৩ (১১২–১২০ মি):"}
-                </strong>{" "}
-                {isEn
-                  ? "Answer 3 strict BPSC Viva follow-up Qs in Gemini Live & log your top 3 slips below."
-                  : "Gemini Live-এ ৩টি ভাইভা প্রশ্নের উত্তর দিন এবং আপনার সেরা ৩টি ভুল নিচে লিখে রাখুন।"}
-              </div>
-            </div>
-          )}
-
-          {/* 8m 5-Pass Shadowing + 22m 3/2/1 (or 4/3/2) + Viva */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-            <div className="lg:col-span-5 p-4 bg-[#FBFBF8] border border-[#111111] space-y-3">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-mono font-extrabold">
-                  4A (8M) • 5-PASS SHADOWING
-                </span>
-                <span className="font-mono text-base font-extrabold text-[#16A34A]">
-                  {fmtClock(shadowSecs)}
-                </span>
-              </div>
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setShadowRunning((r) => !r)}
-                  className="btn-secondary px-3 py-1 text-xs"
-                >
-                  {shadowRunning ? "Pause" : "Start 8m"}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShadowRunning(false);
-                    setShadowSecs(480);
-                  }}
-                  className="p-1 border border-[#111111] bg-white cursor-pointer"
-                >
-                  <RotateCcw className="w-3.5 h-3.5" />
-                </button>
-                <label className="ml-auto inline-flex items-center gap-1.5 text-xs font-bold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={dailyLog.shadowingDone}
-                    onChange={() =>
-                      onPatchDailyLog({
-                        shadowingDone: !dailyLog.shadowingDone,
-                      })
-                    }
-                    className="accent-[#16A34A]"
-                  />
-                  <span>Done</span>
-                </label>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5 text-[10px] font-mono">
-                {[1, 2, 3, 4, 5].map((pass) => {
-                  const active = dailyLog.shadowingPasses >= pass;
-                  return (
-                    <button
-                      key={pass}
-                      type="button"
-                      onClick={() => onPatchDailyLog({ shadowingPasses: pass })}
-                      className={`px-2 py-1 border cursor-pointer ${
-                        active
-                          ? "bg-[#16A34A] text-white border-[#111111] font-bold"
-                          : "bg-white text-[#52525B] border-[#E4E4DF]"
-                      }`}
-                    >
-                      Pass {pass}
-                    </button>
-                  );
-                })}
-              </div>
-
-              <div className="space-y-1.5">
-                <input
-                  value={ttsExcerpt}
-                  onChange={(e) => setTtsExcerpt(e.target.value)}
-                  placeholder="Optional: paste 2-sentence editorial snippet to shadow..."
-                  className="input-minimal text-[11px] py-1"
-                />
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono">
-                  <button
-                    type="button"
-                    disabled={!ttsExcerpt.trim()}
-                    onClick={() => {
-                      if (
-                        typeof window !== "undefined" &&
-                        "speechSynthesis" in window
-                      ) {
-                        window.speechSynthesis.cancel();
-                        const u = new SpeechSynthesisUtterance(ttsExcerpt);
-                        u.lang = "en-GB";
-                        u.rate = 0.9;
-                        window.speechSynthesis.speak(u);
-                      }
-                    }}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 border border-[#111111] bg-white cursor-pointer disabled:opacity-40"
-                  >
-                    <Volume2 className="w-3 h-3" />
-                    <span>Speak (en-GB)</span>
-                  </button>
-                  <div className="flex gap-2">
-                    <a
-                      href="https://www.bbc.co.uk/learningenglish/english/features/6-minute-english"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[#16A34A] font-bold hover:underline inline-flex items-center gap-0.5"
-                    >
-                      BBC 6m <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
-                    <a
-                      href="https://learningenglish.voanews.com/"
-                      target="_blank"
-                      rel="noreferrer"
-                      className="text-[#16A34A] font-bold hover:underline inline-flex items-center gap-0.5"
-                    >
-                      VOA <ExternalLink className="w-2.5 h-2.5" />
-                    </a>
-                  </div>
-                </div>
-              </div>
-            </div>
-
-            <div className="lg:col-span-7 p-4 bg-[#FBFBF8] border border-[#111111] space-y-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-xs font-mono font-extrabold">
-                  4B+4C (22M) •{" "}
-                  {campaign.use432Timer ? "4/3/2" : "3/2/1"} + 2M +AE &amp; 3
-                  VIVA QS IN GEMINI LIVE
-                </span>
-                <span className="font-mono text-base font-extrabold text-[#111111]">
-                  {speakStages[speakStageIdx].label} · {fmtClock(speakSecs)}
-                </span>
-              </div>
-
-              <div className="flex flex-wrap gap-1.5">
-                {speakStages.map((st, idx) => (
-                  <button
-                    key={st.label}
-                    type="button"
-                    onClick={() => {
-                      setSpeakStageIdx(idx);
-                      setSpeakSecs(st.secs);
-                      setSpeakRunning(true);
-                    }}
-                    className={`px-2.5 py-1 text-[10px] font-mono font-bold border cursor-pointer ${
-                      speakStageIdx === idx
-                        ? "bg-[#111111] text-[#FACC15] border-[#111111]"
-                        : "bg-white text-[#111111] border-[#E4E4DF]"
-                    }`}
-                  >
-                    {st.label}
-                  </button>
-                ))}
-                <button
-                  type="button"
-                  onClick={() => setSpeakRunning((r) => !r)}
-                  className="px-2.5 py-1 text-[10px] font-mono font-bold border border-[#111111] bg-white cursor-pointer"
-                >
-                  {speakRunning ? "Pause" : "Resume"}
-                </button>
-              </div>
-
-              <button
-                type="button"
-                onClick={() =>
-                  void copyText(
-                    "liveVoice",
-                    buildGeminiLiveVoiceScript({
-                      topic: activeTopic,
-                      use432Timer: campaign.use432Timer,
-                      englishThemeTab: dailyLog.englishThemeTab,
-                    })
-                  )
-                }
-                className="w-full btn-primary py-2 px-3 text-xs"
-              >
-                {copiedKey === "liveVoice" ? (
-                  <Check className="w-3.5 h-3.5" />
-                ) : (
-                  <Copy className="w-3.5 h-3.5" />
-                )}
-                <span>
-                  {copiedKey === "liveVoice"
-                    ? "Copied Gemini Live Script!"
-                    : `Copy Gemini Live ${
-                        campaign.use432Timer ? "4/3/2" : "3/2/1"
-                      } + 3 Viva Qs Script`}
-                </span>
-              </button>
-
-              <div className="flex flex-wrap items-center gap-2">
-                <input
-                  value={dailyLog.speakingTop3Slips ?? ""}
-                  onChange={(e) =>
-                    onPatchDailyLog({ speakingTop3Slips: e.target.value })
-                  }
-                  placeholder="Top 3 spoken slips from Gemini Live summary..."
-                  className="input-minimal text-xs py-1.5 flex-1"
-                />
-                <label className="inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={dailyLog.speakingDrillDone}
-                    onChange={() =>
-                      onPatchDailyLog({
-                        speakingDrillDone: !dailyLog.speakingDrillDone,
-                      })
-                    }
-                    className="accent-[#16A34A]"
-                  />
-                  <span>{campaign.use432Timer ? "4/3/2" : "3/2/1"}</span>
-                </label>
-                <label className="inline-flex items-center gap-1 text-xs font-bold cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={dailyLog.vivaQaDone}
-                    onChange={() =>
-                      onPatchDailyLog({ vivaQaDone: !dailyLog.vivaQaDone })
-                    }
-                    className="accent-[#16A34A]"
-                  />
-                  <span>3 Viva Qs</span>
-                </label>
-              </div>
-            </div>
           </div>
         </div>
       </section>

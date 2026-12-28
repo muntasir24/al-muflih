@@ -27,6 +27,7 @@ import {
 import { loadUserPlaylists } from "@/lib/ibadah/playlists-server";
 import { loadBcsHubSummary } from "@/lib/bcs/vocab-server";
 import { loadBcsNewspaperHubSummary } from "@/lib/bcs/newspaper-server";
+import { loadBcsSpeakingHubSummary } from "@/lib/bcs/speaking-server";
 import { db } from "@/db";
 import { dailyActivityScores, dailyIbadahLogs } from "@/db/schema";
 
@@ -47,39 +48,50 @@ export default async function DashboardPage() {
   );
   const historyStart = subtractDaysIso(todayLogical, 125);
 
-  const [todayIbadahRows, scoreRows, playlists, bcsSummary, newsSummary] =
-    await Promise.all([
-      db
-        .select()
-        .from(dailyIbadahLogs)
-        .where(
-          and(
-            eq(dailyIbadahLogs.userId, owner.userId),
-            eq(dailyIbadahLogs.logDate, todayLogical)
-          )
+  const [
+    todayIbadahRows,
+    scoreRows,
+    playlists,
+    bcsSummary,
+    newsSummary,
+    speakingSummary,
+  ] = await Promise.all([
+    db
+      .select()
+      .from(dailyIbadahLogs)
+      .where(
+        and(
+          eq(dailyIbadahLogs.userId, owner.userId),
+          eq(dailyIbadahLogs.logDate, todayLogical)
         )
-        .limit(1),
-      db
-        .select()
-        .from(dailyActivityScores)
-        .where(
-          and(
-            eq(dailyActivityScores.userId, owner.userId),
-            gte(dailyActivityScores.logDate, historyStart)
-          )
-        ),
-      loadUserPlaylists(owner.userId),
-      loadBcsHubSummary(
-        owner.userId,
-        settings.timezone,
-        settings.dayCutoffHour
+      )
+      .limit(1),
+    db
+      .select()
+      .from(dailyActivityScores)
+      .where(
+        and(
+          eq(dailyActivityScores.userId, owner.userId),
+          gte(dailyActivityScores.logDate, historyStart)
+        )
       ),
-      loadBcsNewspaperHubSummary(
-        owner.userId,
-        settings.timezone,
-        settings.dayCutoffHour
-      ),
-    ]);
+    loadUserPlaylists(owner.userId),
+    loadBcsHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsNewspaperHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsSpeakingHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+  ]);
 
   const row = todayIbadahRows[0];
   const todayLog: IbadahLogDTO = row
@@ -242,7 +254,7 @@ export default async function DashboardPage() {
             <div className="bg-[#111111] text-white px-5 py-2.5 flex items-center justify-between text-xs font-mono font-bold">
               <span className="inline-flex items-center gap-1.5">
                 <GraduationCap className="w-3.5 h-3.5 text-[#4ADE80]" />
-                02 • 53RD BCS STUDY (1H VOCAB + 2H NEWS)
+                02 • 53RD BCS STUDY (45M VOCAB + 90M NEWS + 30M VIVA)
               </span>
               <span className="text-[#FACC15]">
                 {bcsSummary.campaign.isPreCampaign
@@ -261,21 +273,21 @@ export default async function DashboardPage() {
                 </div>
                 <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
                   <div className="text-lg font-extrabold text-[#111111]">
-                    {bcsSummary.todayAddedWords}/{bcsSummary.dailyWordTarget}
+                    {bcsSummary.strandsDone}/{bcsSummary.strandsTotal}
                   </div>
-                  <div className="text-[10px] text-[#52525B]">KHATA TODAY</div>
-                </div>
-                <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
-                  <div className="text-lg font-extrabold text-[#111111]">
-                    {bcsSummary.strandsDone}/4
-                  </div>
-                  <div className="text-[10px] text-[#52525B]">60M STRANDS</div>
+                  <div className="text-[10px] text-[#52525B]">45M VOCAB</div>
                 </div>
                 <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
                   <div className="text-lg font-extrabold text-[#111111]">
                     {newsSummary.blocksDone}/{newsSummary.blocksTotal}
                   </div>
-                  <div className="text-[10px] text-[#52525B]">2H NEWS</div>
+                  <div className="text-[10px] text-[#52525B]">90M NEWS</div>
+                </div>
+                <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
+                  <div className="text-lg font-extrabold text-[#111111]">
+                    {speakingSummary.blocksDone}/{speakingSummary.blocksTotal}
+                  </div>
+                  <div className="text-[10px] text-[#52525B]">30M VIVA</div>
                 </div>
               </div>
 
@@ -284,34 +296,41 @@ export default async function DashboardPage() {
                 <strong className="text-[#111111]">
                   {bcsSummary.reviewsCompletedToday}
                 </strong>{" "}
-                Vocab reviews · Newspaper 4×30m:{" "}
+                Vocab reviews · Speaking Rung{" "}
                 <strong className="text-[#111111]">
-                  {newsSummary.blocksDone}/{newsSummary.blocksTotal}
+                  {speakingSummary.comfortRung}/5
                 </strong>{" "}
-                blocks
-                {newsSummary.latestWpm
-                  ? ` · ${newsSummary.latestWpm} wpm`
+                ({speakingSummary.dueErrorsCount} due errors)
+                {speakingSummary.latestWpm
+                  ? ` · ${speakingSummary.latestWpm} wpm`
                   : ""}
               </p>
             </div>
           </div>
 
-          <div className="p-5 pt-0 flex flex-wrap gap-2.5">
+          <div className="p-5 pt-0 flex flex-wrap gap-2">
             <Link
               href="/bcs/vocab"
-              className="btn-emerald-flat flex-1 py-2.5 text-xs sm:text-sm"
+              className="btn-emerald-flat flex-1 py-2.5 text-xs"
             >
-              <span>1h Vocab</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>45m Vocab</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <Link
               href="/bcs/newspaper"
-              className="btn-primary flex-1 py-2.5 text-xs sm:text-sm"
+              className="btn-primary flex-1 py-2.5 text-xs"
             >
-              <span>2h Newspaper</span>
-              <ArrowRight className="w-4 h-4" />
+              <span>90m News</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
-            <Link href="/bcs" className="btn-outline-ink px-4 py-2.5 text-xs">
+            <Link
+              href="/bcs/speaking"
+              className="btn-secondary flex-1 py-2.5 text-xs"
+            >
+              <span>30m Viva</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link href="/bcs" className="btn-outline-ink px-3.5 py-2.5 text-xs">
               Hub
             </Link>
           </div>

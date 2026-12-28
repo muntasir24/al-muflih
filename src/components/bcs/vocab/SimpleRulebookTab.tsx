@@ -55,8 +55,8 @@ export function SimpleRulebookTab() {
             <BookOpenCheck className="w-5 h-5 text-[#16A34A] shrink-0" />
             <h2 className="text-lg sm:text-xl font-extrabold text-[#111111]">
               {isEn
-                ? "Your Simple 1-Hour Daily BCS Vocabulary Rulebook"
-                : "প্রতিদিন ১ ঘণ্টার সহজ বিসিএস ভোকাবুলারি রুলবুক"}
+                ? "Your Simple 45-Minute Daily BCS Vocabulary Rulebook"
+                : "প্রতিদিন ৪৫ মিনিটের সহজ বিসিএস ভোকাবুলারি রুলবুক"}
             </h2>
           </div>
 
@@ -86,7 +86,7 @@ export function SimpleRulebookTab() {
               </button>
             </div>
             <span className="badge-emerald text-[10px] font-mono px-2.5 py-1">
-              300 DAYS • 1H / DAY
+              300 DAYS • 45M / DAY
             </span>
           </div>
         </div>
@@ -101,10 +101,12 @@ export function SimpleRulebookTab() {
               essay &amp; translation, and <strong>30 marks</strong> test
               sentence-making, antonyms &amp; Noun/Verb/Adj forms) plus{" "}
               <strong>100-mark Viva</strong>. Memorizing 5,000 random dictionary
-              synonyms fails Written and Viva. Follow these simple steps for{" "}
-              <strong>1 hour/day across 300 days</strong> to permanently retain{" "}
-              <strong>~1,960 out of 2,100 high-value words</strong> with real
-              writing and speaking fluency.
+              synonyms fails Written and Viva. Follow these 3 focused steps for{" "}
+              <strong>45 minutes/day across 300 days</strong> to permanently retain{" "}
+              <strong>~1,960 out of 2,100 high-value words</strong> with rock-solid
+              Written sentence accuracy. (Your dedicated English Speaking &amp; Viva
+              routine now lives in{" "}
+              <strong>Module 03: /bcs/speaking</strong>!)
             </>
           ) : (
             <>
@@ -116,9 +118,11 @@ export function SimpleRulebookTab() {
               Antonym ও Noun/Verb/Adj রূপান্তর) এবং{" "}
               <strong>১০০ নম্বরের ভাইভা</strong>। গাইড বই থেকে ৫,০০০ এলোমেলো শব্দ
               মুখস্থ করলে লিখিত ও ভাইভায় কাজে আসে না। প্রতিদিন মাত্র{" "}
-              <strong>১ ঘণ্টা করে ৩০০ দিন</strong> নিচের সহজ ধাপগুলো মানলে{" "}
+              <strong>৪৫ মিনিট করে ৩০০ দিন</strong> নিচের ৩টি সহজ ধাপ মানলে{" "}
               <strong>২,১০০টি বাছাইকৃত শব্দের প্রায় ৯৩%+</strong> পরীক্ষার দিন
-              পর্যন্ত মনে থাকবে এবং লেখা ও বলায় হাত খুলে যাবে ইনশাআল্লাহ।
+              পর্যন্ত মনে থাকবে এবং লিখিত বাক্য গঠনে হাত খুলে যাবে ইনশাআল্লাহ।
+              (ইংরেজি স্পিকিং ও ভাইভার জন্য আলাদা{" "}
+              <strong>Module 03: /bcs/speaking</strong> যুক্ত করা হয়েছে!)
             </>
           )}
         </p>
@@ -129,26 +133,24 @@ export function SimpleRulebookTab() {
               <strong>Before Day 1 (Optional 15-Min Step 0):</strong> Do a quick
               free check of basic everyday English words (NGSL test) so in
               Months 1–3 you close simple everyday gaps before moving to rare
-              BCS words. You can do your daily 1 hour in{" "}
-              <strong>one 60-minute morning block</strong>, or split it into{" "}
-              <strong>30m Morning (Steps 1–2)</strong> +{" "}
-              <strong>30m Evening (Steps 3–4)</strong>.{" "}
+              BCS words. You can do your daily 45 minutes in{" "}
+              <strong>one 45-minute block</strong>, or split it into{" "}
+              <strong>25m Morning (Steps 1–2)</strong> +{" "}
+              <strong>20m Evening (Step 3)</strong>.{" "}
               <em>
-                (Newspaper reading stays in your separate Newspaper section!)
+                (Newspaper reading stays in /bcs/newspaper, and Speaking &amp; Viva stays in /bcs/speaking!)
               </em>
             </>
           ) : (
             <>
               <strong>শুরুর আগে (ঐচ্ছিক ১৫ মিনিটের Step 0):</strong> জানুয়ারি ১
               শুরুর আগে বেসিক ইংরেজি শব্দের (NGSL) একটি ফ্রি টেস্ট দিয়ে দেখুন কোনো
-              সহজ শব্দে গ্যাপ আছে কি না। প্রতিদিনের ১ ঘণ্টা আপনি{" "}
-              <strong>টানা ৬০ মিনিটে</strong> করতে পারেন, অথবা{" "}
-              <strong>সকালে ৩০ মিনিট (ধাপ ১–২)</strong> +{" "}
-              <strong>বিকেলে/রাতে ৩০ মিনিট (ধাপ ৩–৪)</strong> ভাগ করে নিতে
-              পারেন।{" "}
+              সহজ শব্দে গ্যাপ আছে কি না। প্রতিদিনের ৪৫ মিনিট আপনি{" "}
+              <strong>টানা ৪৫ মিনিটে</strong> করতে পারেন, অথবা{" "}
+              <strong>সকালে ২৫ মিনিট (ধাপ ১–২)</strong> +{" "}
+              <strong>রাতে ২০ মিনিট (ধাপ ৩)</strong> ভাগ করে নিতে পারেন।{" "}
               <em>
-                (পত্রিকা পড়া আপনার আলাদা Newspaper সেকশনে থাকবে, তাই এখানে পুরো
-                ১ ঘণ্টাই ভোকাবুলারি শক্তিশালী করার জন্য রাখা হয়েছে!)
+                (পত্রিকা পড়া /bcs/newspaper-এ এবং স্পিকিং ও ভাইভা /bcs/speaking-এ আলাদাভাবে রাখা হয়েছে!)
               </em>
             </>
           )}
@@ -160,11 +162,11 @@ export function SimpleRulebookTab() {
         <h3 className="text-sm font-mono font-extrabold uppercase text-[#16A34A]">
           01 •{" "}
           {isEn
-            ? "How to Do Your 1 Hour Every Day on This Site (4 Simple Steps)"
-            : "এই সাইটে প্রতিদিন ১ ঘণ্টা কীভাবে পড়বেন (৪টি সহজ ধাপ)"}
+            ? "How to Do Your 45 Minutes Every Day on This Site (3 Simple Steps)"
+            : "এই সাইটে প্রতিদিন ৪৫ মিনিট কীভাবে পড়বেন (৩টি সহজ ধাপ)"}
         </h3>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 text-xs leading-relaxed">
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3.5 text-xs leading-relaxed">
           {/* Step 1 */}
           <div className="p-4 bg-[#FBFBF8] border border-[#111111] space-y-1.5">
             <div className="font-extrabold text-sm text-[#111111]">
@@ -258,13 +260,13 @@ export function SimpleRulebookTab() {
           <div className="p-4 bg-[#FBFBF8] border border-[#111111] space-y-1.5">
             <div className="font-extrabold text-sm text-[#111111]">
               {isEn
-                ? "Step 3 (16–22m) • Write Sentences & Copy Prompt to Chat"
-                : "ধাপ ৩ (১৬–২২ মিনিট) • নিজের বাক্য লেখা ও Gemini চ্যাটে চেক"}
+                ? "Step 3 (15–22m) • Write Sentences & Copy Prompt to Chat"
+                : "ধাপ ৩ (১৫–২২ মিনিট) • নিজের বাক্য লেখা ও Gemini চ্যাটে চেক"}
             </div>
             {isEn ? (
               <ol className="list-decimal pl-4 space-y-1 text-[#52525B]">
                 <li>
-                  In <strong>Strand 3</strong>, write 1 real Bangladesh sentence
+                  In <strong>Block 3</strong>, write 1 real Bangladesh sentence
                   for each of today&apos;s <strong>4 Active words</strong> (or
                   switch to <em>All Uploaded Today</em> /{" "}
                   <em>BCS Written Antonym Mode</em>).
@@ -282,7 +284,7 @@ export function SimpleRulebookTab() {
             ) : (
               <ol className="list-decimal pl-4 space-y-1 text-[#52525B]">
                 <li>
-                  <strong>Strand 3</strong>-এ আজকের <strong>৪টি Active শব্দের</strong>{" "}
+                  <strong>Block 3</strong>-এ আজকের <strong>৪টি Active শব্দের</strong>{" "}
                   জন্য ১টি করে বাস্তব বাংলাদেশ-ভিত্তিক বাক্য লিখুন (চাইলে{" "}
                   <em>All Uploaded Today</em> বা{" "}
                   <em>BCS Written Antonym Mode</em> চালু করতে পারেন)।
@@ -299,75 +301,29 @@ export function SimpleRulebookTab() {
               </ol>
             )}
           </div>
-
-          {/* Step 4 */}
-          <div className="p-4 bg-[#FBFBF8] border border-[#111111] space-y-1.5">
-            <div className="font-extrabold text-sm text-[#111111]">
-              {isEn
-                ? "Step 4 (12–17m) • 5m Shadowing + 7m 3/2/1 Speaking"
-                : "ধাপ ৪ (১২–১৭ মিনিট) • ৫ মিনিট শ্যাডোইং + ৭ মিনিট ৩/২/১ স্পিকিং"}
-            </div>
-            {isEn ? (
-              <ol className="list-decimal pl-4 space-y-1 text-[#52525B]">
-                <li>
-                  <strong>5m Shadowing:</strong> Play a 60–90s BBC/VOA clip (or
-                  copy the AI Shadowing Script), press <strong>Start 5m</strong>,
-                  and echo the speaker 0.5s behind for smooth pronunciation.
-                </li>
-                <li>
-                  <strong>7m 3/2/1 Talk:</strong> Pick 1 topic, speak into your
-                  phone recorder for <strong>3m</strong> using{" "}
-                  <strong className="text-[#111111]">simple known words</strong>{" "}
-                  → pause <strong>1m</strong> to catch 2 grammar slips → repeat
-                  in <strong>2m</strong> → repeat in <strong>1 sharp min</strong>!
-                </li>
-              </ol>
-            ) : (
-              <ol className="list-decimal pl-4 space-y-1 text-[#52525B]">
-                <li>
-                  <strong>৫ মিনিট শ্যাডোইং:</strong> BBC 6 Min বা VOA-এর ৬০–৯০
-                  সেকেন্ডের অডিও চালিয়ে <strong>Start 5m</strong> চাপুন এবং বক্তার
-                  ০.৫ সেকেন্ড পরপরই হুবহু উচ্চারণ অনুকরণ করুন।
-                </li>
-                <li>
-                  <strong>৭ মিনিট ৩/২/১ টক:</strong> ১টি টপিক নিয়ে ফোনে রেকর্ডার
-                  চালু করে{" "}
-                  <strong className="text-[#111111]">সহজ জানা শব্দে</strong>{" "}
-                  <strong>৩ মিনিট</strong> বলুন → <strong>১ মিনিট</strong> শুনে ২টি
-                  ভুল ধরুন → একই কথা শুদ্ধভাবে <strong>২ মিনিটে</strong> এবং শেষে{" "}
-                  <strong>১ মিনিটে</strong> ঝরঝরে করে বলুন!
-                </li>
-              </ol>
-            )}
-          </div>
         </div>
 
         {/* Weekend Swap Box */}
         <div className="p-3.5 bg-[#ECFDF3] border-2 border-[#16A34A] text-xs text-[#15803D] leading-relaxed">
           {isEn ? (
             <>
-              <strong>Friday / Saturday Weekend Swap (Still 1 Hour):</strong>{" "}
-              Click <strong>Weekend Swap</strong> at the top right (turns on
-              automatically on Fri/Sat). Finish your{" "}
-              <strong>Due Flashcards (15–19m)</strong>, then replace Steps 2–4
-              with: <strong>(1) 25m BCS Written Drill</strong> (100-word summary
+              <strong>Friday / Saturday Weekend Written Drill (45m Total):</strong>{" "}
+              Click <strong>Weekend Written Drill</strong> at the top right
+              (turns on automatically on Fri/Sat). Finish your{" "}
+              <strong>Due Flashcards (15–18m)</strong>, then spend{" "}
+              <strong>25–30m on your BCS Written Drill</strong> (100-word summary
               / 150-word paragraph / 5-line Bangla→English translation +{" "}
-              <em>Copy AI Written Drill Check Prompt</em>) and{" "}
-              <strong>(2) 15m Mock Viva</strong> (paste{" "}
-              <em>Copy BPSC Viva Voice Prompt</em> into AI Voice Mode and answer
-              in calm 45–60s blocks).
+              <em>Copy AI Written Drill Check Prompt</em>).
             </>
           ) : (
             <>
-              <strong>শুক্র ও শনিবারের Weekend Swap (একই ১ ঘণ্টা):</strong> উপরে
-              ডান পাশে <strong>Weekend Swap</strong> চালু থাকবে। প্রথমে{" "}
-              <strong>Due ফ্ল্যাশকার্ড (১৫–১৯ মিনিট)</strong> শেষ করুন; এরপর ধাপ
-              ২–৪ এর বদলে করুন: <strong>(১) ২৫ মিনিট বিসিএস লিখিত ড্রিল</strong>{" "}
-              (১০০ শব্দের সামারি / ১৫০ শব্দের প্যারাগ্রাফ / ৫ লাইন বাংলা→ইংরেজি
-              অনুবাদ লিখে <em>Copy AI Written Drill Check Prompt</em> দিয়ে চেক)
-              এবং <strong>(২) ১৫ মিনিট মক ভাইভা</strong> (
-              <em>Copy BPSC Viva Voice Prompt</em> কপি করে AI ভয়েস মোডে ৪৫–৬০
-              সেকেন্ডে শান্তভাবে উত্তর দেওয়া)।
+              <strong>শুক্র ও শনিবারের Weekend Written Drill (মোট ৪৫ মিনিট):</strong>{" "}
+              উপরে ডান পাশে <strong>Weekend Written Drill</strong> চালু থাকবে।
+              প্রথমে <strong>Due ফ্ল্যাশকার্ড (১৫–১৮ মিনিট)</strong> শেষ করুন;
+              এরপর ধাপ ২–৩ এর বদলে করুন{" "}
+              <strong>২৫–৩০ মিনিট বিসিএস লিখিত ড্রিল</strong> (১০০ শব্দের সামারি
+              / ১৫০ শব্দের প্যারাগ্রাফ / ৫ লাইন বাংলা→ইংরেজি অনুবাদ লিখে{" "}
+              <em>Copy AI Written Drill Check Prompt</em> দিয়ে চেক)।
             </>
           )}
         </div>
@@ -684,18 +640,15 @@ export function SimpleRulebookTab() {
             <li>
               {isEn ? (
                 <>
-                  <strong>Viva Pronunciation Sounds:</strong> Watch{" "}
-                  <code>/f/</code> vs <code>/p/</code>, <code>/v/</code> vs{" "}
-                  <code>/bh/</code>, <code>/z/</code> vs <code>/j/</code>, and
-                  silent <code>h</code> in <em>wh-</em> words during 5m
-                  shadowing.
+                  <strong>Collocation Naturalness:</strong> Prefer crisp,
+                  accurate editorial collocations (<em>curb inflation</em>)
+                  over forced, unnatural GRE word stuffing.
                 </>
               ) : (
                 <>
-                  <strong>ভাইভা উচ্চারণ সতর্কতা:</strong> ৫ মিনিট শ্যাডোইংয়ের সময়{" "}
-                  <code>/f/</code> বনাম <code>/p/</code>, <code>/v/</code> বনাম{" "}
-                  <code>/bh/</code>, <code>/z/</code> বনাম <code>/j/</code> খেয়াল
-                  রাখুন।
+                  <strong>স্বাভাবিক কলোকেশন ব্যবহার করুন:</strong> লেখায় জোর করে
+                  কঠিন GRE শব্দ না বসিয়ে সহজ ও সঠিক কলোকেশন (<em>curb inflation</em>)
+                  ব্যবহার করুন।
                 </>
               )}
             </li>
@@ -775,7 +728,7 @@ export function SimpleRulebookTab() {
               <th className="p-2.5">{isEn ? "Phase" : "ধাপ"}</th>
               <th className="p-2.5">{isEn ? "Days" : "দিন"}</th>
               <th className="p-2.5">{isEn ? "Daily Words" : "দৈনিক নতুন শব্দ"}</th>
-              <th className="p-2.5">{isEn ? "60m Split" : "৬০ মিনিটের ভাগ"}</th>
+              <th className="p-2.5">{isEn ? "45m Split" : "৪৫ মিনিটের ভাগ"}</th>
               <th className="p-2.5">{isEn ? "What to Collect in Khata" : "খাতায় কী সংগ্রহ করবেন"}</th>
             </tr>
           </thead>
@@ -797,7 +750,7 @@ export function SimpleRulebookTab() {
                       : `${p.dailyNewWords}টি (${p.dailyActiveWords}A+${p.dailyReceptiveWords}R = ${p.dailyNewCards} কার্ড)`}
                   </td>
                   <td className="p-2.5 font-mono text-[11px] whitespace-nowrap text-[#15803D]">
-                    {m.lfl}/{m.mfi}/{m.mfo}/{m.fd}m
+                    {m.lfl}/{m.mfi}/{m.mfo}m
                   </td>
                   <td className="p-2.5 text-[#52525B]">
                     {isEn ? p.focusText : bn?.focus ?? p.focusText}

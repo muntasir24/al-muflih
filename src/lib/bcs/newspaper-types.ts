@@ -1,7 +1,7 @@
 export type NewspaperSessionMode =
-  | "weekday_4x30"
+  | "weekday_3x30"
   | "friday_simulation"
-  | "zero_day_15m";
+  | "zero_day_10m";
 
 export interface ThematicTabSpec {
   id: number;
@@ -124,9 +124,9 @@ export const NEWSPAPER_PHASES: readonly NewspaperPhaseSpec[] = [
     dayStart: 1,
     dayEnd: 60,
     gkRuleEn:
-      "Jot ONLY 1–2 evergreen laws/articles in physical Khata; save extra hour for Math & static basics.",
+      "Jot ONLY 1–2 evergreen laws/articles in your physical 10-Tab Khata.",
     gkRuleBn:
-      "খাতায় কেবল ১–২টি স্থায়ী আইন/অনুচ্ছেদ লিখুন; বাঁচানো ১ ঘণ্টা গণিত ও বেসিক বিষয়ে দিন।",
+      "ফিজিক্যাল ১০-ট্যাব খাতায় কেবল ১–২টি স্থায়ী আইন/অনুচ্ছেদ লিখুন।",
     dailyWritingTask:
       "15m Phone-Down: 100-word Summary OR 130-word Analytical Paragraph (reuse 3 of today's 5 collocations).",
     dailyWritingTaskBn:
@@ -301,16 +301,8 @@ export const MONTHLY_ZERO_AI_TARGETS = [
     m10: "900–1,000w cohesive",
   },
   {
-    key: "speaking",
-    label: "4. 60-Sec Unseen Spoken Briefing (Recorded)",
-    m0: "Stalls / Bangla fillers",
-    m3: "Full 60s, 5–6 slips",
-    m6: "Smooth 60s + stat, 2–3 slips",
-    m10: "Poised Viva, <2 minor slips",
-  },
-  {
     key: "khataAmmo",
-    label: "5. Physical 10-Tab Khata Data Recall (Unaided in Essay)",
+    label: "4. Physical 10-Tab Khata Data Recall (Unaided in Essay)",
     m0: "0 exact citations",
     m3: "2+ verified laws/stats",
     m6: "4+ stats + causal links",

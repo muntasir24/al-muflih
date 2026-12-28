@@ -9,7 +9,6 @@ import {
   CalendarClock,
   CheckCircle2,
   RotateCcw,
-  Sparkles,
   Trash2,
 } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
@@ -35,7 +34,6 @@ export function NewspaperWorkspace({
 }: NewspaperWorkspaceProps) {
   const [data, setData] = useState<NewspaperWorkspacePayload>(initialData);
   const [activeTab, setActiveTab] = useState<NewspaperTabKey>(initialTab);
-  const [seedingDemo, setSeedingDemo] = useState(false);
 
   const [resetPanelOpen, setResetPanelOpen] = useState(false);
   const [resettingScope, setResettingScope] = useState<"today" | "all" | null>(
@@ -115,24 +113,6 @@ export function NewspaperWorkspace({
     };
   }, [flushDailyLog]);
 
-  async function handleSeedDemo() {
-    setSeedingDemo(true);
-    setResetFeedback(null);
-    try {
-      const res = await fetch("/api/bcs/newspaper/seed-demo", {
-        method: "POST",
-      });
-      if (res.ok) {
-        await refreshAll();
-        setResetFeedback(
-          "Loaded Dec-27 2-Hour Sample Day (Yesterday + Today's Top-2 Editorials, 5 Collocations, 2 Mentor Sentences, Physical 10-Tab Khata pointer & Month-0 Audit)!"
-        );
-      }
-    } finally {
-      setSeedingDemo(false);
-    }
-  }
-
   async function handleReset(scope: "today" | "all") {
     setResettingScope(scope);
     setResetFeedback(null);
@@ -162,7 +142,7 @@ export function NewspaperWorkspace({
       await refreshAll();
       if (scope === "today") {
         setResetFeedback(
-          `Cleared today's (${data.todayLogical}) 2-hour Newspaper log.`
+          `Cleared today's (${data.todayLogical}) 90-minute Newspaper log.`
         );
       } else {
         setResetPanelOpen(false);
@@ -203,11 +183,11 @@ export function NewspaperWorkspace({
                 : `DAY ${campaign.campaignDay} / 300 • ${phase.shortTitle.toUpperCase()}`}
             </span>
             <span className="text-[11px] font-mono font-bold text-[#52525B]">
-              4×30M (2H/DAY) · SAVES +1H/DAY FOR MATH &amp; BASICS · GEMINI 4 NEON
+              3×30M (90M/DAY) · GEMINI 4 NEON TUTOR
             </span>
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#111111] tracking-tight mt-1">
-            53rd BCS 2-Hour Newspaper, Translation, Writing &amp; Speaking
+            53rd BCS 90-Min Newspaper, B↔E Translation &amp; Writing
           </h1>
         </div>
 
@@ -217,22 +197,22 @@ export function NewspaperWorkspace({
             type="button"
             onClick={() =>
               setSessionMode(
-                dailyLog.sessionMode === "zero_day_15m"
-                  ? "weekday_4x30"
-                  : "zero_day_15m"
+                dailyLog.sessionMode === "zero_day_10m"
+                  ? "weekday_3x30"
+                  : "zero_day_10m"
               )
             }
             className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold border-2 cursor-pointer ${
-              dailyLog.sessionMode === "zero_day_15m"
+              dailyLog.sessionMode === "zero_day_10m"
                 ? "bg-[#FACC15] text-[#111111] border-[#111111]"
                 : "bg-white text-[#111111] border-[#111111] hover:bg-[#F4F4F0]"
             }`}
           >
             <BatteryLow className="w-3.5 h-3.5" />
             <span>
-              {dailyLog.sessionMode === "zero_day_15m"
-                ? "15m Zero-Day: ON"
-                : "15m Zero-Day"}
+              {dailyLog.sessionMode === "zero_day_10m"
+                ? "10m Zero-Day: ON"
+                : "10m Zero-Day"}
             </span>
           </button>
 
@@ -241,7 +221,7 @@ export function NewspaperWorkspace({
             onClick={() =>
               setSessionMode(
                 dailyLog.sessionMode === "friday_simulation"
-                  ? "weekday_4x30"
+                  ? "weekday_3x30"
                   : "friday_simulation"
               )
             }
@@ -254,15 +234,15 @@ export function NewspaperWorkspace({
             <CalendarClock className="w-3.5 h-3.5" />
             <span>
               {dailyLog.sessionMode === "friday_simulation"
-                ? "Friday 2h Zero-AI: ON"
-                : "Friday 2h Zero-AI"}
+                ? "Friday 95m Zero-AI: ON"
+                : "Friday 95m Zero-AI"}
             </span>
           </button>
         </div>
       </section>
 
-      {/* 4-Block 120-Min Progress Pills */}
-      <section className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+      {/* 3-Block 90-Min Progress Pills */}
+      <section className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
         {[
           {
             label: "01 Input & Triage (30m)",
@@ -290,13 +270,6 @@ export function NewspaperWorkspace({
               : dailyLog.khataLoggedDone
               ? "Physical Khata ✓"
               : "15m Pen + Khata",
-          },
-          {
-            label: "04 Speaking & Viva (30m)",
-            done: dailyLog.block4Done,
-            sub: dailyLog.vivaQaDone
-              ? "Shadow + Viva ✓"
-              : `8m Shadow · ${campaign.use432Timer ? "4/3/2" : "3/2/1"}`,
           },
         ].map((b) => (
           <div
@@ -326,7 +299,7 @@ export function NewspaperWorkspace({
       <nav className="flex flex-wrap gap-2 border-b-2 border-[#111111] pb-3">
         {(
           [
-            { key: "cockpit", label: "01 • Daily 2h Cockpit" },
+            { key: "cockpit", label: "01 • Daily 90m Cockpit" },
             { key: "scorecard", label: "02 • Zero-AI Scorecard & Stats" },
             {
               key: "rulebook",
@@ -360,8 +333,6 @@ export function NewspaperWorkspace({
           dailyLog={dailyLog}
           onPatchDailyLog={patchDailyLog}
           onRefresh={refreshAll}
-          onSeedDemo={handleSeedDemo}
-          seedingDemo={seedingDemo}
         />
       )}
 
@@ -384,26 +355,12 @@ export function NewspaperWorkspace({
               DATABASE RESET • TESTING CONTROLS
             </span>
             <p className="text-xs text-[#52525B] mt-0.5">
-              Clear today&apos;s 2-hour Newspaper log or wipe Newspaper logs
+              Clear today&apos;s 90-minute Newspaper log or wipe Newspaper logs
               &amp; Monthly Zero-AI scorecard history back to Day 0.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              disabled={seedingDemo || resettingScope !== null}
-              onClick={() => void handleSeedDemo()}
-              className="btn-secondary px-3 py-1.5 text-xs disabled:opacity-50"
-            >
-              {seedingDemo ? (
-                <AlMuflihSpinner size="xs" />
-              ) : (
-                <Sparkles className="w-3.5 h-3.5 text-[#16A34A]" />
-              )}
-              <span>Load Sample Day (Dec 27)</span>
-            </button>
-
             <button
               type="button"
               disabled={resettingScope !== null}

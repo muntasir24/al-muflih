@@ -680,8 +680,7 @@ export async function loadBcsHubSummary(
     (log.mfoSentences.filter((s) => s.draftSentence.trim().length > 0).length >=
       1 || log.weekendWrittenDrillDone
       ? 1
-      : 0) +
-    (log.shadowingDone || log.monologue321Done || log.weekendVivaDone ? 1 : 0);
+      : 0);
 
   return {
     todayLogical: data.todayLogical,
@@ -692,6 +691,8 @@ export async function loadBcsHubSummary(
       data.stats.todayAddedActive + data.stats.todayAddedReceptive,
     dailyWordTarget: data.campaign.phase.dailyNewWords,
     strandsDone,
+    strandsTotal: 3,
+    matureCardsCount: data.stats.matureCardsCount,
     reviewsCompletedToday: log.reviewsCompleted,
     totalWordsRead: data.stats.totalWordsRead,
     totalSentencesWritten: data.stats.totalSentencesWritten,
