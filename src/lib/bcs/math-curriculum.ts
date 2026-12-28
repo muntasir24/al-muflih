@@ -38,7 +38,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     weeksBadge: "Week 02 • Month 1",
     phaseNumber: 1,
     mathFocusEn:
-      "NCTB Class 6 Ch 2 (Ratio & Percentage) + Class 7 Ch 1 (Square Roots by division/factorization, Rational & Irrational Numbers — pair with free Khan Academy Bangla).",
+      "NCTB Class 6 Ch 2 (Ratio & Percentage) + Class 7 Ch 1 (Square Roots by division/factorization, Rational & Irrational Numbers — pair with free Khan Academy Bangla) + Arithmetic Simplification (পাটিগাণিতিক সরলীকরণ: BODMAS, fraction/decimal chains, vinculum).",
     mathFocusBn:
       "৬ষ্ঠ শ্রেণি অধ্যায় ২ (অনুপাত ও শতকরা) + ৭ম শ্রেণি অধ্যায় ১ (বর্গমূল, মূলদ ও অমূলদ সংখ্যা — খান একাডেমি বাংলাসহ)।",
     maFocusEn:
@@ -166,7 +166,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     weeksBadge: "Week 09 • Month 3",
     phaseNumber: 2,
     mathFocusEn:
-      "NCTB Class 9–10 Gen Math Ch 1 (Real Numbers, rational/irrational proofs, repeating decimals) & Ch 11 (Algebraic Ratio & Proportion: componendo-dividendo).",
+      "NCTB Class 9–10 Gen Math Ch 1 (Real Numbers, rational/irrational proofs, repeating decimals) & Ch 11 (Algebraic Ratio & Proportion: componendo-dividendo) + Complex Numbers (জটিল সংখ্যা: i² = −1, a + bi form, conjugate, modulus, powers of i).",
     mathFocusBn:
       "নবম–দশম সাধারণ গণিত অধ্যায় ১ (বাস্তব সংখ্যা, পৌনঃপুনিক দশমিক) ও অধ্যায় ১১ (বীজগণিতীয় অনুপাত ও সমানুপাত: যোজন-বিয়োজন)।",
     maFocusEn:
@@ -238,7 +238,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ৩ (৩.৫): বাস্তব সমস্যায় বীজগণিতীয় সূত্র গঠন ও লিখিত সমাধান।",
     maFocusEn:
-      "Statement–Assumption & Cause–Effect verbal reasoning (never inject outside GK assumptions).",
+      "Statement–Assumption & Cause–Effect verbal reasoning (never inject outside GK assumptions) + Speciality determination (বিশেষত্ব নির্ণয়) and Decision making & judgment (সিদ্ধান্ত গ্রহণ ও বিচার দক্ষতা).",
     maFocusBn:
       "উক্তি ও পূর্বধারণা (Assumption): বাইরের ধারণা না মিশিয়ে কেবল প্রদত্ত তথ্যের ভিত্তিতে সিদ্ধান্ত।",
     deliverableEn:
@@ -255,7 +255,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ৫ (৫.১–৫.২): এক চলকবিশিষ্ট সরল ও দ্বিঘাত সমীকরণ এবং অবান্তর মূল যাচাই।",
     maFocusEn:
-      "Numerical Missing Grids & Matrix Number Puzzles (row-wise vs. column-wise arithmetic operations).",
+      "Numerical Missing Grids & Matrix Number Puzzles (row-wise vs. column-wise arithmetic operations) + fractions & decimals, fraction-ratio items, square root & cube root, number concepts (primes, divisibility, parity).",
     maFocusBn:
       "সংখ্যার শূন্যস্থান ও ম্যাট্রিক্স পাজল (সারি ও কলামভিত্তিক গাণিতিক সম্পর্ক নির্ণয়)।",
     deliverableEn:
@@ -268,11 +268,11 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     weeksBadge: "Week 15 • Month 4 Checkpoint",
     phaseNumber: 2,
     mathFocusEn:
-      "Gen Math Ch 12 (Ex 12.1–12.4): Two-Variable Simultaneous Equations (consistency ratios a₁/a₂ vs b₁/b₂, substitution, elimination, cross-multiplication & word setups).",
+      "Gen Math Ch 12 (Ex 12.1–12.4): Two-Variable Simultaneous Equations (consistency ratios a₁/a₂ vs b₁/b₂, substitution, elimination, cross-multiplication & word setups) + Three-Variable Systems (তিন চলকবিশিষ্ট সমীকরণ) and Simple & Binomial Equations (সরল ও দ্বিপদী সমীকরণ such as xⁿ ± a = 0).",
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ১২ (১২.১–১২.৪): দুই চলকবিশিষ্ট সরল সহসমীকরণ (সমাধানযোগ্যতার অনুপাত, বজ্রগুণন ও বাস্তব প্রয়োগ)।",
     maFocusEn:
-      "Magic Squares, Operator Substitutions ('+' means '×'...) & Animal Heads/Legs quick equations.",
+      "Magic Squares, Operator Substitutions ('+' means '×'...) & Animal Heads/Legs quick equations + logical position of numbers inside figures (চিত্রে সংখ্যার যৌক্তিক অবস্থান) and equation-based number problems.",
     maFocusBn:
       "ম্যাজিক বর্গ, চিহ্ন পরিবর্তন পাজল ও মাথা-পায়ের সংখ্যার দ্রুত সমীকরণ।",
     deliverableEn:
@@ -306,7 +306,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ৪ (৪.২): লগারিদমের সূত্র, ভিত্তি পরিবর্তন ও সায়েন্টিফিক ক্যালকুলেটর ছাড়া লগ সমীকরণ সমাধান।",
     maFocusEn:
-      "Spelling & Language Part 1B: Bangla punctuation rules (ড্যাশ vs কোলন), scrambled Bangla letters & proverbs.",
+      "Spelling & Language Part 1B: Bangla punctuation rules (ড্যাশ vs কোলন), scrambled Bangla letters & proverbs + word and sentence formation (শব্দ ও বাক্য গঠন).",
     maFocusBn:
       "বানান ও ভাষা ১খ: বাংলা বিরামচিহ্ন (ড্যাশ বনাম কোলন), এলোমেলো বর্ণ সাজিয়ে শব্দ গঠন ও প্রবাদ।",
     deliverableEn:
@@ -323,7 +323,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ১৩ (১৩.১–১৩.২): সসীম ধারা — সমান্তর ও গুণোত্তর ধারা, স্বাভাবিক সংখ্যার বর্গ/ঘনের সমষ্টি।",
     maFocusEn:
-      "Mixed Alphanumeric & GP/AP Series traps in Mental Ability papers.",
+      "Mixed Alphanumeric & GP/AP Series traps in Mental Ability papers + sum of series determination (ধারার সমষ্টি নির্ণয়).",
     maFocusBn:
       "মানসিক দক্ষতায় সংমিশ্রিত সংখ্যা-বর্ণ ধারা ও গুণোত্তর ধারার দ্রুত সমাধান।",
     deliverableEn:
@@ -340,7 +340,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ২ (২.১): সেট গঠন ও তালিকা পদ্ধতি, শক্তি সেট (2ⁿ), প্রকৃত উপসেট (2ⁿ − 1) ও ডি মরগানের সূত্র।",
     maFocusEn:
-      "Spelling & Language Part 2A: High-frequency BCS English spelling traps (Rendezvous, Dilettante, Questionnaire, Bureaucracy).",
+      "Spelling & Language Part 2A: High-frequency BCS English spelling traps (Rendezvous, Dilettante, Questionnaire, Bureaucracy) + sentence classification (বাক্য প্রকরণ) in Bangla & English.",
     maFocusBn:
       "বানান ও ভাষা ২ক: বিসিএস মানসিক দক্ষতায় আসা ইংরেজি বানান ফাঁদ (Module 01 Vocab-এর সাথে সমন্বয়)।",
     deliverableEn:
@@ -357,7 +357,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ২ (২.২): ২-সেট ও ৩-সেট ভেনচিত্রের লিখিত সমস্যা এবং অন্বয় ও ফাংশন।",
     maFocusEn:
-      "Spelling & Language Part 2B: English synonyms/antonyms & formal usage in Mental Ability papers (add to 3-page MA Language Sheet).",
+      "Spelling & Language Part 2B: English synonyms/antonyms & formal usage in Mental Ability papers (add to 3-page MA Language Sheet) + meaning comprehension & correct-word selection (ভাবার্থ অনুধাবন ও সঠিক শব্দ).",
     maFocusBn:
       "বানান ও ভাষা ২খ: মানসিক দক্ষতার ইংরেজি সমার্থক/বিপরীত শব্দ ও ৩-পৃষ্ঠার ভাষা শিটে সংকলন।",
     deliverableEn:
@@ -374,7 +374,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ৬ (রেখা, কোণ ও ত্রিভুজ): মূল জ্যামিতি উপপাদ্য #০১–#০৭ যুক্তি বুঝে চিত্রসহ অনুশীলন।",
     maFocusEn:
-      "Spatial Relations Part 1A: Systematic Triangle & Square/Rectangle Counting in subdivided figures.",
+      "Spatial Relations Part 1A: Systematic Triangle & Square/Rectangle Counting in subdivided figures + Coordinate System (স্থানাঙ্ক ব্যবস্থা: grid positions & movements).",
     maFocusBn:
       "স্থানাঙ্ক সম্পর্ক ১ক: জটিল চিত্রে ত্রিভুজ ও বর্গ/আয়তক্ষেত্র গণনার নিয়মতান্ত্রিক সূত্র।",
     deliverableEn:
@@ -408,7 +408,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ১৪ (অনুপাত, সদৃশতা ও প্রতিসাম্য) ও অধ্যায় ১৫ (ক্ষেত্রফল সম্পর্কিত উপপাদ্য): উপপাদ্য #১৭–#২০ সম্পন্ন।",
     maFocusEn:
-      "Paper Folding, Paper Punching & Embedded Hidden Shapes visualization.",
+      "Paper Folding, Paper Punching & Embedded Hidden Shapes visualization + Geometric problems (জ্যামিতিক সমস্যা: perimeter, area, angles with pencil sketch).",
     maFocusBn:
       "কাগজ ভাঁজ ও ছিদ্র করা (Paper Folding/Cutting) এবং লুকানো জ্যামিতিক আকৃতি খুঁজে বের করা।",
     deliverableEn:
@@ -425,7 +425,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ১৬ (১৬.১–১৬.২): সমতলীয় পরিমিতি — ত্রিভুজ, চতুর্ভুজ, রম্বস, ট্রাপিজিয়াম ও সুষম বহুভুজের ক্ষেত্রফল।",
     maFocusEn:
-      "Abstract Reasoning Part 1: Non-verbal 4-step & 5-step figure series (isolate 1 rule at a time: rotation angle, count, shading).",
+      "Abstract Reasoning Part 1: Non-verbal 4-step & 5-step figure series (isolate 1 rule at a time: rotation angle, count, shading) + Relevant-Figure Selection (প্রাসঙ্গিক চিত্র বাছাই).",
     maFocusBn:
       "বিমূর্ত যুক্তি ১: চিত্র ধারা (একবারে ১টি নিয়ম আলাদা করুন: ঘূর্ণন কোণ, সংখ্যা বা শেডিং)।",
     deliverableEn:
@@ -485,7 +485,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ৯ (৯.১–৯.২): ত্রিকোণমিতিক অনুপাত, অভেদাবলি, ০°–৯০° কোণের মান + উচ্চতর গণিত অধ্যায় ৮ (রেডিয়ান ও চতুর্ভাগ চিহ্ন)।",
     maFocusEn:
-      "Mechanical Reasoning Part 1A: Levers (Class 1/2/3) & Balance Torque (W₁ × d₁ = W₂ × d₂).",
+      "Mechanical Reasoning Part 1A: Force Division Principle (বল বিভাজন নীতি: splitting a load between supports/ropes) + Levers (Class 1/2/3) & Balance Torque (W₁ × d₁ = W₂ × d₂).",
     maFocusBn:
       "যান্ত্রিক দক্ষতা ১ক: লিভার ও ভারসাম্য টর্ক সূত্র (W₁ × d₁ = W₂ × d₂)।",
     deliverableEn:
@@ -502,7 +502,7 @@ export const MATH_43_WEEK_LADDER: readonly MathWeekSpec[] = [
     mathFocusBn:
       "সাধারণ গণিত অধ্যায় ১০ (দূরত্ব ও উচ্চতা: উন্নতি/অবনতি কোণ, ভাঙা গাছ, নদীর বিস্তার) + ১২০°/১৩৫° রাস্তার কোসাইন সূত্র।",
     maFocusEn:
-      "Mechanical Reasoning Part 1B: Fixed vs. Movable Pulleys (mechanical advantage) & Gear Trains (tooth ratio N₁T₁ = N₂T₂ & CW/CCW spin parity).",
+      "Mechanical Reasoning Part 1B: Simple Machines vs Complex Machines (সরল ও জটিল যন্ত্র: inclined plane, wedge, screw, wheel & axle) + Machine Parts & Tools (যন্ত্রাংশ ও সরঞ্জাম) + Fixed vs. Movable Pulleys (mechanical advantage) & Gear Trains (tooth ratio N₁T₁ = N₂T₂ & CW/CCW spin parity).",
     maFocusBn:
       "যান্ত্রিক দক্ষতা ১খ: কপিকল (Pulley) ও গিয়ার ট্রেনের দাঁতের অনুপাত এবং ঘূর্ণন দিক (জোড়=বিপরীত, বিজোড়=একই)।",
     deliverableEn:

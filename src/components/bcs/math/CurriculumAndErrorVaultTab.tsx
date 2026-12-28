@@ -20,6 +20,10 @@ import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import { MATH_43_WEEK_LADDER } from "@/lib/bcs/math-curriculum";
 import {
+  OFFICIAL_SYLLABUS_LECTURES,
+  OFFICIAL_SYLLABUS_TOPICS,
+} from "@/lib/bcs/math-syllabus";
+import {
   CORE_20_GEOMETRY_THEOREMS,
   KCST_CODE_SPECS,
   MATH_PHASES,
@@ -67,6 +71,7 @@ export function CurriculumAndErrorVaultTab({
   const [subView, setSubView] = useState<"roadmap" | "vault">("roadmap");
   const [phaseFilter, setPhaseFilter] = useState<0 | 1 | 2 | 3 | 4>(0);
   const [showTheorems, setShowTheorems] = useState(false);
+  const [showSyllabus, setShowSyllabus] = useState(true);
   const [busyWeek, setBusyWeek] = useState<number | null>(null);
   const [busyTheorem, setBusyTheorem] = useState<string | null>(null);
   const [seedingFormulaWk, setSeedingFormulaWk] = useState<number | null>(null);
@@ -271,7 +276,101 @@ export function CurriculumAndErrorVaultTab({
       {/* ================================================================= */}
       {subView === "roadmap" && (
         <div className="space-y-5">
-          {/* 20 Core BCS Geometry Theorems Sketchbook */}
+          {/* Official 53rd BCS Pioneer Syllabus Coverage */}
+          <section className="card-featured p-4 sm:p-5 bg-white space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="badge-black text-[10px] font-mono px-2.5 py-0.5">
+                  OFFICIAL SYLLABUS CHECK • গাণিতিক যুক্তি (17) + মানসিক দক্ষতা (5) •{" "}
+                  {
+                    OFFICIAL_SYLLABUS_TOPICS.filter((t) => theoremsDoneMap[t.id])
+                      .length
+                  }{" "}
+                  / {OFFICIAL_SYLLABUS_TOPICS.length} TOPICS DONE
+                </span>
+                <h3 className="text-base font-extrabold text-[#111111] mt-1">
+                  {isEn
+                    ? "Every topic from the 53rd BCS Pioneer Syllabus is mapped to a study week"
+                    : "১৯তম বিসিএস পায়নিয়ার সিলেবাসের প্রতিটি টপিক নির্দিষ্ট সপ্তাহে বরাদ্দ।"}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowSyllabus((s) => !s)}
+                className="btn-outline-ink px-3 py-1.5 text-xs"
+              >
+                {showSyllabus ? "Hide Checklist" : "Open Checklist"}
+              </button>
+            </div>
+
+            {showSyllabus && (
+              <div className="space-y-3">
+                {OFFICIAL_SYLLABUS_LECTURES.map((lec) => {
+                  const topics = OFFICIAL_SYLLABUS_TOPICS.filter(
+                    (t) => t.group === lec.group && t.lecture === lec.lecture
+                  );
+                  return (
+                    <div
+                      key={`${lec.group}-${lec.lecture}`}
+                      className="p-3 border border-[#111111] bg-[#FBFBF8] space-y-2"
+                    >
+                      <div className="text-xs font-bold font-bangla text-[#111111]">
+                        <span className="font-mono text-[10px] px-1.5 py-0.5 bg-[#111111] text-white mr-2">
+                          {lec.group === "math" ? "MATH" : "MA"} L-
+                          {String(lec.lecture).padStart(2, "0")}
+                        </span>
+                        {lec.titleBn}
+                      </div>
+                      <div className="grid grid-cols-1 md:grid-cols-2 gap-1.5">
+                        {topics.map((t) => {
+                          const done = !!theoremsDoneMap[t.id];
+                          return (
+                            <div
+                              key={t.id}
+                              className={`p-2 border flex items-start gap-2 ${
+                                done
+                                  ? "bg-[#ECFDF3] border-[#16A34A]"
+                                  : "bg-white border-[#D4D4CE]"
+                              }`}
+                            >
+                              <input
+                                type="checkbox"
+                                checked={done}
+                                disabled={busyTheorem === t.id}
+                                onChange={(e) =>
+                                  void toggleTheorem(t.id, e.target.checked)
+                                }
+                                className="w-4 h-4 mt-0.5 accent-[#16A34A] cursor-pointer"
+                              />
+                              <div className="text-xs font-bangla min-w-0">
+                                <div className="font-bold text-[#111111]">
+                                  {isEn ? t.topicEn : t.topicBn}
+                                </div>
+                                <div className="flex flex-wrap gap-1 mt-0.5">
+                                  {t.weeks.map((w) => (
+                                    <button
+                                      key={w}
+                                      type="button"
+                                      onClick={() => onSelectActiveWeek(w)}
+                                      className="px-1.5 py-0.5 text-[10px] font-mono font-bold border border-[#111111] bg-white hover:bg-[#111111] hover:text-white cursor-pointer"
+                                      title="Load this week in the cockpit"
+                                    >
+                                      Wk {w}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+
           <section className="card-crisp p-4 sm:p-5 bg-[#FFFDF0] space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>

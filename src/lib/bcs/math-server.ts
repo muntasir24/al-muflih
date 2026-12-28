@@ -354,7 +354,9 @@ export async function loadBcsMathWorkspaceData(
     targetTotalHours: 387, // 6h/wk Sat-Thu + 3h Friday * 43 weeks = 387h
     weeksCompletedCount,
     formulaSheetsCreatedCount,
-    theoremsMasteredCount: Object.values(theoremsDoneMap).filter(Boolean).length,
+    theoremsMasteredCount: Object.entries(theoremsDoneMap).filter(
+      ([k, v]) => k.startsWith("th_") && v
+    ).length,
     dueErrorsCount: dueErrors.length,
     dueFormulasCount: dueFormulas.length,
     activeErrorsCount: allVaultItems.filter(

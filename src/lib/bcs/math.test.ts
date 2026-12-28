@@ -19,6 +19,10 @@ import {
   WEEKLY_ROLE_SCHEDULE,
 } from "./math-types";
 import { MATH_NEON_SKILLS } from "./math-prompts";
+import {
+  OFFICIAL_SYLLABUS_LECTURES,
+  OFFICIAL_SYLLABUS_TOPICS,
+} from "./math-syllabus";
 
 function runMathTests() {
   // 1. 43-week curriculum & 387-hour budget integrity
@@ -148,6 +152,41 @@ S | clock | Angle between clock hands at 3:40 | Sign slip subtracting 180 from 4
   assert.equal(normalizeMathCluster("gear"), "ma5_mechanical");
   const invalidRes = parseNeonMathAuditPaste("random plain text with no structure");
   assert.equal(invalidRes.ok, false);
+
+  // 8. Official 53rd BCS Pioneer Syllabus coverage (গাণিতিক যুক্তি 17 + মানসিক দক্ষতা 5 lectures)
+  const ids = new Set<string>();
+  for (const t of OFFICIAL_SYLLABUS_TOPICS) {
+    assert.ok(!ids.has(t.id), `Duplicate syllabus id ${t.id}`);
+    assert.ok(t.id.length <= 30, `Syllabus id too long: ${t.id}`);
+    ids.add(t.id);
+    const hay = t.weeks
+      .map((w) => {
+        const s = getMathWeekSpec(w);
+        return `${s.mathFocusEn} ${s.maFocusEn} ${s.deliverableEn} ${s.nctbRef}`;
+      })
+      .join(" ")
+      .toLowerCase();
+    assert.ok(
+      hay.includes(t.keyword.toLowerCase()),
+      `Syllabus topic "${t.topicEn}" (${t.id}) missing keyword "${t.keyword}" in weeks ${t.weeks.join(",")}`
+    );
+  }
+  for (const lec of OFFICIAL_SYLLABUS_LECTURES) {
+    assert.ok(
+      OFFICIAL_SYLLABUS_TOPICS.some(
+        (t) => t.group === lec.group && t.lecture === lec.lecture
+      ),
+      `Official lecture ${lec.group} ${lec.lecture} has no mapped topics`
+    );
+  }
+  assert.equal(
+    OFFICIAL_SYLLABUS_LECTURES.filter((l) => l.group === "math").length,
+    17
+  );
+  assert.equal(
+    OFFICIAL_SYLLABUS_LECTURES.filter((l) => l.group === "ma").length,
+    5
+  );
 
   console.log("✓ All 53rd BCS Math & Mental Ability unit tests passed!");
 }
