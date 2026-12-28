@@ -931,3 +931,216 @@ export const bcsSpeakingMonthlyBenchmarks = pgTable(
     ),
   ]
 );
+
+// ============================================================================
+// 6. 53RD BCS MATHEMATICAL REASONING & MENTAL ABILITY (1H DAILY + 3H FRIDAY)
+//    (NCTB 2026 43-Week Ladder + Backward Fading + Interleaving + K/C/S/T Spiral)
+// ============================================================================
+
+export const bcsMathDailyLogs = pgTable(
+  "bcs_math_daily_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    sessionMode: text("session_mode").notNull().default("weekday_60m"),
+    dailyRole: text("daily_role").notNull().default("math_core"),
+    weekNumber: integer("week_number").notNull().default(1),
+    activeTopicTitle: text("active_topic_title"),
+
+    // Block 1 (Min 0-10): Automaticity Boot Camp (M1-2) / Blank-Sheet Formula Spiral (M3-10)
+    warmupKind: text("warmup_kind").notNull().default("fluency_bootcamp"),
+    warmupDrillsAnswered: integer("warmup_drills_answered").notNull().default(0),
+    warmupDrillsCorrect: integer("warmup_drills_correct").notNull().default(0),
+    formulasReviewedCount: integer("formulas_reviewed_count")
+      .notNull()
+      .default(0),
+    warmupNote: text("warmup_note"),
+    block1Done: boolean("block1_done").notNull().default(false),
+
+    // Block 2 (Min 10-30): Backward-Faded NCTB Acquisition / Monday MA Schematic Rule
+    fadingStep1WorkedDone: boolean("fading_step1_worked_done")
+      .notNull()
+      .default(false),
+    fadingStep2Last1Done: boolean("fading_step2_last1_done")
+      .notNull()
+      .default(false),
+    fadingStep3Last2Done: boolean("fading_step3_last2_done")
+      .notNull()
+      .default(false),
+    fadingStep4ColdWrittenDone: boolean("fading_step4_cold_written_done")
+      .notNull()
+      .default(false),
+    videoCapRespected: boolean("video_cap_respected").notNull().default(true),
+    block2Done: boolean("block2_done").notNull().default(false),
+
+    // Block 3 (Min 30-50): Interleaved Timed Practice (Zero Calculator)
+    interleavedTargetCount: integer("interleaved_target_count")
+      .notNull()
+      .default(8),
+    interleavedSolvedCount: integer("interleaved_solved_count")
+      .notNull()
+      .default(0),
+    interleavedDurationSecs: integer("interleaved_duration_secs")
+      .notNull()
+      .default(0),
+    noCalculatorHonored: boolean("no_calculator_honored")
+      .notNull()
+      .default(true),
+    writtenFiveMarkDone: boolean("written_five_mark_done")
+      .notNull()
+      .default(false),
+    block3Done: boolean("block3_done").notNull().default(false),
+
+    // Block 4 (Min 50-60): 4-Code (K/C/S/T) Error Logging & Self-Explanation
+    dueErrorsResolvedCount: integer("due_errors_resolved_count")
+      .notNull()
+      .default(0),
+    newErrorsLoggedCount: integer("new_errors_logged_count")
+      .notNull()
+      .default(0),
+    formulaNotebookUpdated: boolean("formula_notebook_updated")
+      .notNull()
+      .default(false),
+    block4Done: boolean("block4_done").notNull().default(false),
+
+    // Friday 3-Hour (180m) Consolidation & Mock Engine
+    fridayErrorPurgeDone: boolean("friday_error_purge_done")
+      .notNull()
+      .default(false),
+    fridayMockDone: boolean("friday_mock_done").notNull().default(false),
+    fridayPostMortemDone: boolean("friday_post_mortem_done")
+      .notNull()
+      .default(false),
+
+    // 15-Minute Emergency Survival Floor ("Never Miss Twice")
+    emergencyFormula10mDone: boolean("emergency_formula_10m_done")
+      .notNull()
+      .default(false),
+    emergencyFiveMcq5mDone: boolean("emergency_five_mcq_5m_done")
+      .notNull()
+      .default(false),
+
+    reflectionNote: text("reflection_note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_math_daily_user_date_uidx").on(
+      table.userId,
+      table.logDate
+    ),
+  ]
+);
+
+export const bcsMathErrorItems = pgTable(
+  "bcs_math_error_items",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    itemKind: text("item_kind").notNull().default("error_problem"),
+    createdLogDate: text("created_log_date").notNull(),
+    syllabusCluster: text("syllabus_cluster")
+      .notNull()
+      .default("c1_arithmetic"),
+    errorCode: text("error_code").notNull().default("C"),
+    sourceRef: text("source_ref"),
+    problemCue: text("problem_cue").notNull(),
+    selfExplanation: text("self_explanation").notNull(),
+    correctStrategy: text("correct_strategy").notNull(),
+    shortcutBreakNote: text("shortcut_break_note"),
+    timeTakenSecs: integer("time_taken_secs"),
+    intervalStage: integer("interval_stage").notNull().default(0),
+    nextDueLogDate: text("next_due_log_date").notNull(),
+    cleanSolveCount: integer("clean_solve_count").notNull().default(0),
+    isRedStarred: boolean("is_red_starred").notNull().default(false),
+    isMastered: boolean("is_mastered").notNull().default(false),
+    lastPracticedDate: text("last_practiced_date"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("bcs_math_errors_due_idx").on(
+      table.userId,
+      table.isMastered,
+      table.nextDueLogDate
+    ),
+  ]
+);
+
+export const bcsMathWeekProgress = pgTable(
+  "bcs_math_week_progress",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    weekNumber: integer("week_number").notNull(),
+    nctbDone: boolean("nctb_done").notNull().default(false),
+    maDone: boolean("ma_done").notNull().default(false),
+    formulaSheetDone: boolean("formula_sheet_done").notNull().default(false),
+    deliverableDone: boolean("deliverable_done").notNull().default(false),
+    theoremsDone: jsonb("theorems_done")
+      .$type<Record<string, boolean>>()
+      .notNull()
+      .default({}),
+    notes: text("notes"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_math_week_user_wk_uidx").on(
+      table.userId,
+      table.weekNumber
+    ),
+  ]
+);
+
+export const bcsMathMockLogs = pgTable(
+  "bcs_math_mock_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    mockDate: text("mock_date").notNull(),
+    mockKind: text("mock_kind").notNull().default("friday_preli_35"),
+    title: text("title").notNull(),
+    preliMathCorrect: integer("preli_math_correct"),
+    preliMathWrong: integer("preli_math_wrong"),
+    preliMathBlank: integer("preli_math_blank"),
+    preliMaCorrect: integer("preli_ma_correct"),
+    preliMaWrong: integer("preli_ma_wrong"),
+    preliMaBlank: integer("preli_ma_blank"),
+    preliNetScore35: doublePrecision("preli_net_score_35"),
+    writtenMathScore50: doublePrecision("written_math_score_50"),
+    writtenMaCorrect: integer("written_ma_correct"),
+    writtenMaWrong: integer("written_ma_wrong"),
+    writtenMaNet50: doublePrecision("written_ma_net_50"),
+    durationMins: integer("duration_mins"),
+    calculatorRuleHonored: boolean("calculator_rule_honored")
+      .notNull()
+      .default(true),
+    blindGuessesCount: integer("blind_guesses_count").notNull().default(0),
+    kcstReflection: text("kcst_reflection"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("bcs_math_mocks_user_date_idx").on(table.userId, table.mockDate),
+  ]
+);

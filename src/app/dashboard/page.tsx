@@ -28,6 +28,7 @@ import { loadUserPlaylists } from "@/lib/ibadah/playlists-server";
 import { loadBcsHubSummary } from "@/lib/bcs/vocab-server";
 import { loadBcsNewspaperHubSummary } from "@/lib/bcs/newspaper-server";
 import { loadBcsSpeakingHubSummary } from "@/lib/bcs/speaking-server";
+import { loadBcsMathHubSummary } from "@/lib/bcs/math-server";
 import { db } from "@/db";
 import { dailyActivityScores, dailyIbadahLogs } from "@/db/schema";
 
@@ -55,6 +56,7 @@ export default async function DashboardPage() {
     bcsSummary,
     newsSummary,
     speakingSummary,
+    mathSummary,
   ] = await Promise.all([
     db
       .select()
@@ -87,6 +89,11 @@ export default async function DashboardPage() {
       settings.dayCutoffHour
     ),
     loadBcsSpeakingHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsMathHubSummary(
       owner.userId,
       settings.timezone,
       settings.dayCutoffHour
@@ -254,7 +261,7 @@ export default async function DashboardPage() {
             <div className="bg-[#111111] text-white px-5 py-2.5 flex items-center justify-between text-xs font-mono font-bold">
               <span className="inline-flex items-center gap-1.5">
                 <GraduationCap className="w-3.5 h-3.5 text-[#4ADE80]" />
-                02 • 53RD BCS STUDY (45M VOCAB + 90M NEWS + 30M VIVA)
+                02 • 53RD BCS (45M VOCAB + 90M NEWS + 30M VIVA + 60M MATH)
               </span>
               <span className="text-[#FACC15]">
                 {bcsSummary.campaign.isPreCampaign
@@ -267,15 +274,11 @@ export default async function DashboardPage() {
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center font-mono">
                 <div className="p-2.5 bg-[#ECFDF3] border border-[#16A34A]">
                   <div className="text-lg font-extrabold text-[#16A34A]">
-                    {bcsSummary.dueCardsCount}
-                  </div>
-                  <div className="text-[10px] text-[#15803D]">DUE VOCAB</div>
-                </div>
-                <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
-                  <div className="text-lg font-extrabold text-[#111111]">
                     {bcsSummary.strandsDone}/{bcsSummary.strandsTotal}
                   </div>
-                  <div className="text-[10px] text-[#52525B]">45M VOCAB</div>
+                  <div className="text-[10px] text-[#15803D]">
+                    45M VOCAB ({bcsSummary.dueCardsCount} DUE)
+                  </div>
                 </div>
                 <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
                   <div className="text-lg font-extrabold text-[#111111]">
@@ -289,20 +292,29 @@ export default async function DashboardPage() {
                   </div>
                   <div className="text-[10px] text-[#52525B]">30M VIVA</div>
                 </div>
+                <div className="p-2.5 bg-[#FFFDF0] border border-[#111111]">
+                  <div className="text-lg font-extrabold text-[#111111]">
+                    {mathSummary.blocksDone}/{mathSummary.blocksTotal}
+                  </div>
+                  <div className="text-[10px] text-[#111111]">
+                    {mathSummary.sessionMode === "friday_3h"
+                      ? "3H FRI MATH"
+                      : "60M MATH + MA"}
+                  </div>
+                </div>
               </div>
 
               <p className="text-xs text-[#52525B]">
-                {bcsSummary.campaign.phase.title} ·{" "}
+                {bcsSummary.campaign.phase.title} · Math Wk{" "}
                 <strong className="text-[#111111]">
-                  {bcsSummary.reviewsCompletedToday}
+                  {mathSummary.campaign.currentWeekNumber}/43
                 </strong>{" "}
-                Vocab reviews · Speaking Rung{" "}
+                ({mathSummary.dueVaultCount} due K/C/S/T) · Speaking Rung{" "}
                 <strong className="text-[#111111]">
                   {speakingSummary.comfortRung}/5
-                </strong>{" "}
-                ({speakingSummary.dueErrorsCount} due errors)
-                {speakingSummary.latestWpm
-                  ? ` · ${speakingSummary.latestWpm} wpm`
+                </strong>
+                {mathSummary.latestPreliNet35 !== null
+                  ? ` · Preli Math+MA ${mathSummary.latestPreliNet35}/35`
                   : ""}
               </p>
             </div>
@@ -329,6 +341,17 @@ export default async function DashboardPage() {
             >
               <span>30m Viva</span>
               <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              href="/bcs/math"
+              className="btn-secondary flex-1 py-2.5 text-xs border-2 border-[#16A34A]"
+            >
+              <span>
+                {mathSummary.sessionMode === "friday_3h"
+                  ? "3h Math"
+                  : "60m Math"}
+              </span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#16A34A]" />
             </Link>
             <Link href="/bcs" className="btn-outline-ink px-3.5 py-2.5 text-xs">
               Hub

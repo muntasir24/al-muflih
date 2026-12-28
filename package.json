@@ -17,6 +17,7 @@
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "test:fsrs": "tsx src/lib/bcs/fsrs6.test.ts",
+    "test:math": "tsx src/lib/bcs/math.test.ts",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio"

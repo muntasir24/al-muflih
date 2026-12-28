@@ -2,6 +2,7 @@ import Link from "next/link";
 import {
   ArrowRight,
   BookOpen,
+  Calculator,
   GraduationCap,
   Layers,
   Mic,
@@ -12,29 +13,25 @@ import { getOwnerWithSettings } from "@/lib/auth/owner";
 import { loadBcsHubSummary } from "@/lib/bcs/vocab-server";
 import { loadBcsNewspaperHubSummary } from "@/lib/bcs/newspaper-server";
 import { loadBcsSpeakingHubSummary } from "@/lib/bcs/speaking-server";
+import { loadBcsMathHubSummary } from "@/lib/bcs/math-server";
 
 export const dynamic = "force-dynamic";
 
 const UPCOMING_MODULES = [
   {
-    code: "04",
+    code: "05",
     title: "English Grammar & Literature",
     subtitle: "30 Preli + 30 Written Grammar + Literature",
   },
   {
-    code: "05",
+    code: "06",
     title: "Bangla Language & Literature",
     subtitle: "35 Preli + 200 Written",
   },
   {
-    code: "06",
+    code: "07",
     title: "Bangladesh & International Affairs",
     subtitle: "50 Preli + 300 Written",
-  },
-  {
-    code: "07",
-    title: "Mathematical Reasoning & Mental Ability",
-    subtitle: "30 Preli + 100 Written",
   },
   {
     code: "08",
@@ -45,23 +42,29 @@ const UPCOMING_MODULES = [
 
 export default async function BcsHubPage() {
   const { owner, settings } = await getOwnerWithSettings();
-  const [summary, newsSummary, speakingSummary] = await Promise.all([
-    loadBcsHubSummary(
-      owner.userId,
-      settings.timezone,
-      settings.dayCutoffHour
-    ),
-    loadBcsNewspaperHubSummary(
-      owner.userId,
-      settings.timezone,
-      settings.dayCutoffHour
-    ),
-    loadBcsSpeakingHubSummary(
-      owner.userId,
-      settings.timezone,
-      settings.dayCutoffHour
-    ),
-  ]);
+  const [summary, newsSummary, speakingSummary, mathSummary] =
+    await Promise.all([
+      loadBcsHubSummary(
+        owner.userId,
+        settings.timezone,
+        settings.dayCutoffHour
+      ),
+      loadBcsNewspaperHubSummary(
+        owner.userId,
+        settings.timezone,
+        settings.dayCutoffHour
+      ),
+      loadBcsSpeakingHubSummary(
+        owner.userId,
+        settings.timezone,
+        settings.dayCutoffHour
+      ),
+      loadBcsMathHubSummary(
+        owner.userId,
+        settings.timezone,
+        settings.dayCutoffHour
+      ),
+    ]);
 
   const { campaign } = summary;
 
@@ -314,6 +317,93 @@ export default async function BcsHubPage() {
               <div className="text-[10px] text-[#52525B]">STAR VIVA VAULT</div>
               <div className="text-xl font-extrabold text-[#111111] mt-0.5">
                 {speakingSummary.starStoriesCompleted}/15
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Active Module 04: Mathematical Reasoning & Mental Ability (1h Daily + 3h Friday) */}
+      <section className="card-featured bg-white overflow-hidden">
+        <div className="bg-[#111111] text-white px-5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold">
+          <span className="inline-flex items-center gap-1.5">
+            <Calculator className="w-3.5 h-3.5 text-[#4ADE80]" />
+            MODULE 04 • ACTIVE (60M DAILY + 3H FRIDAY • NCTB + K/C/S/T SPIRAL)
+          </span>
+          <span className="text-[#FACC15]">
+            {mathSummary.campaign.phase.shortTitle.toUpperCase()} • WK{" "}
+            {mathSummary.campaign.currentWeekNumber}/43
+          </span>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-extrabold text-[#111111]">
+                Mathematical Reasoning &amp; Mental Ability (35 Preli + 100
+                Written Marks)
+              </h2>
+              <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl">
+                Weak-baseline 387-hour mastery engine (1h Sat–Thu + 3h Friday):
+                no-calculator automaticity flasher, 4-step NCTB backward fading,
+                shuffled zero-calculator interleaving, 4-Code (K/C/S/T) D+1/4/12/28
+                spaced vault, and 4 Gemini 4 Neon Pro skills (zero in-app API).
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              <Link
+                href="/bcs/math"
+                className="btn-primary px-6 py-2.5 text-xs sm:text-sm"
+              >
+                <span>
+                  {mathSummary.sessionMode === "friday_3h"
+                    ? "Open Friday 3h Engine"
+                    : "Open 60m Math Cockpit"}
+                </span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/bcs/math?tab=vault"
+                className="btn-secondary px-4 py-2.5 text-xs"
+              >
+                43-Wk Ladder &amp; Vault
+              </Link>
+              <Link
+                href="/bcs/math?tab=rulebook"
+                className="btn-outline-ink px-4 py-2.5 text-xs"
+              >
+                Rulebook &amp; Neon Skills
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">TODAY&apos;S BLOCKS</div>
+              <div className="text-xl font-extrabold text-[#16A34A] mt-0.5">
+                {mathSummary.blocksDone}/{mathSummary.blocksTotal}
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">43-WEEK LADDER</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {mathSummary.weeksCompletedCount}
+                <span className="text-xs text-[#52525B]">/43</span>
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">DUE K/C/S/T ITEMS</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {mathSummary.dueVaultCount}
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">LATEST PRELI NET</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {mathSummary.latestPreliNet35 !== null
+                  ? `${mathSummary.latestPreliNet35}/35`
+                  : "—"}
               </div>
             </div>
           </div>

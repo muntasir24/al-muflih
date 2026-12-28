@@ -280,7 +280,7 @@ export function LandingShowcase({ envStatus }: LandingShowcaseProps) {
           <div className="flex items-center gap-2 text-[#111111] font-semibold">
             <CheckCircle2 className="w-4 h-4 text-[#16A34A]" />
             <span>
-              20 PostgreSQL 18 tables, Better Auth v1.7, Single-Owner Lock &amp; Live Ibadah Settings.
+              24 PostgreSQL 18 tables, Better Auth v1.7, Single-Owner Lock &amp; Live Ibadah Settings.
             </span>
           </div>
           <Link
