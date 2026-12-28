@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import {
+  AlertTriangle,
   ArrowDown,
   BookOpenCheck,
   CalendarDays,
@@ -334,6 +335,60 @@ export function SpeakingRulebookTab({
           </div>
         </section>
       </div>
+
+      {/* 4 AI Blind-Spots & Pro Quota Hygiene */}
+      <section className="card-crisp bg-[#FFFDF0] p-5 space-y-3">
+        <div className="flex items-center gap-2 pb-2 border-b border-[#111111]">
+          <AlertTriangle className="w-4 h-4 text-[#CA8A04]" />
+          <h3 className="text-sm font-mono font-extrabold uppercase text-[#111111]">
+            {isEn
+              ? "4 AI Blind-Spots & Google AI Pro Hygiene Rules"
+              : "AI-এর ৪টি গোপন ভুল ও Google AI Pro ব্যবহারের সঠিক নিয়ম"}
+          </h3>
+        </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs leading-relaxed">
+          <div className="p-3 bg-white border border-[#111111]">
+            <strong className="text-[#111111]">
+              {isEn
+                ? "1. Anti-Sycophancy & Zero Fake Band Scores:"
+                : "১. মিথ্যা প্রশংসা ও ভুয়া স্কোর বর্জন:"}
+            </strong>{" "}
+            {isEn
+              ? "Voice AI scores phoneme pronunciation near random (~46%) and flatters by default. Never ask AI for an IELTS/numeric score—audit quoted slips, stress, and mouth cues (/f, v, z, th/ + /p, t, k/ breath-puff) only."
+              : "AI উচ্চারণের যে নম্বর দেয় তা প্রায় অনুমাননির্ভর (~৪৬%) এবং স্বাভাবিকভাবেই অকারণ প্রশংসা করে। তাই কখনো স্কোর চাইবেন না—কেবল ভুল বাক্য, শব্দ-জোর ও ঠোঁট-জিহ্বার পজিশন (/f, v, z, th/ + /p, t, k/ বাতাস) ঠিক করুন।"}
+          </div>
+          <div className="p-3 bg-white border border-[#111111]">
+            <strong className="text-[#111111]">
+              {isEn
+                ? "2. Measure Your Own WPM & Pauses Monthly:"
+                : "২. মাসে একবার নিজেই WPM ও থামা মাপুন:"}
+            </strong>{" "}
+            {isEn
+              ? "Voice chat guesses WPM inaccurately. Once a month (Tab 03), record a 2-min unseen voice memo and use Neon's Verbatim Counter to count real words ÷ 2 and >2s freezes."
+              : "ভয়েস AI কথা বলার গতি সঠিকভাবে মাপতে পারে না। মাসে ১ বার Tab 03-এ ২ মিনিটের অডিও রেকর্ড করে Verbatim Counter দিয়ে আসল WPM ও >২ সেকেন্ড থামা মাপুন।"}
+          </div>
+          <div className="p-3 bg-white border border-[#111111]">
+            <strong className="text-[#111111]">
+              {isEn
+                ? "3. Live 13m Cutoff & Pro Quota/.m4a Hygiene:"
+                : "৩. Live ১৩ মি সীমা ও Pro কোটা/.m4a নিয়ম:"}
+            </strong>{" "}
+            {isEn
+              ? "Keep Gemini Live sessions under 13 minutes (before its 15m cutoff), reserve Neon High Thinking for your 6m daily audit, and upload weekly audio in a +New Chat with short filenames (e.g. week04.m4a)."
+              : "১৫ মি লিমিটে কল কাটার আগেই ১৩ মিনিটে Live শেষ করুন, Neon High শুধু ৬ মিনিটের অডিটে ব্যবহার করুন এবং সাপ্তাহিক অডিও নতুন Chat-এ ছোট নামে (week04.m4a) আপলোড করুন।"}
+          </div>
+          <div className="p-3 bg-white border border-[#111111]">
+            <strong className="text-[#111111]">
+              {isEn
+                ? "4. Bridge the AI-to-Human Gap + Webcam Privacy:"
+                : "৪. মানুষের সামনে মক ভাইভা ও প্রাইভেসি সতর্কতা:"}
+            </strong>{" "}
+            {isEn
+              ? "AI comfort alone does not automatically survive a real human board. Complete 1 human mock/month (M6–8) & 2/month (M9–10), and keep real NID/roll numbers off AI Studio webcam prompts."
+              : "AI-এর সাথে স্বাচ্ছন্দ্য মানেই সরাসরি বোর্ডের চাপ জয় নয়—তাই মাস ৬–৮-এ ১টি ও মাস ৯–১০-এ ২টি বাস্তব মক ভাইভা দিন, আর AI Studio ওয়েবক্যামে আসল NID/রোল নম্বর দেখাবেন না।"}
+          </div>
+        </div>
+      </section>
 
       {/* Section 04: 10-Month 4-Phase Roadmap Table */}
       <section className="card-crisp bg-white p-5 space-y-3 overflow-x-auto">

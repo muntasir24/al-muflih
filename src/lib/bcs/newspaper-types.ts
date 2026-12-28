@@ -136,7 +136,7 @@ export const NEWSPAPER_PHASES: readonly NewspaperPhaseSpec[] = [
     fridayTestTask:
       "50m Zero-AI Handwritten Test: 100w Summary + 140w Paragraph + 4-line B<->E Translation.",
     checkpointEn:
-      "Handwrite a 150-word paragraph in 15–18 min with <8 errors/100w; complete a 60s spoken summary without stalling.",
+      "Handwrite a 150-word paragraph in 15–18 min with <8 errors/100w; log 5 bilingual collocations/day cleanly.",
   },
   {
     phaseNumber: 2,
@@ -202,7 +202,7 @@ export const NEWSPAPER_PHASES: readonly NewspaperPhaseSpec[] = [
     fridayTestTask:
       "50m Zero-AI Handwritten Test: Timed 45-mark BCS Written English sprint.",
     checkpointEn:
-      "<3 errors/100w unaided; 900w essay in 55 min; poised 15-min English Viva citing verified data.",
+      "<3 errors/100w unaided; 900w essay in 55 min; cite 5+ verified 10-Tab Khata facts from memory (Viva tracked in Module 03).",
   },
 ] as const;
 

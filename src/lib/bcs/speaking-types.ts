@@ -246,7 +246,7 @@ export const SPEAKING_PHASES: readonly SpeakingPhaseSpec[] = [
     dayEnd: 300,
     defaultRung: 5,
     defaultEngine: "ai_studio_live_webcam",
-    targetWpm: "115–130 WPM",
+    targetWpm: "110–130 WPM",
     minutesSplit: { warmup: 3, shadow: 2, live: 17, neon: 6 },
     focusEn:
       "Run full 12m 3-member BPSC board simulations (2×/week in formal viva attire), practice 60s standing impromptu speeches, and complete 2 live human panel mocks/month.",
@@ -372,12 +372,13 @@ export const WEEKLY_SPEAKING_ROTATION: readonly WeeklyRotationItem[] = [
   {
     dow: 4,
     dayName: "Thursday",
-    studyLinkEn: "Home District + STAR Behavioral Competencies",
+    studyLinkEn: "BD Economy, Climate, ICT + STAR Competency",
     vivaDomain: "star_competency",
     suggestedTopicEn:
-      "My Home District Challenges & 1 Concrete STAR Leadership/Problem Story",
+      "Inflation, Banking/Climate Reform & 1 Concrete STAR Problem-Solving Story",
     suggestedMode: "weekday_30m",
-    whyEn: "Locks in BPSC's April 2026 STAR competency framework.",
+    whyEn:
+      "Pairs Page-20 Economy/Climate/ICT problem-solving with BPSC's April 2026 STAR framework.",
   },
   {
     dow: 5,
@@ -587,7 +588,7 @@ export const MONTHLY_SPEAKING_TARGETS = [
     m0: "65–80 WPM",
     m3: "95–108 WPM",
     m6: "108–118 WPM",
-    m10: "115–130 WPM (Crisp Officer)",
+    m10: "110–130 WPM (Crisp Officer)",
   },
   {
     key: "pauses",
@@ -603,7 +604,7 @@ export const MONTHLY_SPEAKING_TARGETS = [
     m0: "10–14 / min",
     m3: "< 8 / min",
     m6: "< 6 / min",
-    m10: "< 4 / min (Silent breath)",
+    m10: "< 6 / min (Ideal < 4, silent breath)",
   },
   {
     key: "accuracy",

@@ -375,6 +375,9 @@ export function DailyNewspaperCockpit({
   const dow = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay();
   const dayFocusLabel = dayNames[dow] ?? dayNames[6];
 
+  const isPeakGkPhase =
+    campaign.campaignDay >= 181 || campaign.phase.phaseNumber >= 3;
+
   const activeTopic =
     dailyLog.englishTitle?.trim() ||
     dailyLog.banglaTitle?.trim() ||
@@ -810,7 +813,11 @@ export function DailyNewspaperCockpit({
                   onClick={() =>
                     void copyText(
                       "triageRun",
-                      buildDailyTriageRunPrompt(todayLogical, dayFocusLabel)
+                      buildDailyTriageRunPrompt(
+                        todayLogical,
+                        dayFocusLabel,
+                        isPeakGkPhase
+                      )
                     )
                   }
                   className="btn-primary px-3.5 py-1.5 text-xs"
@@ -1069,7 +1076,8 @@ export function DailyNewspaperCockpit({
                   },
                   {
                     key: "pass2Done",
-                    label: "Pass 2 (8m): Max 6–8 lookups",
+                    label:
+                      "Pass 2 (8m): Max 6–8 lookups (Guided Learning <=2 concepts)",
                   },
                   {
                     key: "pass3Done",

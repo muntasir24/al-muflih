@@ -290,6 +290,50 @@ export function NewspaperRulebookTab() {
             )}
           </div>
         </div>
+
+        {/* 4 Scientific Cognitive Guardrails Enforced */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-[11px] leading-snug pt-1">
+          <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
+            <strong className="text-[#111111]">
+              {isEn
+                ? "1. Brain-First, AI-Second:"
+                : "১. আগে নিজের মস্তিষ্ক, পরে AI:"}
+            </strong>{" "}
+            {isEn
+              ? "Always handwrite translations & essays with phone face-down BEFORE AI hints (prevents the -17% unguarded-AI exam penalty)."
+              : "AI হিন্টস দেখার আগে সবসময় ফোন উল্টে রেখে কাগজে অনুবাদ ও রচনা লিখুন।"}
+          </div>
+          <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
+            <strong className="text-[#111111]">
+              {isEn
+                ? "2. Guided Learning Cap (Separate Chat):"
+                : "২. Guided Learning সীমা (আলাদা চ্যাটে):"}
+            </strong>{" "}
+            {isEn
+              ? "Use Gemini Guided Learning for at most 2–3 tough policy concepts in a separate chat (Skills cannot run alongside Guided Learning)."
+              : "কঠিন অর্থনৈতিক/সাংবিধানিক কনসেপ্টের জন্য আলাদা চ্যাটে সর্বোচ্চ ২–৩টি Guided Learning দেখুন।"}
+          </div>
+          <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
+            <strong className="text-[#111111]">
+              {isEn
+                ? "3. Zero Daily AI Comics or Videos:"
+                : "৩. প্রতিদিন AI কমিকস বা ভিডিও নয়:"}
+            </strong>{" "}
+            {isEn
+              ? "Blocks seductive-detail memory drag (g = -0.33) & AI comic spelling errors; reserve optional visuals strictly for Friday."
+              : "অকারণ AI ভিডিও/কমিকস স্মৃতি দুর্বল করে ও বানান ভুল বাড়ায়—শুধু শুক্রবারে ঐচ্ছিক রাখুন।"}
+          </div>
+          <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
+            <strong className="text-[#111111]">
+              {isEn
+                ? "4. No On-Clock Bangla Audio or Double Quizzes:"
+                : "৪. পড়ার সময়ে বাংলা অডিও বা ডাবল কুইজ নয়:"}
+            </strong>{" "}
+            {isEn
+              ? "Keep Bangla audio strictly off-clock (commutes only) and use multi-week spaced recall instead of same-day double quizzes."
+              : "বাংলা পডকাস্ট শুধু অবসর/যাতায়াতে শুনুন এবং একই দিনে ডাবল কুইজ দেবেন না।"}
+          </div>
+        </div>
       </section>
 
       {/* SECTION 01: What Is a "Thread" in Gemini & How to Use 2 Chats */}
@@ -530,8 +574,8 @@ export function NewspaperRulebookTab() {
           <h3 className="text-sm font-mono font-extrabold uppercase text-[#111111]">
             04 •{" "}
             {isEn
-              ? "10-Month Escalating Writing, GK Timing & Fluency Phases (Days 1–300)"
-              : "১০ মাসের ধাপে ধাপে লেখা, GK ও স্পিকিং পরিকল্পনা (দিন ১–৩০০)"}
+              ? "10-Month Escalating Writing, Translation & GK Timing Phases (Days 1–300)"
+              : "১০ মাসের ধাপে ধাপে লেখা, অনুবাদ ও GK পরিকল্পনা (দিন ১–৩০০)"}
           </h3>
         </div>
         <table className="w-full text-xs text-left border-collapse border border-[#111111]">

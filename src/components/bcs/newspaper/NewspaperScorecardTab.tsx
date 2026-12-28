@@ -157,7 +157,7 @@ export function NewspaperScorecardTab({
 
         {stats.recentSessions.length === 0 ? (
           <p className="text-xs text-[#52525B]">
-            No newspaper sessions recorded yet. Start today&apos;s 2-hour
+            No newspaper sessions recorded yet. Start today&apos;s 90-minute
             cockpit to see your progress here!
           </p>
         ) : (
@@ -232,11 +232,13 @@ export function NewspaperScorecardTab({
           </div>
           <div>
             <strong>
-              {isEn ? "Step 2 (Measure 5 Skills):" : "ধাপ ২ (৫টি দক্ষতা মাপুন):"}
+              {isEn
+                ? "Step 2 (Measure 4 Reading & Writing Skills):"
+                : "ধাপ ২ (৪টি পড়া ও লেখার দক্ষতা মাপুন):"}
             </strong>{" "}
             {isEn
-              ? "Time 1 unseen editorial (WPM), 1 55m essay, errors/100w, 1 60s voice memo, and count verified Khata facts cited from memory."
-              : "অদেখা লেখা পড়ার গতি (WPM), ৫৫ মি রচনা, প্রতি ১০০ শব্দে ভুল, ৬০ সেকেন্ড বলা এবং মুখস্থ লেখা খাতার তথ্যের সংখ্যা মাপুন।"}
+              ? "Time 1 unseen editorial (WPM), 1 55m essay, errors/100w, and count verified Khata facts cited from memory."
+              : "অদেখা লেখা পড়ার গতি (WPM), ৫৫ মি রচনা, প্রতি ১০০ শব্দে ভুল এবং মুখস্থ লেখা খাতার তথ্যের সংখ্যা মাপুন।"}
           </div>
           <div>
             <strong>

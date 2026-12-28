@@ -70,7 +70,7 @@ You are a strict, calm, evidence-based Bangladesh Civil Service (BCS) Viva Engli
     title: "Day 6 Raw-Audio (.m4a) Prosody & Mouth-Cue Lab",
     whereUsed: "Friday Day 6 Lab • +New Chat in Gemini Neon with weekXX.m4a",
     description:
-      "Audits your raw 90-second voice memo for word stress, flat syllable-timing, hesitant rising endings, and /f, v, z, th/ fricatives using plain mouth cues (zero fake scores, zero IPA).",
+      "Audits your raw 90-second voice memo for word stress, flat syllable-timing, hesitant rising endings, and /f, v, z, th/ + /p, t, k/ aspiration using plain mouth cues (zero fake scores, zero IPA).",
     skillMarkdown: `---
 name: bcs-viva-audio-coach
 description: Raw .m4a audio intelligibility, stress-timing, and physical mouth-cue coach for Bangladeshi BCS Viva candidates.
@@ -128,10 +128,14 @@ function resolveProfile(profile?: Partial<VivaPersonalProfile> | null) {
 
 export function buildMobileLiveKickoffCue(
   topic: string,
-  profile?: Partial<VivaPersonalProfile> | null
+  profile?: Partial<VivaPersonalProfile> | null,
+  clilBriefingFirst = false
 ): string {
   const p = resolveProfile(profile);
   const cleanTopic = topic.trim() || "Bangladesh public service priorities";
+  if (clilBriefingFirst) {
+    return `Act as a calm, formal Bangladesh Civil Service viva examiner. Today's topic is ${cleanTopic}. My honors subject is ${p.honors}, my home district is ${p.district}, and my first cadre choice is ${p.firstCadre}. First listen without interrupting while I deliver a 90-second closed-book briefing. When I say briefing complete, ask skeptical follow-up questions one at a time under 25 words. Never praise me and do not correct my English until I say session complete. Tell me you are ready for my briefing.`;
+  }
   return `Act as a calm, formal Bangladesh Civil Service viva examiner. Today's topic is ${cleanTopic}. My honors subject is ${p.honors}, my home district is ${p.district}, and my first cadre choice is ${p.firstCadre}. Keep every reply under 25 words and ask only one question at a time. Never praise me, never say great answer, and do not correct my English until I say session complete. Push back politely if my answer is vague. Start with your first question.`;
 }
 

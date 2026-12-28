@@ -108,6 +108,29 @@ const MONO_321_STAGES = [
   },
 ] as const;
 
+function computeSpeakingDurationSecs(params: {
+  monoDone: boolean;
+  monoStageIdx: number;
+  monoSecs: number;
+  qaDone: boolean;
+  qaSecs: number;
+}): number {
+  const stageMax = MONO_321_STAGES[params.monoStageIdx]?.secs ?? 180;
+  const monoSpent = params.monoDone
+    ? params.monoStageIdx === MONO_321_STAGES.length - 1 && params.monoSecs === 0
+      ? 360
+      : params.monoSecs < stageMax
+        ? Math.max(120, 360 - params.monoSecs)
+        : 360
+    : 0;
+  const qaSpent = params.qaDone
+    ? params.qaSecs < 720
+      ? Math.max(180, 720 - params.qaSecs)
+      : 660
+    : 0;
+  return Math.max(60, Math.min(1800, monoSpent + qaSpent));
+}
+
 export function DailySpeakingCockpit({
   todayLogical,
   campaign,
@@ -149,6 +172,9 @@ export function DailySpeakingCockpit({
 
   const [qaSecs, setQaSecs] = useState(720); // 12m (safe <15m Live cutoff)
   const [qaRunning, setQaRunning] = useState(false);
+  const [clilBriefingFirst, setClilBriefingFirst] = useState(
+    () => campaign.phase.phaseNumber >= 2
+  );
   const [showAdvancedExtras, setShowAdvancedExtras] = useState(
     () =>
       dailyLog.comfortRung >= 4 ||
@@ -234,14 +260,30 @@ export function DailySpeakingCockpit({
           setMonoSecs(MONO_321_STAGES[nextIdx].secs);
         } else {
           setMonoSecs(0);
-          onPatchDailyLog({ monologue321Done: true });
+          onPatchDailyLog({
+            monologue321Done: true,
+            speakingDurationSecs: computeSpeakingDurationSecs({
+              monoDone: true,
+              monoStageIdx: MONO_321_STAGES.length - 1,
+              monoSecs: 0,
+              qaDone: dailyLog.liveVivaQaDone,
+              qaSecs,
+            }),
+          });
         }
       } else {
         setMonoSecs((p) => p - 1);
       }
     }, 1000);
     return () => clearTimeout(id);
-  }, [monoRunning, monoSecs, monoStageIdx, onPatchDailyLog]);
+  }, [
+    monoRunning,
+    monoSecs,
+    monoStageIdx,
+    dailyLog.liveVivaQaDone,
+    qaSecs,
+    onPatchDailyLog,
+  ]);
 
   useEffect(() => {
     if (!qaRunning) return;
@@ -527,8 +569,9 @@ export function DailySpeakingCockpit({
     campaign.phase.phaseNumber >= 3;
 
   const mobileKickoffCue = useMemo(
-    () => buildMobileLiveKickoffCue(activeTopic, vivaProfile),
-    [activeTopic, vivaProfile]
+    () =>
+      buildMobileLiveKickoffCue(activeTopic, vivaProfile, clilBriefingFirst),
+    [activeTopic, vivaProfile, clilBriefingFirst]
   );
   const aiStudioInstruction = useMemo(
     () => buildAiStudioBoardInstruction(activeTopic, vivaProfile),
@@ -684,14 +727,14 @@ export function DailySpeakingCockpit({
             <div>
               <strong>{isEn ? "Step 2 (10m):" : "ধাপ ২ (১০ মি):"}</strong>{" "}
               {isEn
-                ? "Open a +New Chat in Gemini 4 Neon Pro, attach week01.m4a, and paste /bcs-viva-audio-coach."
-                : "Gemini 4 Neon Pro-তে +New Chat খুলে week01.m4a দিন এবং /bcs-viva-audio-coach পেস্ট করুন।"}
+                ? "Open a FRESH +New Chat in Gemini 4 Neon Pro, attach week01.m4a (keep filename short!), and paste /bcs-viva-audio-coach."
+                : "Gemini 4 Neon Pro-তে একদম নতুন +New Chat খুলে ছোট নামে সেভ করা week01.m4a দিন এবং /bcs-viva-audio-coach পেস্ট করুন।"}
             </div>
             <div>
               <strong>{isEn ? "Step 3 (12m):" : "ধাপ ৩ (১২ মি):"}</strong>{" "}
               {isEn
-                ? "Practice Neon's 3 mouth/lip drills aloud (e.g. upper teeth on lower lip for /f, v/) + check tricky words on Voice-to-Text."
-                : "Neon দেওয়া ৩টি ঠোঁট-জিহ্বার ড্রিল (/f, v, z, th/) ও শব্দ-জোর ১০ মিনিট আয়নার সামনে বা একা প্র্যাকটিস করুন।"}
+                ? "Drill Neon's 3 mouth/breath exercises aloud (/f, v, z, th/ lip-teeth + /p, t, k/ breath-puff on 'policy, tax, cadre') + test tricky words on Voice-to-Text."
+                : "Neon দেওয়া ৩টি ঠোঁট-জিহ্বা ও বাতাসের ড্রিল (/f, v, z, th/ এবং 'policy, tax, cadre'-এ /p, t, k/ শ্বাস) জোরে প্র্যাকটিস করুন।"}
             </div>
           </div>
 
@@ -794,7 +837,7 @@ export function DailySpeakingCockpit({
                 onChange={(e) =>
                   onPatchDailyLog({ prosodyStressNotes: e.target.value })
                 }
-                placeholder="Note your 3 target words & mouth cues (e.g. 'very vs berry', 'de-VEL-op-ment', /f/ lip-teeth)..."
+                placeholder="Note your 3 target words & mouth cues (e.g. 'very vs berry', 'policy/tax/cadre' /p,t,k/ breath puff, 'de-VEL-op-ment')..."
                 className="input-minimal text-xs"
               />
             </div>
@@ -1289,11 +1332,13 @@ export function DailySpeakingCockpit({
           <div className="p-3 bg-[#FBFBF8] border border-[#E4E4DF] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 text-[11px] font-bangla">
             <div>
               <strong className="text-[#15803D]">
-                {isEn ? "Step 1 (Pick Topic):" : "ধাপ ১ (টপিক বাছাই):"}
+                {isEn
+                  ? "Step 1 (Study -> Close Book):"
+                  : "ধাপ ১ (পড়ে বই বন্ধ করুন):"}
               </strong>{" "}
               {isEn
-                ? `Today (${weeklySuggestion.dayName}) aligns with ${weeklySuggestion.studyLinkEn}—or pull today's Newspaper headline.`
-                : `আজ (${weeklySuggestion.dayName}) আপনার BCS পড়া বা পত্রিকার শিরোনাম থেকেই টপিক নিন।`}
+                ? "Read the chapter/editorial first, CLOSE the book/PDF, then explain it aloud in English (Protégé Effect)."
+                : "আগে বই বা পত্রিকা পড়ে বুঝুন, তারপর বই বন্ধ করে না দেখে ইংরেজিতে মূল কথাটি বলুন।"}
             </div>
             <div>
               <strong className="text-[#111111]">
@@ -1646,6 +1691,28 @@ export function DailySpeakingCockpit({
                 </select>
               </div>
 
+              {!isAiStudioPhase ? (
+                <label className="flex items-center gap-2 text-[11px] font-bold text-[#15803D] cursor-pointer">
+                  <input
+                    type="checkbox"
+                    checked={clilBriefingFirst}
+                    onChange={() => setClilBriefingFirst((v) => !v)}
+                    className="accent-[#16A34A]"
+                  />
+                  <span>
+                    {isEn
+                      ? "CLIL Mode: Give 90s closed-book briefing BEFORE follow-up Q&A (Phase 2+)"
+                      : "CLIL মোড: আগে ৯০ সে. না দেখে ব্রিফিং দিন, তারপর প্রশ্নোত্তর (মাস ৩+)"}
+                  </span>
+                </label>
+              ) : (
+                <div className="px-2.5 py-1.5 bg-[#FFFDF0] border border-[#111111] text-[10px] font-semibold text-[#111111]">
+                  <strong>Privacy Note:</strong> Free-tier AI Studio Live
+                  sessions may be reviewed by Google — keep real NID numbers,
+                  BPSC roll numbers &amp; certificates off webcam and prompts.
+                </div>
+              )}
+
               <p className="text-xs text-[#111111] bg-white p-2.5 border border-[#E4E4DF] leading-relaxed max-h-32 overflow-y-auto">
                 {isAiStudioPhase ? aiStudioInstruction : mobileKickoffCue}
               </p>
@@ -1814,11 +1881,19 @@ export function DailySpeakingCockpit({
                     <input
                       type="checkbox"
                       checked={dailyLog.monologue321Done}
-                      onChange={() =>
+                      onChange={() => {
+                        const next = !dailyLog.monologue321Done;
                         onPatchDailyLog({
-                          monologue321Done: !dailyLog.monologue321Done,
-                        })
-                      }
+                          monologue321Done: next,
+                          speakingDurationSecs: computeSpeakingDurationSecs({
+                            monoDone: next,
+                            monoStageIdx,
+                            monoSecs,
+                            qaDone: dailyLog.liveVivaQaDone,
+                            qaSecs,
+                          }),
+                        });
+                      }}
                       className="w-4 h-4 accent-[#16A34A]"
                     />
                     <span>Step 2A Done</span>
@@ -1906,6 +1981,13 @@ export function DailySpeakingCockpit({
                         onPatchDailyLog({
                           liveVivaQaDone: next,
                           ...(next ? { speakingDone: true } : {}),
+                          speakingDurationSecs: computeSpeakingDurationSecs({
+                            monoDone: dailyLog.monologue321Done,
+                            monoStageIdx,
+                            monoSecs,
+                            qaDone: next,
+                            qaSecs,
+                          }),
                         });
                       }}
                       className="w-4 h-4 accent-[#16A34A]"
