@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from "react";
 import {
+  Check,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   FileSpreadsheet,
   FileText,
@@ -18,6 +20,8 @@ import {
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { computeBpscMcqNet } from "@/lib/bcs/constitution-fsrs";
+import { parseNeonConstitutionAuditPaste } from "@/lib/bcs/constitution-parser";
+import { buildConstitutionWrittenAuditPrompt } from "@/lib/bcs/constitution-prompts";
 import { FSRS6_DEFAULT_PARAMETERS } from "@/lib/bcs/fsrs6";
 import { WRITTEN_12_THEMES_AND_5_TENSIONS } from "@/lib/bcs/constitution/jurisprudence-and-matrices";
 import {
@@ -91,10 +95,10 @@ export function WrittenAndMocksTab({
   );
   const [promptTitle, setPromptTitle] = useState("");
   const [citedArticlesText, setCitedArticlesText] = useState(
-    "Art. 7, Art. 26, Art. 44(2), Art. 102"
+    "Art. 7, Art. 26, Art. 44(1), Art. 102"
   );
   const [citedCasesText, setCitedCasesText] = useState(
-    "Anwar Hossain Chowdhury (1989), 15th Amendment Case (AD July 2026)"
+    "Anwar Hossain Chowdhury (1989), 15th Amendment Case (AD 9 Jul 2026)"
   );
   const [durationMins, setDurationMins] = useState(23);
   const [s1, setS1] = useState(3);
@@ -106,6 +110,10 @@ export function WrittenAndMocksTab({
   const [preliCorrect, setPreliCorrect] = useState(35);
   const [preliWrong, setPreliWrong] = useState(2);
   const [notesOrOutline, setNotesOrOutline] = useState("");
+  const [neonPaste, setNeonPaste] = useState("");
+  const [neonCopied, setNeonCopied] = useState(false);
+  const [neonMsg, setNeonMsg] = useState<string | null>(null);
+  const [neonErr, setNeonErr] = useState<string | null>(null);
   const [savingLog, setSavingLog] = useState(false);
   const [logFeedback, setLogFeedback] = useState<string | null>(null);
 
@@ -147,6 +155,55 @@ export function WrittenAndMocksTab({
     1,
     ...stats.forecast14Days.map((d) => d.dueCount)
   );
+
+  async function handleCopyWrittenPrompt() {
+    const prompt = buildConstitutionWrittenAuditPrompt({
+      promptTitle: promptTitle.trim() || clusterTheme,
+      language: languageUsed,
+      draftText: notesOrOutline,
+    });
+    try {
+      await navigator.clipboard.writeText(prompt);
+      setNeonCopied(true);
+      setTimeout(() => setNeonCopied(false), 1600);
+    } catch {
+      // ignore
+    }
+  }
+
+  function handlePasteNeonAudit() {
+    setNeonMsg(null);
+    setNeonErr(null);
+    try {
+      const parsed = parseNeonConstitutionAuditPaste(neonPaste);
+      setS1(parsed.scores[0]);
+      setS2(parsed.scores[1]);
+      setS3(parsed.scores[2]);
+      setS4(parsed.scores[3]);
+      setS5(parsed.scores[4]);
+      if (parsed.citedArticles.length > 0) {
+        setCitedArticlesText(parsed.citedArticles.join(", "));
+      }
+      if (parsed.citedCases.length > 0) {
+        setCitedCasesText(parsed.citedCases.join(", "));
+      }
+      if (parsed.feedbackSummary) {
+        setNotesOrOutline((prev) =>
+          prev.trim()
+            ? `${prev}\n[Neon Pro]: ${parsed.feedbackSummary}`
+            : `[Neon Pro]: ${parsed.feedbackSummary}`
+        );
+      }
+      setNeonMsg(
+        `✓ Neon Pro Score Imported: ${parsed.totalOutOf20}/20! Now click Save Mock / Written Attempt below.`
+      );
+      setNeonPaste("");
+    } catch (err) {
+      setNeonErr(
+        err instanceof Error ? err.message : "Could not parse Neon Pro paste."
+      );
+    }
+  }
 
   async function handleSubmitWrittenLog(e: React.FormEvent) {
     e.preventDefault();
@@ -293,6 +350,16 @@ export function WrittenAndMocksTab({
 
   return (
     <div className="space-y-6">
+      {/* Beginner Usage Guide */}
+      <section className="card-crisp bg-[#F0FDF4] border border-[#16A34A] p-3.5 text-xs font-bangla space-y-1">
+        <p className="text-[#111111]">
+          <strong>লিখিত ল্যাব, মক ও FSRS-6 সেটিংস:</strong> (১) উপরের ৪টি কার্ডে আপনার অগ্রগতি দেখুন; (২) নিচে <strong>১২টি লিখিত টপিকের</strong> যেকোনো একটিতে ক্লিক করলে লিখিত লগার আপনাআপনি ভরে যাবে; (৩) ২৩/১১.৫/৬ মিনিটের ঘড়ি চালু করে লিখে নিজে স্লাইডার/বক্সে নম্বর দিন; (৪) নিচের <strong>FSRS-6 Settings</strong>-এ ডিফল্ট মান (<code>0.90</code> ও <code>6/day</code>) আগে থেকেই সেরা—নতুন হলে বদলানোর প্রয়োজন নেই!
+        </p>
+        <p className="text-[#52525B]">
+          <strong>How to use:</strong> Click any of the 12 Written Clusters to prefill the logger, start the <code>23:00 / 11:30 / 06:00</code> timer, save your /20 IRAC or -0.50 Preli mock score. Keep FSRS-6 defaults (<code>0.90</code>, <code>6/day</code>) as-is!
+        </p>
+      </section>
+
       {/* 1. 4 KPI Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <div className="card-crisp p-4 bg-white">
@@ -480,6 +547,33 @@ export function WrittenAndMocksTab({
           </span>
         </div>
 
+        {/* Beginner Reassurance + 4-Step Field Guide */}
+        <div className="p-3.5 bg-[#FFFDF0] border-2 border-[#D97706] text-xs font-bangla space-y-1.5">
+          <div className="font-mono text-[10px] font-extrabold text-[#B45309] uppercase">
+            ভয় পাবেন না! নতুনদের এখনই এখানে আসার দরকার নেই • DO I NEED TO USE THIS FORM NOW? NO!
+          </div>
+          <p className="text-[#111111]">
+            <strong>কখন ব্যবহার করবেন:</strong> আপনার প্রতিদিনের ৪৫ মিনিটের পড়া <strong>Tab 01 (দৈনিক ৪৫মি ককপিট)</strong>-এই সম্পূর্ণ হয়ে যাবে—নতুন হলে এখন এখানে আসার কোনো দরকার নেই! এই অংশটি কেবল খাতায় আলাদা কোনো <strong>মাসিক পরীক্ষা (মাস ২/৫/৮/১০ Exit Gate)</strong> বা <strong>শুক্রবার/মাস ৭+ এর লিখিত রচনা বা প্রিলি মক টেস্ট</strong> দিয়ে তার নম্বর সংরক্ষণের জন্য।
+          </p>
+          <p className="text-[#52525B]">
+            <strong>English:</strong> Your daily 45m routine lives 100% inside Tab 01 (<code>45m Daily Cockpit</code>). Only use this logger later to record separate Monthly Exit Gate mocks (M2, M5, M8, M10) or full written/preli practice scores.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-1 text-[11px] text-[#111111]">
+            <div className="bg-white p-2 border border-[#E4E4DF]">
+              <strong>① ঘড়ি (23:00 / 11:30 / 06:00):</strong> খাতায় লেখার সময় মাপার জন্য (ঐচ্ছিক)।
+            </div>
+            <div className="bg-white p-2 border border-[#E4E4DF]">
+              <strong>② Entry Kind ও Language:</strong> লিখিত না প্রিলি মক এবং বাংলা না ইংরেজি তা বাছুন।
+            </div>
+            <div className="bg-white p-2 border border-[#E4E4DF]">
+              <strong>③ Title ও Articles:</strong> উপরের ১২টি টপিকের ১টিতে ক্লিক করলেই এই ঘরগুলো নিজে ভরে যাবে!
+            </div>
+            <div className="bg-white p-2 border border-[#E4E4DF]">
+              <strong>④ ৫টি ছোট বক্স (০–৪):</strong> প্রতিটি ঘরে ০ থেকে ৪ নম্বর বসিয়ে সবুজ <code>Save</code> চাপুন।
+            </div>
+          </div>
+        </div>
+
         {/* 230m Net Clock Preset Bar */}
         <div className="p-3 bg-[#FBFBF8] border border-[#111111] flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex flex-wrap gap-1.5">
@@ -540,7 +634,9 @@ export function WrittenAndMocksTab({
           className="grid grid-cols-1 md:grid-cols-3 gap-3 text-xs"
         >
           <div>
-            <label className="block font-mono font-bold mb-1">Entry Kind</label>
+            <label className="block font-mono font-bold mb-1">
+              Entry Kind • পরীক্ষার ধরন
+            </label>
             <select
               value={entryKind}
               onChange={(e) =>
@@ -557,7 +653,9 @@ export function WrittenAndMocksTab({
           </div>
 
           <div>
-            <label className="block font-mono font-bold mb-1">Language</label>
+            <label className="block font-mono font-bold mb-1">
+              Language • ভাষা
+            </label>
             <select
               value={languageUsed}
               onChange={(e) => setLanguageUsed(e.target.value as "bn" | "en")}
@@ -570,7 +668,7 @@ export function WrittenAndMocksTab({
 
           <div>
             <label className="block font-mono font-bold mb-1">
-              Duration (Minutes)
+              Duration • সময় (মিনিট)
             </label>
             <input
               type="number"
@@ -584,7 +682,7 @@ export function WrittenAndMocksTab({
 
           <div className="md:col-span-2">
             <label className="block font-mono font-bold mb-1">
-              Prompt / Mock Title
+              Prompt / Mock Title • প্রশ্নের নাম
             </label>
             <input
               type="text"
@@ -598,7 +696,7 @@ export function WrittenAndMocksTab({
 
           <div>
             <label className="block font-mono font-bold mb-1">
-              Cluster Theme
+              Cluster Theme • অধ্যায়ের বিষয়
             </label>
             <input
               type="text"
@@ -612,7 +710,7 @@ export function WrittenAndMocksTab({
           <div className="md:col-span-3 grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label className="block font-mono font-bold mb-1">
-                Cited Articles (comma-separated)
+                Cited Articles • অনুচ্ছেদ নম্বরসমূহ
               </label>
               <input
                 type="text"
@@ -623,7 +721,7 @@ export function WrittenAndMocksTab({
             </div>
             <div>
               <label className="block font-mono font-bold mb-1">
-                Cases / Amendments Cited
+                Cases / Amendments • মামলা ও সংশোধনী
               </label>
               <input
                 type="text"
@@ -679,34 +777,78 @@ export function WrittenAndMocksTab({
               </div>
             </div>
           ) : (
-            <div className="md:col-span-3 grid grid-cols-2 sm:grid-cols-5 gap-2 bg-[#FBFBF8] p-3 border border-[#111111]">
-              {[
-                { label: "Prompt Alignment (0–4)", val: s1, set: setS1 },
-                { label: "Blue-Ink Articles (0–4)", val: s2, set: setS2 },
-                { label: "Cases & Living Law (0–4)", val: s3, set: setS3 },
-                { label: "Table & Neutrality (0–4)", val: s4, set: setS4 },
-                { label: "23m Pacing (0–4)", val: s5, set: setS5 },
-              ].map((crit) => (
-                <div key={crit.label}>
-                  <label className="block font-mono text-[10px] font-bold mb-1">
-                    {crit.label}
-                  </label>
-                  <input
-                    type="number"
-                    min={0}
-                    max={4}
-                    value={crit.val}
-                    onChange={(e) =>
-                      crit.set(
-                        Math.min(4, Math.max(0, Number(e.target.value)))
-                      )
-                    }
-                    className="input-minimal text-xs font-mono"
-                  />
+            <div className="md:col-span-3 space-y-3">
+              {/* Neon Pro Photo Audit Copy -> Paste Box */}
+              <div className="p-3 bg-[#EFF6FF] border border-[#2563EB] space-y-2 text-xs font-bangla">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-mono text-[10px] font-extrabold text-[#1D4ED8] uppercase">
+                    🤖 GEMINI NEON PRO দিয়ে খাতা চেক করান (PHOTO UPLOAD → COPY → PASTE HERE)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => void handleCopyWrittenPrompt()}
+                    className="btn-secondary px-2.5 py-1 text-[11px]"
+                  >
+                    {neonCopied ? (
+                      <Check className="w-3 h-3 text-[#16A34A]" />
+                    ) : (
+                      <Copy className="w-3 h-3" />
+                    )}
+                    <span>Copy /bcs-const-written-auditor</span>
+                  </button>
                 </div>
-              ))}
-              <div className="col-span-2 sm:col-span-5 text-xs font-mono font-bold text-[#1D4ED8]">
-                Total IRAC-BD Score: {s1 + s2 + s3 + s4 + s5} / 20
+                <div className="flex flex-col sm:flex-row gap-2">
+                  <textarea
+                    rows={2}
+                    value={neonPaste}
+                    onChange={(e) => setNeonPaste(e.target.value)}
+                    placeholder="Gemini Neon Pro-এর উত্তর (---AL-MUFLIH-CONST-AUDIT--- ব্লকসহ) এখানে পেস্ট করে Auto-Fill চাপুন..."
+                    className="input-minimal text-xs font-mono bg-white flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={handlePasteNeonAudit}
+                    className="btn-primary px-3 py-1.5 text-xs shrink-0"
+                  >
+                    Auto-Fill 5 Scores ✓
+                  </button>
+                </div>
+                {neonMsg && <p className="font-bold text-[#15803D]">{neonMsg}</p>}
+                {neonErr && <p className="font-bold text-[#B91C1C]">{neonErr}</p>}
+              </div>
+
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 bg-[#FBFBF8] p-3 border border-[#111111]">
+                <div className="col-span-2 sm:col-span-5 text-[11px] font-bangla text-[#52525B]">
+                  প্রতিটি ঘরে <strong>০ (দুর্বল)</strong> থেকে <strong>৪ (চমৎকার)</strong> নম্বর দিন — মোট ২০ নম্বর (শুরুতে ৮–১২ পেলেও একদম ঠিক আছে!)
+                </div>
+                {[
+                  { label: "1. মূল প্রসঙ্গ / Prompt Align (0–4)", val: s1, set: setS1 },
+                  { label: "2. অনুচ্ছেদ / Blue-Ink Articles (0–4)", val: s2, set: setS2 },
+                  { label: "3. মামলা ও ২০২৬ / Cases & Law (0–4)", val: s3, set: setS3 },
+                  { label: "4. ছক ও ভাষা / Table & Neutral (0–4)", val: s4, set: setS4 },
+                  { label: "5. সময়মতো শেষ / 23m Pacing (0–4)", val: s5, set: setS5 },
+                ].map((crit) => (
+                  <div key={crit.label}>
+                    <label className="block font-mono text-[10px] font-bold mb-1">
+                      {crit.label}
+                    </label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={4}
+                      value={crit.val}
+                      onChange={(e) =>
+                        crit.set(
+                          Math.min(4, Math.max(0, Number(e.target.value)))
+                        )
+                      }
+                      className="input-minimal text-xs font-mono"
+                    />
+                  </div>
+                ))}
+                <div className="col-span-2 sm:col-span-5 text-xs font-mono font-bold text-[#1D4ED8]">
+                  Total IRAC-BD Score: {s1 + s2 + s3 + s4 + s5} / 20
+                </div>
               </div>
             </div>
           )}
@@ -799,6 +941,9 @@ export function WrittenAndMocksTab({
             onSubmit={handleSavePreset}
             className="grid grid-cols-2 gap-3 text-xs"
           >
+            <p className="col-span-2 text-[11px] font-bangla bg-[#FFFDF0] border border-[#CA8A04] p-2 text-[#111111]">
+              <strong>নতুনদের পরামর্শ:</strong> এখানে কোনো সংখ্যা পরিবর্তন করা জরুরি নয়। <code>0.90</code> ও <code>6/day</code> ইতিমধ্যেই ১০ মাসের জন্য অপ্টিমাইজ করা। ব্যস্ত সপ্তাহে কেবল নিচের <em>Backlog Recovery Mode</em> টিক দিতে পারেন।
+            </p>
             <div>
               <label className="block font-mono font-bold mb-1">
                 Desired Retention (0.75–0.97)

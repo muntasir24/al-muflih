@@ -13,6 +13,12 @@ import {
   resolveConstitutionDailyNewCap,
 } from "./constitution-fsrs";
 import {
+  parseNeonConstitutionAuditPaste,
+  parseNeonWhyCheckPaste,
+} from "./constitution-parser";
+import { buildConstitutionWhyCheckPrompt } from "./constitution-prompts";
+import { buildDailyStudyMcqs } from "./constitution/quiz-builder";
+import {
   getAllArticleIndexItems,
   getBdlawsFootnotesCount,
   getFullArticleDetail,
@@ -33,6 +39,8 @@ import {
   ART_153_DIVERGENCES,
   SHADHU_GRAMMAR_KEY,
   SHADHU_LEXICON_120,
+  findShadhuTermsInText,
+  segmentShadhuText,
 } from "./constitution/shadhu-lexicon";
 import type { ConstCardTag } from "./constitution-types";
 
@@ -472,8 +480,157 @@ function runConstitutionTests() {
   assert.equal(restored.leeched, snapshot.leeched);
   assert.equal(restored.needsLeechRepair, snapshot.needsLeechRepair);
 
+  // 13. Study-Aligned Daily MCQ Builder & Neon Pro Audit Paste Parser
+  const day1Quiz = buildDailyStudyMcqs({
+    activeUnitNumber: 1,
+    unlockedUnitNumbers: [],
+    sessionMode: "regular_45m",
+  });
+  assert.equal(day1Quiz.length, 5, "Day 1 quiz must return 5 MCQs");
+  assert.ok(
+    day1Quiz.every((q) => q.unitNumber === 1),
+    "Day 1 quiz must come strictly from Unit 1 (no unread future units!)"
+  );
+
+  const day2Quiz = buildDailyStudyMcqs({
+    activeUnitNumber: 2,
+    unlockedUnitNumbers: [1],
+    sessionMode: "regular_45m",
+  });
+  assert.equal(day2Quiz.length, 5);
+  assert.ok(
+    day2Quiz.every((q) => q.unitNumber === 1 || q.unitNumber === 2),
+    "Day 2 quiz must come strictly from studied Units 1 & 2"
+  );
+
+  const day7Quiz = buildDailyStudyMcqs({
+    activeUnitNumber: 5,
+    unlockedUnitNumbers: [1, 2, 3, 4, 5],
+    sessionMode: "day7_audit_45m",
+  });
+  assert.equal(day7Quiz.length, 15, "Day 7 weekly quiz must return 15 MCQs");
+  assert.ok(
+    day7Quiz.every((q) => q.unitNumber >= 1 && q.unitNumber <= 5),
+    "Day 7 quiz must only test Units 1..5 studied that week"
+  );
+
+  const day7OnDay1Quiz = buildDailyStudyMcqs({
+    activeUnitNumber: 1,
+    unlockedUnitNumbers: [],
+    sessionMode: "day7_audit_45m",
+  });
+  assert.ok(
+    day7OnDay1Quiz.length >= 1 && day7OnDay1Quiz.length <= 5,
+    `Day 7 opened on Day 1 must NOT pad with unread future units (got ${day7OnDay1Quiz.length})`
+  );
+  assert.ok(
+    day7OnDay1Quiz.every(
+      (q) => q.unitNumber === 1 && q.articleKey !== "art_18a"
+    ),
+    "Day 7 opened on Day 1 must strictly contain Unit 1 MCQs and never leak Art. 18A or unread units"
+  );
+
+  const neonMarkerSample = `Great draft! Add Art. 7(2) and Anwar Hossain Chowdhury.
+---AL-MUFLIH-CONST-AUDIT---
+{
+  "promptAlignment": 4,
+  "blueInkCitations": 3,
+  "caseAndLivingLaw": 3,
+  "tableAndNeutrality": 2,
+  "pacing23Min": 4,
+  "citedArticles": ["Art. 7(2)", "Art. 142(1A)"],
+  "citedCases": ["Anwar Hossain Chowdhury (1989)"],
+  "feedbackSummary": "Strong opening; add a 2-column comparison table."
+}
+---END-AL-MUFLIH-CONST-AUDIT---`;
+  const parsedMarker = parseNeonConstitutionAuditPaste(neonMarkerSample);
+  assert.deepEqual(parsedMarker.scores, [4, 3, 3, 2, 4]);
+  assert.equal(parsedMarker.totalOutOf20, 16);
+  assert.equal(parsedMarker.parseSource, "marker");
+
+  const parsedProse = parseNeonConstitutionAuditPaste(
+    "1. Align: 3/4\n2. Articles: 2/4\n3. Cases: 4/4\n4. Table: 3/4\n5. Pacing: 2/4"
+  );
+  assert.deepEqual(parsedProse.scores, [3, 2, 4, 3, 2]);
+  assert.equal(parsedProse.totalOutOf20, 14);
+  assert.equal(parsedProse.parseSource, "regex");
+
+  const whyPrompt = buildConstitutionWhyCheckPrompt({
+    unitNumber: 1,
+    unitTitleEn: "Genesis & 1971 Proclamation",
+    questionEn: "Why is 10 April 1971 called an interim constitution?",
+    questionBn: "১০ এপ্রিল ১৯৭১-কে কেন প্রথম অন্তর্বর্তী সংবিধান বলা হয়?",
+    modelAnswer: "It vested executive/legislative powers.",
+    userAnswer: "Because it created the provisional government authority.",
+  });
+  assert.ok(whyPrompt.includes("---AL-MUFLIH-WHY-CHECK---"));
+  assert.ok(whyPrompt.includes("10 April 1971"));
+
+  const whyMarkerParsed = parseNeonWhyCheckPaste(`Great job!
+---AL-MUFLIH-WHY-CHECK---
+{
+  "scoreOutOf5": 4,
+  "verdict": "Strong",
+  "praiseBn": "মূল বিষয়টি ঠিক ধরেছেন।",
+  "upgradeBn": "২৬ মার্চ থেকে কার্যকর হওয়ার কথাটি যোগ করুন।",
+  "modelOneLiner": "এটি রাষ্ট্রপতি ও মন্ত্রিসভাকে অস্থায়ী শাসন-ক্ষমতা দিয়েছিল।"
+}
+---END-AL-MUFLIH-WHY-CHECK---`);
+  assert.equal(whyMarkerParsed.scoreOutOf5, 4);
+  assert.equal(whyMarkerParsed.verdict, "Strong");
+  assert.equal(whyMarkerParsed.parseSource, "marker");
+
+  const whyProseParsed = parseNeonWhyCheckPaste(
+    "Nice explanation! Score: 3/5. Mention Art. 7 supremacy too."
+  );
+  assert.equal(whyProseParsed.scoreOutOf5, 3);
+  assert.equal(whyProseParsed.verdict, "Good");
+  assert.equal(whyProseParsed.parseSource, "regex");
+
+  // 14. Unicode Grapheme Integrity in Shadhu Segmentation & Truncation
+  const orphanedLeadingMark = /^[\u0981-\u0983\u09BC\u09BE-\u09CD\u09D7]/;
+  for (const item of index) {
+    const detail = getFullArticleDetail(item.articleKey);
+    assert.ok(detail, `Missing detail for ${item.articleKey}`);
+    const segs = segmentShadhuText(
+      detail.printedTextBn,
+      detail.shadhuTermsInArticle
+    );
+    assert.equal(
+      segs.map((s) => s.text).join(""),
+      detail.printedTextBn,
+      `Round-trip mismatch in ${item.articleKey}`
+    );
+    for (const seg of segs) {
+      assert.ok(
+        !orphanedLeadingMark.test(seg.text),
+        `Orphaned Bangla mark in ${item.articleKey}: "${seg.text.slice(0, 12)}"`
+      );
+    }
+  }
+
+  const art4a = getFullArticleDetail("art_4a");
+  assert.ok(art4a);
+  const art4aTerms = findShadhuTermsInText(art4a.printedTextBn);
+  const art4aSegs = segmentShadhuText(art4a.printedTextBn, art4aTerms);
+  assert.ok(
+    art4aSegs.some((s) => s.text === "সংবিধিবদ্ধ সরকারী কর্তৃপক্ষের" && s.term),
+    "Art. 4A must highlight the complete inflected word without stranding 'ের'"
+  );
+  assert.ok(
+    !art4aSegs.some((s) => s.text.startsWith("ের")),
+    "Art. 4A must never leave 'ের' as a leading orphaned segment"
+  );
+
+  for (const card of CONSTITUTION_SEED_CARDS) {
+    assert.ok(
+      !/\u09CD…/.test(card.frontPromptBn) && !/\u09CD…/.test(card.backAnswerBn),
+      `Broken trailing hasanta before ellipsis in seed card ${card.seedCode}`
+    );
+  }
+
   console.log(
-    `✓ Constitution test suite passed (12/12 invariants • ${index.length} indexed provisions • ${CONSTITUTION_150_UNITS.length} units • ${CONSTITUTION_SEED_CARDS.length} FSRS-6 cards)`
+    `✓ Constitution test suite passed (14/14 invariants • ${index.length} indexed provisions • ${CONSTITUTION_150_UNITS.length} units • ${CONSTITUTION_SEED_CARDS.length} FSRS-6 cards)`
   );
 }
 

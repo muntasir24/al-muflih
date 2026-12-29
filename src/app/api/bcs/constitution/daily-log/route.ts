@@ -27,7 +27,7 @@ const patchDailyZ = z.object({
   redPenVerified: z.boolean().optional(),
   handwrittenMarginLineDone: z.boolean().optional(),
   block2Done: z.boolean().optional(),
-  whyElaborationNote: z.string().max(1000).nullable().optional(),
+  whyElaborationNote: z.string().max(4000).nullable().optional(),
   mcqAttempted: z.number().int().min(0).max(200).optional(),
   mcqCorrect: z.number().int().min(0).max(200).optional(),
   mcqWrong: z.number().int().min(0).max(200).optional(),

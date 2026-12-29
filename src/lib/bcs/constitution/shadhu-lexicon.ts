@@ -301,14 +301,104 @@ export const ART_153_DIVERGENCES: readonly Art153DivergenceItem[] = [
   },
 ] as const;
 
+const BENGALI_WORD_CHAR = /[\u0980-\u09FF\u200C\u200D]/;
+
+export interface ShadhuTextSegment {
+  text: string;
+  term?: ShadhuLexiconItem;
+}
+
+function findWordBoundaryMatch(
+  text: string,
+  token: string,
+  fromIndex = 0
+): number {
+  let pos = fromIndex;
+  while (pos <= text.length - token.length) {
+    const idx = text.indexOf(token, pos);
+    if (idx === -1) return -1;
+    if (idx === 0 || !BENGALI_WORD_CHAR.test(text[idx - 1])) {
+      return idx;
+    }
+    pos = idx + 1;
+  }
+  return -1;
+}
+
 export function findShadhuTermsInText(textBn: string): ShadhuLexiconItem[] {
   if (!textBn) return [];
   const matches: ShadhuLexiconItem[] = [];
   for (const item of SHADHU_LEXICON_120) {
-    const primaryToken = item.termBn.split("/")[0].trim();
-    if (primaryToken.length >= 3 && textBn.includes(primaryToken)) {
+    const variants = item.termBn
+      .split("/")
+      .map((s) => s.trim())
+      .filter((s) => s.length >= 3);
+    if (variants.some((v) => findWordBoundaryMatch(textBn, v) !== -1)) {
       matches.push(item);
     }
   }
   return matches.slice(0, 12);
+}
+
+/**
+ * Segment Bengali legal prose so Shadhu glossary highlights ALWAYS expand to
+ * the end of the enclosing Bengali word (preventing dotted-circle `◌` breaks
+ * between stems and inflections like `কর্তৃপক্ষ` + `ের`).
+ */
+export function segmentShadhuText(
+  text: string,
+  terms: readonly ShadhuLexiconItem[]
+): ShadhuTextSegment[] {
+  if (!text || terms.length === 0) return [{ text }];
+
+  const candidates = terms
+    .flatMap((item) =>
+      item.termBn
+        .split("/")
+        .map((s) => s.trim())
+        .filter((token) => token.length >= 3)
+        .map((token) => ({ item, token }))
+    )
+    .sort((a, b) => b.token.length - a.token.length);
+
+  const usedItemIds = new Set<string>();
+  const ranges: Array<{ start: number; end: number; item: ShadhuLexiconItem }> =
+    [];
+
+  for (const { item, token } of candidates) {
+    if (usedItemIds.has(item.id)) continue;
+    let searchFrom = 0;
+    while (searchFrom <= text.length - token.length) {
+      const idx = findWordBoundaryMatch(text, token, searchFrom);
+      if (idx === -1) break;
+      let end = idx + token.length;
+      while (end < text.length && BENGALI_WORD_CHAR.test(text[end])) {
+        end += 1;
+      }
+      const overlaps = ranges.some((r) => idx < r.end && end > r.start);
+      if (!overlaps) {
+        ranges.push({ start: idx, end, item });
+        usedItemIds.add(item.id);
+        break;
+      }
+      searchFrom = idx + 1;
+    }
+  }
+
+  if (ranges.length === 0) return [{ text }];
+  ranges.sort((a, b) => a.start - b.start);
+
+  const segments: ShadhuTextSegment[] = [];
+  let cursor = 0;
+  for (const r of ranges) {
+    if (r.start > cursor) {
+      segments.push({ text: text.slice(cursor, r.start) });
+    }
+    segments.push({ text: text.slice(r.start, r.end), term: r.item });
+    cursor = r.end;
+  }
+  if (cursor < text.length) {
+    segments.push({ text: text.slice(cursor) });
+  }
+  return segments;
 }

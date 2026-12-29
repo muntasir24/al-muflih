@@ -35,6 +35,7 @@ import {
   getArticlesForUnit,
 } from "./constitution/corpus-access";
 import { getUnitSpec } from "./constitution/curriculum-150-units";
+import { buildDailyStudyMcqs } from "./constitution/quiz-builder";
 import { TIER_A_ARTICLE_KEYS } from "./constitution/living-law-overlays";
 import { CONSTITUTION_SEED_CARDS } from "./constitution/seed-cards-830";
 import type {
@@ -386,6 +387,14 @@ export async function loadBcsConstitutionWorkspaceData(
 
   const activeUnitSpec = getUnitSpec(dailyLog.activeUnitNumber);
   const activeUnitArticles = getArticlesForUnit(dailyLog.activeUnitNumber);
+  const unlockedUnitNumbers = unitRows
+    .filter((u) => u.cardsUnlocked || u.readParallelDone)
+    .map((u) => u.unitNumber);
+  const dailyMcqs = buildDailyStudyMcqs({
+    activeUnitNumber: dailyLog.activeUnitNumber,
+    unlockedUnitNumbers,
+    sessionMode: dailyLog.sessionMode,
+  });
   const articleIndex = getAllArticleIndexItems();
   const articleMetaByKey = new Map(
     articleIndex.map((a) => [a.articleKey, a] as const)
@@ -681,6 +690,7 @@ export async function loadBcsConstitutionWorkspaceData(
     recommendedUnitNumber,
     activeUnitSpec,
     activeUnitArticles,
+    dailyMcqs,
     queue,
     leechCards,
     activeCardsSample,

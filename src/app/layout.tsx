@@ -1,7 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import {
   Plus_Jakarta_Sans,
-  Hind_Siliguri,
+  Noto_Sans_Bengali,
   JetBrains_Mono,
   Amiri,
 } from "next/font/google";
@@ -11,26 +11,30 @@ import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
-  variable: "--font-sans",
+  variable: "--font-jakarta",
   weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
-const hindSiliguri = Hind_Siliguri({
+const notoSansBengali = Noto_Sans_Bengali({
   subsets: ["bengali", "latin"],
   variable: "--font-bangla",
-  weight: ["400", "500", "600", "700"],
+  weight: ["400", "500", "600", "700", "800"],
+  display: "swap",
 });
 
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
-  variable: "--font-mono",
+  variable: "--font-jetbrains",
   weight: ["400", "500", "700"],
+  display: "swap",
 });
 
 const amiri = Amiri({
   subsets: ["arabic"],
   variable: "--font-arabic",
   weight: ["400", "700"],
+  display: "swap",
 });
 
 export const metadata: Metadata = {
@@ -60,7 +64,7 @@ export default function RootLayout({
     <html
       lang="en"
       suppressHydrationWarning
-      className={`${jakarta.variable} ${hindSiliguri.variable} ${jetbrainsMono.variable} ${amiri.variable}`}
+      className={`${jakarta.variable} ${notoSansBengali.variable} ${jetbrainsMono.variable} ${amiri.variable}`}
     >
       <body suppressHydrationWarning className="min-h-screen flex flex-col">
         <div className="h-[4px] w-full bg-[#16A34A]" />

@@ -1,5 +1,10 @@
 @import "tailwindcss";
 
+@theme inline {
+  --font-sans: var(--font-jakarta), var(--font-bangla), "Nirmala UI", system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-jetbrains), var(--font-bangla), "Nirmala UI", ui-monospace, SFMono-Regular, monospace;
+}
+
 :root {
   --bg-canvas: #FBFBF8;
   --bg-surface: #FFFFFF;
@@ -16,7 +21,7 @@
 body {
   background-color: var(--bg-canvas);
   color: var(--ink-primary);
-  font-family: var(--font-sans), var(--font-bangla), system-ui, -apple-system, sans-serif;
+  font-family: var(--font-jakarta), var(--font-bangla), "Nirmala UI", system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -25,7 +30,7 @@ body {
 }
 
 .font-bangla {
-  font-family: var(--font-bangla), var(--font-sans), sans-serif;
+  font-family: var(--font-bangla), "Nirmala UI", var(--font-jakarta), sans-serif;
 }
 
 /* Signature Primary Emerald CTA (ShobdoAI Style) */

@@ -28,21 +28,36 @@ When given an Article in Bangla & English:
   {
     id: "const_written_auditor",
     command: "/bcs-const-written-auditor",
-    title: "5-Part IRAC-BD Written Answer Examiner (/20 Rubric)",
+    title: "5-Part IRAC-BD Written Answer Examiner (/20 Rubric + Auto-Import)",
     purpose:
-      "Grades a photo or typed 23-minute Bangla or English BCS Written answer strictly on the 20-point (5x4) IRAC-BD rubric + 3-Layer Living-Law accuracy.",
+      "Grades a handwritten photo or typed 23-minute Bangla or English BCS Written answer strictly out of 20 (5x4) and outputs a copy-paste JSON block for Al-Muflih sliders.",
     skillMarkdown: `---
 name: bcs-const-written-auditor
-description: Grade 53rd BCS Constitutional Written scripts (Code 005 Bangla or English) using the 20-point IRAC-BD rubric.
+description: Grade 53rd BCS Constitutional Written scripts (Code 005 Bangla or English) using the 20-point IRAC-BD rubric and emit Al-Muflih auto-import JSON.
 ---
 # /bcs-const-written-auditor
-Grade the candidate's handwritten or typed BCS Written answer strictly out of 20 (5 criteria x 4 marks):
-1. Direct Prompt Alignment (0–4): Zero generic filler in opening 3 lines?
-2. Blue-Ink Statutory Precision (0–4): Exact Articles & authentic Bangla/English legal terms cited?
-3. Jurisprudential & Living-Law Depth (0–4): Relevant SC cases (e.g., Anwar Hossain Chowdhury, Farooque, Masdar Hossain, Badiul Alam Mojumder, Saddam Hossen) + accurate 2024–2027 status?
-4. Visual Clarity & Neutrality (0–4): Clean 2-col table/diagram included + calm non-partisan civil-service tone?
-5. Pacing & Conciseness (0–4): Crisp high-yield density fit for 23-minute exam pacing?
-Output: Score /20, 2 exact sentence/structure upgrades, and 1 missing Article or Case they should add.`,
+Grade the candidate's uploaded handwritten script photo or typed BCS Written answer strictly out of 20 (5 criteria x integer 0–4):
+1. promptAlignment (0–4): Zero generic filler in opening 3 lines; answers every part of prompt directly?
+2. blueInkCitations (0–4): 4–6 exact Articles & authentic Bangla/English legal terms cited accurately?
+3. caseAndLivingLaw (0–4): Relevant SC cases (Anwar Hossain Chowdhury, Farooque, Masdar Hossain, Badiul Alam Mojumder, Saddam Hossen) + accurate 2024–2027 status (Arts. 7A/7B/44(2) void 9 Jul 2026, 142(1A) referendum & 58B–E Caretaker restored, 96 SJC, 116 stayed)?
+4. tableAndNeutrality (0–4): Clean 2-col table/diagram included + balanced, non-partisan civil-service tone?
+5. pacing23Min (0–4): High-yield density & clean presentation realistic for 23-minute exam speed?
+
+Output:
+- Brief encouraging Bangla + English feedback (2 exact upgrades + 1 missing Article/Case to add).
+- ALWAYS end with this EXACT machine-readable block so the candidate can paste it straight back into Al-Muflih to auto-fill all 5 sliders:
+---AL-MUFLIH-CONST-AUDIT---
+{
+  "promptAlignment": 3,
+  "blueInkCitations": 3,
+  "caseAndLivingLaw": 2,
+  "tableAndNeutrality": 3,
+  "pacing23Min": 3,
+  "citedArticles": ["Art. 7", "Art. 142(1A)"],
+  "citedCases": ["Anwar Hossain Chowdhury (1989)"],
+  "feedbackSummary": "2 upgrades + 1 missing citation here"
+}
+---END-AL-MUFLIH-CONST-AUDIT---`,
   },
   {
     id: "const_viva_board",
@@ -91,6 +106,50 @@ export function buildConstitutionWrittenAuditPrompt(params: {
   return `/bcs-const-written-auditor
 Question (${params.language === "bn" ? "Bangla 005" : "English"}): ${params.promptTitle}
 
-My Timed Draft:
-${params.draftText || "[Attach photo of handwritten answer or paste text here]"}`;
+My Answer (see attached handwritten photo(s) OR text below):
+${params.draftText.trim() || "[I am attaching photo(s) of my handwritten answer script to grade]"}
+
+Please grade my script strictly out of 20 (0–4 on each of the 5 IRAC-BD criteria), give 2 upgrades + 1 missing citation in সহজ বাংলা + English, and ALWAYS finish with this exact block so I can paste your marks back into Al-Muflih:
+---AL-MUFLIH-CONST-AUDIT---
+{
+  "promptAlignment": 0-4,
+  "blueInkCitations": 0-4,
+  "caseAndLivingLaw": 0-4,
+  "tableAndNeutrality": 0-4,
+  "pacing23Min": 0-4,
+  "citedArticles": ["..."],
+  "citedCases": ["..."],
+  "feedbackSummary": "..."
+}
+---END-AL-MUFLIH-CONST-AUDIT---`;
+}
+
+export function buildConstitutionWhyCheckPrompt(params: {
+  unitNumber: number;
+  unitTitleEn: string;
+  questionEn: string;
+  questionBn: string;
+  modelAnswer: string;
+  userAnswer: string;
+}): string {
+  return `Check my 53rd BCS Constitution "Why?" reasoning for Unit #${params.unitNumber} (${params.unitTitleEn}).
+
+Question (EN): ${params.questionEn}
+প্রশ্ন (BN): ${params.questionBn}
+
+Reference Key Reasoning (for your evaluation): ${params.modelAnswer}
+
+My Answer (see my attached handwritten photo OR text below):
+${params.userAnswer.trim() || "[I attached a photo of my handwritten khata answer]"}
+
+Grade my explanation strictly out of 5 (integer 0–5), give 1 short praise + 1 concrete improvement in সহজ বাংলা + simple English, and ALWAYS finish with this EXACT block so I can paste your result back into Al-Muflih:
+---AL-MUFLIH-WHY-CHECK---
+{
+  "scoreOutOf5": 4,
+  "verdict": "Strong",
+  "praiseBn": "...",
+  "upgradeBn": "...",
+  "modelOneLiner": "..."
+}
+---END-AL-MUFLIH-WHY-CHECK---`;
 }

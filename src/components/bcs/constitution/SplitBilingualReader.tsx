@@ -11,6 +11,7 @@ import {
   Scale,
   Sparkles,
 } from "lucide-react";
+import { segmentShadhuText } from "@/lib/bcs/constitution/shadhu-lexicon";
 import type {
   ArticleFullDetailDTO,
   ShadhuLexiconItem,
@@ -62,37 +63,24 @@ function highlightShadhuText(
   terms: ShadhuLexiconItem[],
   onSelectTerm: (term: ShadhuLexiconItem) => void
 ): ReactNode {
-  if (!text || terms.length === 0) return text;
-  const tokens = terms
-    .map((t) => ({ item: t, token: t.termBn.split("/")[0].trim() }))
-    .filter((x) => x.token.length >= 3)
-    .sort((a, b) => b.token.length - a.token.length);
+  const segments = segmentShadhuText(text, terms);
+  if (segments.length === 1 && !segments[0].term) return text;
 
-  if (tokens.length === 0) return text;
-
-  const first = tokens.find((x) => text.includes(x.token));
-  if (!first) return text;
-
-  const idx = text.indexOf(first.token);
-  const before = text.slice(0, idx);
-  const match = text.slice(idx, idx + first.token.length);
-  const after = text.slice(idx + first.token.length);
-  const remainingTerms = terms.filter((t) => t.id !== first.item.id);
-
-  return (
-    <>
-      {highlightShadhuText(before, remainingTerms, onSelectTerm)}
+  return segments.map((seg, i) => {
+    const term = seg.term;
+    if (!term) return seg.text;
+    return (
       <button
+        key={`${term.id}-${i}`}
         type="button"
-        onClick={() => onSelectTerm(first.item)}
-        title={`${first.item.cholitoBn} (${first.item.termEn})`}
-        className="underline decoration-dotted decoration-2 decoration-[#16A34A] underline-offset-4 font-semibold text-[#111111] hover:bg-[#ECFDF3] px-0.5 cursor-pointer"
+        onClick={() => onSelectTerm(term)}
+        title={`${term.cholitoBn} (${term.termEn})`}
+        className="inline underline decoration-dotted decoration-2 decoration-[#16A34A] underline-offset-4 font-semibold text-[#111111] hover:bg-[#ECFDF3] px-0.5 cursor-pointer"
       >
-        {match}
+        {seg.text}
       </button>
-      {highlightShadhuText(after, remainingTerms, onSelectTerm)}
-    </>
-  );
+    );
+  });
 }
 
 export function SplitBilingualReader({

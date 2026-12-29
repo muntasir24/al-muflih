@@ -460,6 +460,7 @@ export interface ConstitutionWorkspacePayload {
   recommendedUnitNumber: number;
   activeUnitSpec: ConstitutionUnitSpec;
   activeUnitArticles: ArticleFullDetailDTO[];
+  dailyMcqs: ConstMcqQuestion[];
   queue: ConstitutionQueueItemDTO[];
   leechCards: ConstitutionCardDTO[];
   activeCardsSample: ConstitutionCardDTO[];

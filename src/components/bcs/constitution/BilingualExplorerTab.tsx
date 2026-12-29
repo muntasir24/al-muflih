@@ -176,6 +176,16 @@ export function BilingualExplorerTab({
 
   return (
     <div className="space-y-5">
+      {/* Beginner Explorer Usage Guide */}
+      <section className="card-crisp bg-[#F0FDF4] border border-[#16A34A] p-3.5 text-xs font-bangla space-y-1">
+        <p className="text-[#111111]">
+          <strong>সংবিধান এক্সপ্লোরার কীভাবে ব্যবহার করবেন:</strong> সার্চ বক্সে সংখ্যা (<code>70</code> বা <code>৭০</code>) বা শব্দ (<code>ন্যায়পাল</code>, <code>Certiorari</code>) লিখে খুঁজুন; ড্রপডাউন দিয়ে ভাগ (Part) ফিল্টার করুন। নিচে বাংলা পাঠে <span className="underline decoration-dotted decoration-[#16A34A] font-bold">সবুজ দাগযুক্ত</span> সাধু শব্দে ক্লিক করলে সহজ অর্থ ও ইংরেজি দেখতে পাবেন।
+        </p>
+        <p className="text-[#52525B]">
+          <strong>How to use:</strong> Search by number/keyword, filter by Part/Tier/Living-Law, click green underlined Bangla terms for meanings, or click <code>BN PDF / EN PDF</code> to jump to the exact page.
+        </p>
+      </section>
+
       {/* Search & Filters */}
       <section className="card-crisp bg-white p-4 space-y-3">
         <div className="flex flex-col sm:flex-row gap-2">

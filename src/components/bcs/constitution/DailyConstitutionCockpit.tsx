@@ -25,13 +25,16 @@ import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { computeBpscMcqNet } from "@/lib/bcs/constitution-fsrs";
 import {
+  parseNeonConstitutionAuditPaste,
+  parseNeonWhyCheckPaste,
+  type ParsedConstWhyCheck,
+} from "@/lib/bcs/constitution-parser";
+import {
   buildConstitutionDecodePrompt,
+  buildConstitutionWhyCheckPrompt,
   buildConstitutionWrittenAuditPrompt,
 } from "@/lib/bcs/constitution-prompts";
-import {
-  CONSTITUTION_MCQ_BANK,
-  WRITTEN_12_THEMES_AND_5_TENSIONS,
-} from "@/lib/bcs/constitution/jurisprudence-and-matrices";
+import { WRITTEN_12_THEMES_AND_5_TENSIONS } from "@/lib/bcs/constitution/jurisprudence-and-matrices";
 import { getUnitSpec } from "@/lib/bcs/constitution/curriculum-150-units";
 import {
   CardState,
@@ -43,6 +46,7 @@ import type {
   ConstitutionCardDTO,
   ConstitutionDailyLogDTO,
   ConstitutionWorkspacePayload,
+  ConstMcqQuestion,
 } from "@/lib/bcs/constitution-types";
 import {
   SplitBilingualReader,
@@ -127,10 +131,11 @@ export function DailyConstitutionCockpit({
   const [essaySecs, setEssaySecs] = useState(23 * 60);
   const [essayRunning, setEssayRunning] = useState(false);
 
-  // Block 2 Parallel Reader State
+  // Block 2 Parallel Reader & Unit-Scoped Quiz State
   const [fetchedUnitArticles, setFetchedUnitArticles] = useState<{
     unitNumber: number;
     articles: ArticleFullDetailDTO[];
+    mcqs?: ConstMcqQuestion[];
   } | null>(null);
   const unitArticles =
     fetchedUnitArticles &&
@@ -161,6 +166,10 @@ export function DailyConstitutionCockpit({
     {}
   );
   const [showWhyModel, setShowWhyModel] = useState(false);
+  const [whyNeonPaste, setWhyNeonPaste] = useState("");
+  const [whyNeonResult, setWhyNeonResult] =
+    useState<ParsedConstWhyCheck | null>(null);
+  const [whyNeonErr, setWhyNeonErr] = useState<string | null>(null);
 
   // Day 7 / Inline Leech Surgery State
   const [leechCues, setLeechCues] = useState<Record<string, string>>({});
@@ -175,6 +184,9 @@ export function DailyConstitutionCockpit({
   );
   const [iracDraft, setIracDraft] = useState("");
   const [iracScores, setIracScores] = useState([3, 3, 3, 3, 3]);
+  const [neonPasteDraft, setNeonPasteDraft] = useState("");
+  const [neonParseMsg, setNeonParseMsg] = useState<string | null>(null);
+  const [neonParseErr, setNeonParseErr] = useState<string | null>(null);
   const [savingIrac, setSavingIrac] = useState(false);
   const [iracSavedMsg, setIracSavedMsg] = useState<string | null>(null);
 
@@ -225,15 +237,20 @@ export function DailyConstitutionCockpit({
     setUnlockNotice(null);
     setMcqAnswers({});
     setShowWhyModel(false);
+    setWhyNeonPaste("");
+    setWhyNeonResult(null);
+    setWhyNeonErr(null);
     try {
       const res = await fetch(`/api/bcs/constitution/article?unit=${clamped}`);
       if (res.ok) {
         const json = (await res.json()) as {
           articles: ArticleFullDetailDTO[];
+          mcqs?: ConstMcqQuestion[];
         };
         setFetchedUnitArticles({
           unitNumber: clamped,
           articles: json.articles,
+          mcqs: json.mcqs,
         });
       }
     } finally {
@@ -378,27 +395,114 @@ export function DailyConstitutionCockpit({
     }
   }
 
-  // Pick 5 unit-relevant MCQs (or 15 for Day 7 / Prelim Sprint)
+  // Study-aligned MCQs (strictly from Today's Unit + Previously Studied Units)
   const activeMcqs = useMemo(() => {
-    const count =
-      dailyLog.sessionMode === "day7_audit_45m" ||
-      dailyLog.sessionMode === "prelim_sprint_45m"
-        ? 15
-        : 5;
-    const unitKeys = new Set(activeSpec.articleKeys);
-    const prioritized = [...CONSTITUTION_MCQ_BANK].sort((a, b) => {
-      const aMatch =
-        a.unitNumber === activeSpec.unitNumber || unitKeys.has(a.articleKey)
-          ? 0
-          : 1;
-      const bMatch =
-        b.unitNumber === activeSpec.unitNumber || unitKeys.has(b.articleKey)
-          ? 0
-          : 1;
-      return aMatch - bMatch;
-    });
-    return prioritized.slice(0, count);
-  }, [activeSpec, dailyLog.sessionMode]);
+    const allowedUnits = new Set<number>([dailyLog.activeUnitNumber]);
+    for (const [uStr, row] of Object.entries(unitProgressMap)) {
+      if (row?.cardsUnlocked) {
+        allowedUnits.add(Number(uStr));
+      }
+    }
+    const allowedArticles = new Set<string>();
+    for (const u of allowedUnits) {
+      for (const k of getUnitSpec(u).articleKeys) {
+        allowedArticles.add(k);
+      }
+    }
+
+    if (dailyLog.sessionMode === "regular_45m") {
+      if (
+        fetchedUnitArticles &&
+        fetchedUnitArticles.unitNumber === dailyLog.activeUnitNumber &&
+        fetchedUnitArticles.mcqs &&
+        fetchedUnitArticles.mcqs.length > 0
+      ) {
+        return fetchedUnitArticles.mcqs.slice(0, 5);
+      }
+      return data.dailyMcqs
+        .filter(
+          (q) =>
+            allowedUnits.has(q.unitNumber) ||
+            allowedArticles.has(q.articleKey)
+        )
+        .slice(0, 5);
+    }
+
+    if (dailyLog.sessionMode === "day7_audit_45m") {
+      return data.dailyMcqs.filter(
+        (q) =>
+          allowedUnits.has(q.unitNumber) || allowedArticles.has(q.articleKey)
+      );
+    }
+
+    return data.dailyMcqs;
+  }, [
+    data.dailyMcqs,
+    dailyLog.activeUnitNumber,
+    dailyLog.sessionMode,
+    fetchedUnitArticles,
+    unitProgressMap,
+  ]);
+
+  function handleImportNeonGrade() {
+    setNeonParseMsg(null);
+    setNeonParseErr(null);
+    try {
+      const parsed = parseNeonConstitutionAuditPaste(neonPasteDraft);
+      setIracScores([...parsed.scores]);
+      if (parsed.feedbackSummary && !iracDraft.includes("[Neon Pro Audit]")) {
+        setIracDraft((prev) =>
+          prev.trim()
+            ? `${prev}\n\n[Neon Pro Audit]: ${parsed.feedbackSummary}`
+            : `[Neon Pro Audit]: ${parsed.feedbackSummary}`
+        );
+      }
+      setNeonParseMsg(
+        `✓ Neon Pro-এর নম্বর (${parsed.totalOutOf20}/20) অটো-সেট হয়েছে (${parsed.parseSource})! নিচে যাচাই করে Save চাপুন।`
+      );
+      setNeonPasteDraft("");
+    } catch (err) {
+      setNeonParseErr(
+        err instanceof Error ? err.message : "Could not parse Neon Pro output."
+      );
+    }
+  }
+
+  function handleImportWhyNeonResult() {
+    setWhyNeonErr(null);
+    try {
+      const parsed = parseNeonWhyCheckPaste(whyNeonPaste);
+      setWhyNeonResult(parsed);
+      setWhyNeonPaste("");
+
+      const baseAnswer = (dailyLog.whyElaborationNote ?? "")
+        .split("\n\n[Neon Pro Why Check")[0]
+        .trim();
+      const scoreBadge =
+        parsed.scoreOutOf5 !== null ? `${parsed.scoreOutOf5}/5` : "Checked";
+      const summaryParts = [
+        `[Neon Pro Why Check: ${scoreBadge} • ${parsed.verdict}]`,
+        parsed.praiseBn ? `ভালো দিক: ${parsed.praiseBn}` : "",
+        parsed.upgradeBn ? `উন্নতি: ${parsed.upgradeBn}` : "",
+        !parsed.praiseBn && !parsed.upgradeBn && parsed.rawSummary
+          ? parsed.rawSummary
+          : "",
+      ]
+        .filter(Boolean)
+        .join(" | ");
+
+      const merged = baseAnswer
+        ? `${baseAnswer}\n\n${summaryParts}`
+        : summaryParts;
+      onPatchDailyLog({
+        whyElaborationNote: merged.slice(0, 3800),
+      });
+    } catch (err) {
+      setWhyNeonErr(
+        err instanceof Error ? err.message : "Could not parse Neon Pro result."
+      );
+    }
+  }
 
   const mcqScoreSummary = useMemo(() => {
     let correct = 0;
@@ -543,6 +647,20 @@ export function DailyConstitutionCockpit({
         <span className="text-[11px] text-[#52525B]">
           Unlocked: {data.stats.unlockedCardsCount}/{data.stats.totalSeededCards}
         </span>
+      </div>
+
+      {/* Plain Beginner Guide for Block 01 */}
+      <div className="p-3 bg-[#F0FDF4] border border-[#86EFAC] text-xs space-y-1 font-bangla">
+        <p className="text-[#111111]">
+          <strong>কীভাবে ব্যবহার করবেন:</strong> (১) কার্ডের প্রশ্ন পড়ে মনে মনে উত্তর ভাবুন → (২){" "}
+          <code>Show Answer</code> চাপুন → (৩) নিচের ৪ বাটনে সৎভাবে চাপ দিন (<code>1 Again</code> = ভুলে গেছি,{" "}
+          <code>2 Hard</code> = কষ্টে পেরেছি, <code>3 Good</code> = ঠিক পেরেছি, <code>4 Easy</code> = খুব সহজ)।{" "}
+          <span className="text-[#15803D] font-bold">প্রথম দিন ০ কার্ড থাকবে — সরাসরি নিচে Block 02-এ চলে যান!</span>
+        </p>
+        <p className="text-[#52525B]">
+          <strong>How to use:</strong> Read prompt → recall mentally → click{" "}
+          <code>Show Answer</code> → grade honestly (1 Forgot / 2 Hard / 3 Good / 4 Easy).
+        </p>
       </div>
 
       {fsrsMsg && (
@@ -695,22 +813,22 @@ export function DailyConstitutionCockpit({
                     {
                       r: Rating.Again,
                       cls: "bg-[#FEF2F2] border-[#DC2626] text-[#B91C1C] hover:bg-[#FEE2E2]",
-                      hint: "1 • Forgot",
+                      hint: "1 • ভুলে গেছি / Forgot",
                     },
                     {
                       r: Rating.Hard,
                       cls: "bg-[#FFF7ED] border-[#EA580C] text-[#C2410C] hover:bg-[#FFEDD5]",
-                      hint: "2 • Effortful",
+                      hint: "2 • কষ্টে পেরেছি / Hard",
                     },
                     {
                       r: Rating.Good,
                       cls: "bg-[#ECFDF3] border-[#16A34A] text-[#15803D] hover:bg-[#DCFCE7]",
-                      hint: "3 • Accurate",
+                      hint: "3 • ঠিক পেরেছি / Good",
                     },
                     {
                       r: Rating.Easy,
                       cls: "bg-[#EFF6FF] border-[#2563EB] text-[#1D4ED8] hover:bg-[#DBEAFE]",
-                      hint: "4 • Effortless",
+                      hint: "4 • খুব সহজ / Easy",
                     },
                   ] as const
                 ).map((b) => {
@@ -839,6 +957,17 @@ export function DailyConstitutionCockpit({
           "Day 7 Cadence: 0 New Cards · Audit & Repair Only"
         )}
 
+        <div className="p-3 bg-[#FFFBEB] border border-[#D97706] text-xs font-bangla space-y-1">
+          <p className="font-bold text-[#92400E]">
+            শনিবার (Day 7) ৪৫ মিনিটের সহজ নিয়ম:
+          </p>
+          <p className="text-[#111111]">
+            <strong>(১) Min 00–15:</strong> উপরের বাকি থাকা কার্ডগুলো রিভিশন দিন (নতুন কার্ড ০) →{" "}
+            <strong>(২) Min 15–30:</strong> নিচের Leech বক্সে যে কার্ড ৩+ বার ভুল হয়েছে সেটির পাশে ১ লাইনের সহজ সূত্র লিখে{" "}
+            <code>Save Cue</code> দিন → <strong>(৩) Min 30–45:</strong> ১৫-MCQ পরীক্ষা দিন (না জানলে <code>Skip</code> চাপুন!)।
+          </p>
+        </div>
+
         {/* Block 2: 3-Lapse Leech Surgery Workbench */}
         <section className="card-crisp bg-white p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E4E4DF]">
@@ -923,7 +1052,10 @@ export function DailyConstitutionCockpit({
         </section>
 
         {/* Block 3: 15-MCQ (-0.50) Weekly Mini-Test */}
-        {renderMcqDrillSection("MIN 30–45 • TIMED 15-MCQ (-0.50) WEEKLY TEST", true)}
+        {renderMcqDrillSection(
+          `MIN 30–45 • TIMED ${activeMcqs.length}-MCQ (-0.50) WEEKLY TEST`,
+          true
+        )}
       </div>
     );
   }
@@ -1022,67 +1154,114 @@ export function DailyConstitutionCockpit({
             </div>
           )}
 
-          {/* 5-Part IRAC-BD Guided Form */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-            <select
-              value={iracTitle}
-              onChange={(e) => setIracTitle(e.target.value)}
-              className="input-minimal text-xs font-bold md:col-span-2"
-            >
-              {WRITTEN_12_THEMES_AND_5_TENSIONS.map((t) => (
-                <option key={t.id} value={t.titleEn}>
-                  {t.titleEn} ({t.articles})
-                </option>
-              ))}
-            </select>
-            <div className="flex border-2 border-[#111111] text-xs font-mono font-bold">
-              <button
-                type="button"
-                onClick={() => setIracLang("bn")}
-                className={`flex-1 py-1.5 cursor-pointer ${
-                  iracLang === "bn" ? "bg-[#111111] text-white" : "bg-white"
-                }`}
-              >
-                বাংলা (005)
-              </button>
-              <button
-                type="button"
-                onClick={() => setIracLang("en")}
-                className={`flex-1 py-1.5 cursor-pointer ${
-                  iracLang === "en" ? "bg-[#111111] text-white" : "bg-white"
-                }`}
-              >
-                English
-              </button>
+          {/* Step-by-Step Beginner Guide for This Exact IRAC-BD Screen */}
+          <div className="p-3.5 bg-[#F0FDF4] border-2 border-[#16A34A] text-xs font-bangla space-y-1.5">
+            <div className="font-mono text-[10px] font-extrabold text-[#15803D] uppercase">
+              এই অংশটি কীভাবে ব্যবহার করবেন • HOW TO USE THIS SCREEN (STEP A → E)
             </div>
+            <p className="text-[#111111]">
+              <strong>ধাপ A (উপরের ড্রপডাউন ও ভাষা বাটন):</strong> বাম দিকের লম্বা বক্স থেকে বিসিএস লিখিত পরীক্ষার ১২টি টপিকের যেকোনো ১টি বেছে নিন। ডানে <code>বাংলা (005)</code> অথবা <code>English</code> বাটনে চাপুন (নিয়ম: বিজোড় সপ্তাহে বাংলা, জোড় সপ্তাহে ইংরেজি)।
+            </p>
+            <p className="text-[#111111]">
+              <strong>ধাপ B (২৩:০০ ঘড়ি):</strong> খাতায় বা নিচের বড় বক্সে লিখতে শুরু করার সময় <code>Start 23m</code> চাপুন (২০ নম্বরের একটি প্রশ্নে পরীক্ষা হলে ২৩ মিনিট পাওয়া যায়)।
+            </p>
+            <p className="text-[#111111]">
+              <strong>ধাপ C (লেখার ৫টি অংশ):</strong> নিচের বড় বক্সে মুখস্থ রচনা নয়, বরং ৫ ধাপে লিখুন: ① ২ লাইনে মূল সমস্যা → ② ৪–৬টি অনুচ্ছেদ নম্বর → ③ ১–২টি মামলা ও ২-কলাম ছক → ④ বাস্তব বাধা/তথ্য → ⑤ ৩ লাইনের নিরপেক্ষ সমাধান।
+            </p>
+            <p className="text-[#111111]">
+              <strong>ধাপ D (নিচের ৫টি সবুজ স্লাইডার — নিজে নম্বর দেওয়া):</strong> লেখা শেষ হলে প্রতিটি সবুজ স্লাইডার <strong>বাম (০ = পারিনি) থেকে ডান (৪ = খুব ভালো হয়েছে)</strong> দিকে টেনে নিজেকে সৎভাবে নম্বর দিন। ৫টি মিলে মোট <strong>২০ নম্বর</strong>। শুরুতে ৮–১২ পেলেও একদমই ভয় পাবেন না!
+            </p>
+            <p className="text-[#52525B]">
+              <strong>How to use in English:</strong> (A) Pick topic in dropdown + BN/EN toggle → (B) Click <code>Start 23m</code> → (C) Draft 5-Part IRAC-BD outline or write on paper → (D) Drag the 5 green sliders (0=Missing to 4=Excellent) to self-score /20 → (E) Click green <code>Save</code>!
+            </p>
+          </div>
+
+          {/* 5-Part IRAC-BD Guided Form */}
+          <div className="space-y-2">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <div className="md:col-span-2 space-y-1">
+                <label className="block text-[11px] font-mono font-bold text-[#111111]">
+                  STEP A1 • প্রশ্নের টপিক বাছাই করুন / Select Written Topic (1 of 12 Exam Themes):
+                </label>
+                <select
+                  value={iracTitle}
+                  onChange={(e) => setIracTitle(e.target.value)}
+                  className="input-minimal text-xs font-bold w-full"
+                >
+                  {WRITTEN_12_THEMES_AND_5_TENSIONS.map((t) => (
+                    <option key={t.id} value={t.titleEn}>
+                      {t.titleEn} ({t.articles})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1">
+                <label className="block text-[11px] font-mono font-bold text-[#111111]">
+                  STEP A2 • ভাষা বাছাই / Language:
+                </label>
+                <div className="flex border-2 border-[#111111] text-xs font-mono font-bold">
+                  <button
+                    type="button"
+                    onClick={() => setIracLang("bn")}
+                    className={`flex-1 py-1.5 cursor-pointer ${
+                      iracLang === "bn" ? "bg-[#111111] text-white" : "bg-white"
+                    }`}
+                  >
+                    বাংলা (005)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIracLang("en")}
+                    className={`flex-1 py-1.5 cursor-pointer ${
+                      iracLang === "en" ? "bg-[#111111] text-white" : "bg-white"
+                    }`}
+                  >
+                    English
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Mini 5-Part Cheat Sheet */}
+          <div className="grid grid-cols-1 sm:grid-cols-5 gap-1.5 text-[11px] font-bangla bg-[#FFFDF0] p-2.5 border border-[#CA8A04]">
+            <div><strong>① Issue (২ লাইন):</strong> মূল প্রশ্ন লিখুন</div>
+            <div><strong>② Rule (অনুচ্ছেদ):</strong> ৪–৬টি অনুচ্ছেদ দিন</div>
+            <div><strong>③ Case + ছক:</strong> মামলা ও ছোট টেবিল</div>
+            <div><strong>④ বাস্তব বাধা:</strong> ৪৬–৪৮ লক্ষ মামলাজট</div>
+            <div><strong>⑤ সমাধান (৩ লাইন):</strong> নিরপেক্ষ উপসংহার</div>
           </div>
 
           <textarea
             rows={5}
             value={iracDraft}
             onChange={(e) => setIracDraft(e.target.value)}
-            placeholder="Outline or type your 5-Part IRAC-BD answer (1. Issue 10% -> 2. Blue-Ink Articles 20% -> 3. Case Law + 60s Table 40% -> 4. Sourced Data 20% -> 5. Non-Partisan Conclusion 10%)..."
+            placeholder="এখানে আপনার উত্তর বা ৫টি বুলেট পয়েন্ট লিখুন (অথবা কাগজে লিখে নিচে নিজেকে নম্বর দিন)..."
             className="input-minimal text-xs font-bangla"
           />
 
           {/* 20-Point (5x4) Self-Grading Rubric */}
-          <div className="p-3 bg-[#FBFBF8] border border-[#111111] space-y-2">
-            <div className="flex items-center justify-between text-xs font-mono font-bold">
-              <span>20-POINT SELF-RUBRIC (TARGET &gt;= 14–15 / 20)</span>
+          <div className="p-3.5 bg-[#FBFBF8] border-2 border-[#111111] space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold">
+              <span>STEP D • নিজে নম্বর দিন (০ থেকে ৪ স্লাইডার) / 20-POINT SELF-RUBRIC (TARGET &gt;= 14–15)</span>
               <span className="text-[#16A34A] text-sm">
                 {iracScores.reduce((a, b) => a + b, 0)} / 20
               </span>
             </div>
-            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-[11px]">
+            <p className="text-[11px] text-[#52525B] font-bangla">
+              নিজে টানতে হবে না — নিচের নীল <strong>Gemini Neon Pro</strong> বক্সে পেস্ট করলেই এই ৫টি স্লাইডার অটো-সেট হয়ে যাবে! (অফলাইনে থাকলে নিজের হাতে ০ থেকে ৪ টেনে নম্বর দিন: ০ = লিখিনি · ১ = দুর্বল · ২ = চলনসই · ৩ = ভালো · ৪ = চমৎকার)
+            </p>
+            <div className="grid grid-cols-1 sm:grid-cols-5 gap-2 text-[11px] font-bangla">
               {[
-                "1. Prompt Align (0–4)",
-                "2. Blue-Ink Arts (0–4)",
-                "3. Cases & 2026 Law (0–4)",
-                "4. Table & Tone (0–4)",
-                "5. 23m Pacing (0–4)",
-              ].map((lbl, idx) => (
-                <div key={lbl} className="bg-white p-2 border border-[#E4E4DF]">
-                  <div className="font-bold text-[#111111]">{lbl}</div>
+                { lbl: "1. মূল প্রসঙ্গ / Prompt Align", hint: "অপ্রাসঙ্গিক ভূমিকা ছাড়া সরাসরি উত্তর?" },
+                { lbl: "2. অনুচ্ছেদ / Blue-Ink Arts", hint: "সঠিক অনুচ্ছেদ ও আইনি শব্দ দিয়েছেন?" },
+                { lbl: "3. মামলা ও ২০২৬ / Cases & Law", hint: "সুপ্রিম কোর্ট মামলা ও ২০২৬ অবস্থান?" },
+                { lbl: "4. ছক ও ভাষা / Table & Tone", hint: "ছোট ছক এঁকে নিরপেক্ষ লিখেছেন?" },
+                { lbl: "5. সময় জ্ঞান / 23m Pacing", hint: "২৩ মিনিটের মধ্যে লেখা শেষ হয়েছে?" },
+              ].map((item, idx) => (
+                <div key={item.lbl} className="bg-white p-2.5 border border-[#111111] space-y-1">
+                  <div className="font-bold text-[#111111]">{item.lbl}</div>
+                  <div className="text-[10px] text-[#52525B]">{item.hint}</div>
                   <input
                     type="range"
                     min={0}
@@ -1093,39 +1272,79 @@ export function DailyConstitutionCockpit({
                       next[idx] = Number(e.target.value);
                       setIracScores(next);
                     }}
-                    className="w-full accent-[#16A34A] mt-1"
+                    className="w-full accent-[#16A34A] mt-1 cursor-pointer"
                   />
-                  <div className="font-mono font-bold text-right">
-                    {iracScores[idx]}/4
+                  <div className="font-mono font-bold text-right text-[#15803D]">
+                    {iracScores[idx]} / 4
                   </div>
                 </div>
               ))}
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <button
-              type="button"
-              onClick={() =>
-                void copyText(
-                  "writtenAudit",
-                  buildConstitutionWrittenAuditPrompt({
-                    promptTitle: iracTitle,
-                    language: iracLang,
-                    draftText: iracDraft,
-                  })
-                )
-              }
-              className="btn-secondary px-3 py-1.5 text-xs"
-            >
-              {copiedKey === "writtenAudit" ? (
-                <Check className="w-3.5 h-3.5 text-[#16A34A]" />
-              ) : (
-                <Copy className="w-3.5 h-3.5" />
-              )}
-              <span>Copy /bcs-const-written-auditor</span>
-            </button>
+          {/* Zero-API Gemini Neon Pro Photo Grading -> Paste-Back Box */}
+          <div className="p-3.5 bg-[#EFF6FF] border-2 border-[#2563EB] space-y-2.5 text-xs font-bangla">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <span className="font-mono text-[10px] font-extrabold text-[#1D4ED8] uppercase">
+                  🤖 GEMINI NEON PRO দিয়ে খাতা চেক করান (PHOTO UPLOAD → COPY → PASTE HERE)
+                </span>
+                <p className="text-[#111111] mt-0.5">
+                  <strong>সহজ ৩ ধাপ:</strong> ① খাতায় উত্তর লিখে ছবি তুলুন এবং নিচের{" "}
+                  <code>Copy /bcs-const-written-auditor</code> চাপুন → ②{" "}
+                  <strong>Gemini Neon Pro</strong>-তে ছবি আপলোড করে পেস্ট করুন → ③ Neon Pro যে উত্তর ও{" "}
+                  <code>---AL-MUFLIH-CONST-AUDIT---</code> ব্লক দেবে তা নিচে পেস্ট করলে <strong>৫টি স্লাইডার নিজেই বসে যাবে!</strong>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  void copyText(
+                    "writtenAudit",
+                    buildConstitutionWrittenAuditPrompt({
+                      promptTitle: iracTitle,
+                      language: iracLang,
+                      draftText: iracDraft,
+                    })
+                  )
+                }
+                className="btn-secondary px-3 py-1.5 text-xs shrink-0"
+              >
+                {copiedKey === "writtenAudit" ? (
+                  <Check className="w-3.5 h-3.5 text-[#16A34A]" />
+                ) : (
+                  <Copy className="w-3.5 h-3.5" />
+                )}
+                <span>Copy /bcs-const-written-auditor</span>
+              </button>
+            </div>
 
+            <div className="flex flex-col sm:flex-row gap-2">
+              <textarea
+                rows={2}
+                value={neonPasteDraft}
+                onChange={(e) => setNeonPasteDraft(e.target.value)}
+                placeholder="Gemini Neon Pro-এর পুরো উত্তর (---AL-MUFLIH-CONST-AUDIT--- সহ) এখানে পেস্ট করুন..."
+                className="input-minimal text-xs font-mono flex-1 bg-white"
+              />
+              <button
+                type="button"
+                onClick={handleImportNeonGrade}
+                className="btn-primary px-4 py-2 text-xs shrink-0 self-start sm:self-stretch"
+              >
+                Auto-Fill 5 Sliders ✓
+              </button>
+            </div>
+
+            {neonParseMsg && (
+              <p className="text-xs font-bold text-[#15803D]">{neonParseMsg}</p>
+            )}
+            {neonParseErr && (
+              <p className="text-xs font-bold text-[#B91C1C]">{neonParseErr}</p>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-end gap-2">
             <button
               type="button"
               disabled={savingIrac}
@@ -1135,6 +1354,10 @@ export function DailyConstitutionCockpit({
               {savingIrac ? "Saving..." : "Save IRAC-BD Answer & Score ✓"}
             </button>
           </div>
+          <p className="text-[11px] text-[#52525B] font-bangla">
+            <strong>টিপস:</strong> Neon Pro দিয়ে অটো-স্কোর আনুন অথবা স্লাইডার নিজে টেনে ডানের সবুজ{" "}
+            <code>Save IRAC-BD Answer &amp; Score ✓</code> চাপুন।
+          </p>
           {iracSavedMsg && (
             <div className="text-xs font-bold text-[#15803D]">
               {iracSavedMsg}
@@ -1179,6 +1402,15 @@ export function DailyConstitutionCockpit({
                 ? "BPSC -0.50 Negative-Marking Micro-Drill (Practice Strategic Skip!)"
                 : "নেগেটিভ মার্কিং (-০.৫০) সহ বিসিএস MCQ অনুশীলন (অনিশ্চিত হলে Skip করুন!)"}
             </h3>
+            <p className="text-[11px] font-bangla font-semibold text-[#15803D] mt-0.5">
+              {dailyLog.sessionMode === "prelim_sprint_45m"
+                ? "🎯 পূর্ণ সিলেবাস প্রিলি মক স্প্রিন্ট (Full-Syllabus Prelim Sprint)"
+                : dailyLog.sessionMode === "day7_audit_45m"
+                  ? activeMcqs.length < 15
+                    ? `✓ এখন পর্যন্ত আপনার পড়া ইউনিট থেকেই ${activeMcqs.length}টি রিভিশন MCQ তৈরি হয়েছে (না পড়া কোনো অনুচ্ছেদ নেই — সপ্তাহে আরও ইউনিট পড়লে শনিবার পূর্ণ ১৫টি প্রশ্ন হবে!)`
+                    : "✓ আপনি এখন পর্যন্ত যেসব ইউনিট পড়েছেন শুধু সেখান থেকেই ১৫টি রিভিশন MCQ তৈরি হয়েছে!"
+                  : `✓ ১০০% আজকের Unit #${activeSpec.unitNumber} ও আগের পড়া পাঠ থেকে তৈরি (আজ না পড়া কোনো অধ্যায় থেকে প্রশ্ন নেই!)`}
+            </p>
           </div>
           <div className="px-3 py-1 bg-[#ECFDF3] border border-[#16A34A] font-mono text-xs font-extrabold text-[#15803D]">
             NET: {mcqScoreSummary.net} / {activeMcqs.length} ({mcqScoreSummary.correct}✓ ·{" "}
@@ -1325,40 +1557,53 @@ export function DailyConstitutionCockpit({
           </div>
 
           {/* Unit Navigator */}
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              disabled={dailyLog.activeUnitNumber <= 1 || loadingUnit}
-              onClick={() =>
-                void handleSwitchUnit(dailyLog.activeUnitNumber - 1)
-              }
-              className="p-1.5 border border-[#111111] bg-white hover:bg-[#F4F4F0] disabled:opacity-40 cursor-pointer"
-            >
-              <ChevronLeft className="w-4 h-4" />
-            </button>
-            <select
-              value={dailyLog.activeUnitNumber}
-              onChange={(e) => void handleSwitchUnit(Number(e.target.value))}
-              className="input-minimal text-xs font-mono font-bold py-1 w-40"
-            >
-              {Array.from({ length: 150 }, (_, i) => i + 1).map((u) => (
-                <option key={u} value={u}>
-                  Unit {String(u).padStart(3, "0")}{" "}
-                  {unitProgressMap[u]?.cardsUnlocked ? "✓" : ""}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              disabled={dailyLog.activeUnitNumber >= 150 || loadingUnit}
-              onClick={() =>
-                void handleSwitchUnit(dailyLog.activeUnitNumber + 1)
-              }
-              className="p-1.5 border border-[#111111] bg-white hover:bg-[#F4F4F0] disabled:opacity-40 cursor-pointer"
-            >
-              <ChevronRight className="w-4 h-4" />
-            </button>
+          <div className="space-y-1">
+            <span className="block text-[10px] font-mono font-bold text-[#52525B]">
+              পাঠ পরিবর্তন করুন / SELECT UNIT (Day 1 = Unit 001):
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={dailyLog.activeUnitNumber <= 1 || loadingUnit}
+                onClick={() =>
+                  void handleSwitchUnit(dailyLog.activeUnitNumber - 1)
+                }
+                className="p-1.5 border border-[#111111] bg-white hover:bg-[#F4F4F0] disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronLeft className="w-4 h-4" />
+              </button>
+              <select
+                value={dailyLog.activeUnitNumber}
+                onChange={(e) => void handleSwitchUnit(Number(e.target.value))}
+                className="input-minimal text-xs font-mono font-bold py-1 w-40"
+              >
+                {Array.from({ length: 150 }, (_, i) => i + 1).map((u) => (
+                  <option key={u} value={u}>
+                    Unit {String(u).padStart(3, "0")}{" "}
+                    {unitProgressMap[u]?.cardsUnlocked ? "✓" : ""}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                disabled={dailyLog.activeUnitNumber >= 150 || loadingUnit}
+                onClick={() =>
+                  void handleSwitchUnit(dailyLog.activeUnitNumber + 1)
+                }
+                className="p-1.5 border border-[#111111] bg-white hover:bg-[#F4F4F0] disabled:opacity-40 cursor-pointer"
+              >
+                <ChevronRight className="w-4 h-4" />
+              </button>
+            </div>
           </div>
+        </div>
+
+        {/* Step-by-Step 18m Mini-Flowchart for Block 02 */}
+        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] font-bangla bg-[#F0FDF4] p-2.5 border border-[#86EFAC]">
+          <div><strong>① Min 15–17:</strong> নিচের হলুদ বক্সে সহজ সারমর্ম পড়ুন</div>
+          <div><strong>② Min 17–25:</strong> বাংলা ↔ ইংরেজি পড়ুন (সবুজ শব্দে ক্লিক করুন)</div>
+          <div><strong>③ Min 25–30:</strong> <code>Fold EN / BN</code> চেপে না দেখে বলুন</div>
+          <div><strong>④ Min 30–33:</strong> খাতায় ১ লাইন লিখে <code>Unlock</code> চাপুন!</div>
         </div>
 
         {/* Beginner Plain Briefing */}
@@ -1514,6 +1759,10 @@ export function DailyConstitutionCockpit({
           )}
         </div>
 
+        <div className="p-3 bg-[#F0FDF4] border border-[#86EFAC] text-xs font-bangla text-[#111111]">
+          <strong>শেষ ১২ মিনিটের ব্যবহার:</strong> (১) লাল বক্সের <strong>ফাঁদ/পার্থক্য</strong> পড়ুন → (২) <strong>&ldquo;কেন?&rdquo;</strong> প্রশ্নের উত্তর ১ লাইনে লিখুন (বাংলা বা ইংরেজি চলবে) → (৩) নিচের ৫টি MCQ-তে না জানলে <code>Skip (0.00 EV)</code> চাপুন কারণ ভুল করলে <code>-0.50</code> কাটা যায়!
+        </div>
+
         {/* Minimal-Pair Confusion Trap Box */}
         <div className="p-3.5 bg-[#FEF2F2] border border-[#DC2626] text-xs space-y-1">
           <div className="font-mono text-[10px] font-extrabold text-[#B91C1C] flex items-center gap-1.5">
@@ -1526,21 +1775,28 @@ export function DailyConstitutionCockpit({
         </div>
 
         {/* Elaborative Interrogation Prompt */}
-        <div className="p-3.5 bg-[#FBFBF8] border border-[#111111] space-y-2 text-xs">
-          <div className="font-bold text-[#111111]">
-            <Flame className="w-3.5 h-3.5 inline text-[#EA580C] mr-1" />
-            {isEn ? activeSpec.whyQuestionEn : activeSpec.whyQuestionBn}
+        <div className="p-3.5 bg-[#FBFBF8] border border-[#111111] space-y-2.5 text-xs">
+          <div className="space-y-0.5">
+            <div className="font-bold text-[#111111]">
+              <Flame className="w-3.5 h-3.5 inline text-[#EA580C] mr-1" />
+              {isEn ? activeSpec.whyQuestionEn : activeSpec.whyQuestionBn}
+            </div>
+            <p className="text-[11px] font-bangla text-[#52525B]">
+              {isEn ? activeSpec.whyQuestionBn : activeSpec.whyQuestionEn}
+            </p>
           </div>
+
           <textarea
             rows={2}
             value={dailyLog.whyElaborationNote ?? ""}
             onChange={(e) =>
               onPatchDailyLog({ whyElaborationNote: e.target.value })
             }
-            placeholder="Write 1 sentence explaining the structural reason BEFORE checking the model answer..."
-            className="input-minimal text-xs"
+            placeholder="এখানে ১–২ লাইনে নিজের উত্তর লিখুন (বাংলা বা ইংরেজি চলবে) — অথবা খাতায় লিখে Gemini Neon Pro-তে ছবি আপলোড করে নিচে পেস্ট করুন..."
+            className="input-minimal text-xs font-bangla bg-white"
           />
-          <div className="flex items-center justify-between">
+
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setShowWhyModel((v) => !v)}
@@ -1551,12 +1807,111 @@ export function DailyConstitutionCockpit({
                 {showWhyModel ? "Hide Model Reasoning" : "Compare Model Reasoning"}
               </span>
             </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                void copyText(
+                  "whyCheck",
+                  buildConstitutionWhyCheckPrompt({
+                    unitNumber: activeSpec.unitNumber,
+                    unitTitleEn: activeSpec.titleEn,
+                    questionEn: activeSpec.whyQuestionEn,
+                    questionBn: activeSpec.whyQuestionBn,
+                    modelAnswer: activeSpec.whyModelAnswer,
+                    userAnswer: (dailyLog.whyElaborationNote ?? "")
+                      .split("\n\n[Neon Pro Why Check")[0]
+                      .trim(),
+                  })
+                )
+              }
+              className="btn-secondary px-3 py-1 text-[11px]"
+            >
+              {copiedKey === "whyCheck" ? (
+                <Check className="w-3 h-3 text-[#16A34A]" />
+              ) : (
+                <Copy className="w-3 h-3" />
+              )}
+              <span>Copy Prompt for Gemini Neon Pro</span>
+            </button>
           </div>
+
           {showWhyModel && (
             <div className="p-2.5 bg-[#ECFDF3] border border-[#16A34A] text-[#111111]">
               <strong>Model Reasoning:</strong> {activeSpec.whyModelAnswer}
             </div>
           )}
+
+          {/* Zero-API Gemini Neon Pro Paste-Back Box for "Why?" */}
+          <div className="p-3 bg-[#EFF6FF] border border-[#2563EB] space-y-2 text-xs font-bangla">
+            <div className="font-mono text-[10px] font-extrabold text-[#1D4ED8] uppercase">
+              🤖 GEMINI NEON PRO দিয়ে উত্তর চেক করান (TYPED OR PHOTO → COPY → PASTE RESULT)
+            </div>
+            <p className="text-[11px] text-[#111111]">
+              ① উপরের <code>Copy Prompt for Gemini Neon Pro</code> চাপুন → ②{" "}
+              <strong>Gemini Neon Pro</strong>-তে (চাইলে খাতার ছবিসহ) পেস্ট করুন → ③ Neon Pro-এর পুরো উত্তর নিচে পেস্ট করে{" "}
+              <code>Save Neon Pro Result ✓</code> চাপুন!
+            </p>
+            <div className="flex flex-col sm:flex-row gap-2">
+              <textarea
+                rows={2}
+                value={whyNeonPaste}
+                onChange={(e) => setWhyNeonPaste(e.target.value)}
+                placeholder="Gemini Neon Pro-এর উত্তর (---AL-MUFLIH-WHY-CHECK--- সহ বা সাধারণ উত্তর) এখানে পেস্ট করুন..."
+                className="input-minimal text-xs font-mono flex-1 bg-white"
+              />
+              <button
+                type="button"
+                onClick={handleImportWhyNeonResult}
+                className="btn-primary px-4 py-2 text-xs shrink-0 self-start sm:self-stretch"
+              >
+                Save Neon Pro Result ✓
+              </button>
+            </div>
+
+            {whyNeonErr && (
+              <p className="text-[11px] font-bold text-[#B91C1C]">{whyNeonErr}</p>
+            )}
+
+            {whyNeonResult && (
+              <div className="p-2.5 bg-white border border-[#16A34A] space-y-1 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] font-extrabold text-[#15803D]">
+                  <span>
+                    ✓ SAVED TO LOG:{" "}
+                    {whyNeonResult.scoreOutOf5 !== null
+                      ? `${whyNeonResult.scoreOutOf5} / 5`
+                      : "Checked"}{" "}
+                    • {whyNeonResult.verdict}
+                  </span>
+                  <span className="text-[10px] text-[#52525B]">
+                    ({whyNeonResult.parseSource})
+                  </span>
+                </div>
+                {whyNeonResult.praiseBn && (
+                  <p className="text-[#111111]">
+                    <strong>ভালো দিক:</strong> {whyNeonResult.praiseBn}
+                  </p>
+                )}
+                {whyNeonResult.upgradeBn && (
+                  <p className="text-[#B45309]">
+                    <strong>উন্নতি করুন:</strong> {whyNeonResult.upgradeBn}
+                  </p>
+                )}
+                {whyNeonResult.modelOneLiner && (
+                  <p className="text-[#15803D]">
+                    <strong>আদর্শ ১ লাইন:</strong> {whyNeonResult.modelOneLiner}
+                  </p>
+                )}
+                {!whyNeonResult.praiseBn &&
+                  !whyNeonResult.upgradeBn &&
+                  whyNeonResult.rawSummary && (
+                    <p className="text-[#111111] whitespace-pre-line">
+                      {whyNeonResult.rawSummary}
+                    </p>
+                  )}
+              </div>
+            )}
+          </div>
         </div>
 
         {/* 5-MCQ (-0.50) Micro-Drill */}

@@ -234,6 +234,16 @@ export function MatricesAndLivingLawTab({
 
   return (
     <div className="space-y-6">
+      {/* Beginner Usage Guide */}
+      <section className="card-crisp bg-[#F0FDF4] border border-[#16A34A] p-3.5 text-xs font-bangla space-y-1">
+        <p className="text-[#111111]">
+          <strong>এই অংশে ৫টি রেফারেন্স টুল আছে:</strong> ① <strong>৭টি তুলনামূলক ছক</strong> (শুক্রবার <code>Blank-Cell Mode</code> অন করে না দেখে বলার অনুশীলন করুন) • ② <strong>১২টি সাধু ভাষার চাবি ও ১২০ শব্দকোষ</strong> • ③ <strong>১৮টি মামলা</strong> • ④ <strong>১৭টি সংশোধনী</strong> • ⑤ <strong>২০২৪–২৭ জীবন্ত আইন</strong> (নতুন হলে <code>HIST-PRE-2027</code> ফর্মে এখনই হাত দেওয়ার দরকার নেই—২০২৭ সালে নতুন সংশোধনী পাশ হলে তখন ব্যবহার করবেন)।
+        </p>
+        <p className="text-[#52525B]">
+          <strong>How to use:</strong> Use Sub-tabs ①–⑤ for quick look-up, blank-cell table practice on Day 6, Shadhu word decoding, and 18 SC case citations. Leave <code>HIST-PRE-2027</code> untouched until Parliament passes a new 2027 amendment.
+        </p>
+      </section>
+
       {/* Sub-navigation bar */}
       <div className="flex flex-wrap gap-2">
         {subViews.map((sv) => {

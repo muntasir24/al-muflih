@@ -1,4 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
+import { and, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { bcsConstitutionUnitProgress } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
 import {
   getArticlesForUnit,
@@ -6,6 +9,7 @@ import {
   searchCorpusArticles,
 } from "@/lib/bcs/constitution/corpus-access";
 import { getUnitSpec } from "@/lib/bcs/constitution/curriculum-150-units";
+import { buildDailyStudyMcqs } from "@/lib/bcs/constitution/quiz-builder";
 
 export const dynamic = "force-dynamic";
 
@@ -31,7 +35,21 @@ export async function GET(request: NextRequest) {
     const unitNum = Math.min(150, Math.max(1, Number(unitParam) || 1));
     const unitSpec = getUnitSpec(unitNum);
     const articles = getArticlesForUnit(unitNum);
-    return NextResponse.json({ unitSpec, articles });
+    const unlockedRows = await db
+      .select({ unitNumber: bcsConstitutionUnitProgress.unitNumber })
+      .from(bcsConstitutionUnitProgress)
+      .where(
+        and(
+          eq(bcsConstitutionUnitProgress.userId, owner.userId),
+          eq(bcsConstitutionUnitProgress.cardsUnlocked, true)
+        )
+      );
+    const mcqs = buildDailyStudyMcqs({
+      activeUnitNumber: unitNum,
+      unlockedUnitNumbers: unlockedRows.map((r) => r.unitNumber),
+      sessionMode: "regular_45m",
+    });
+    return NextResponse.json({ unitSpec, articles, mcqs });
   }
 
   const items = searchCorpusArticles({

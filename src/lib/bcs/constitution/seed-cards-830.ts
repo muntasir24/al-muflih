@@ -48,7 +48,14 @@ function unitForArticle(articleKey: string, fallbackPart?: number | null): numbe
 
 function concise(text: string, maxLen = 140): string {
   const clean = text.replace(/\s+/g, " ").trim();
-  return clean.length <= maxLen ? clean : `${clean.slice(0, maxLen - 1)}…`;
+  if (clean.length <= maxLen) return clean;
+  let cut = clean.slice(0, maxLen - 1);
+  const lastSpace = cut.lastIndexOf(" ");
+  if (lastSpace > Math.floor(maxLen * 0.6)) {
+    cut = cut.slice(0, lastSpace);
+  }
+  cut = cut.replace(/[\u09CD\u200C\u200D]+$/, "").trimEnd();
+  return `${cut}…`;
 }
 
 function buildSeedCards830(): ConstSeedCardSpec[] {
