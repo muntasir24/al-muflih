@@ -1485,3 +1485,188 @@ export const bcsConstitutionWrittenLogs = pgTable(
     index("bcs_const_written_user_date_idx").on(table.userId, table.logDate),
   ]
 );
+
+// ============================================================================
+// 8. 53RD BCS 30-SECOND RAPID FREEHAND MAP MASTERY (15M/DAY • 10+6 REPERTOIRE)
+// ============================================================================
+
+export const bcsMapUserProgress = pgTable(
+  "bcs_map_user_progress",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    setupTransparentOverlaysDone: boolean("setup_transparent_overlays_done")
+      .notNull()
+      .default(false),
+    setupBlankSheetsPenDone: boolean("setup_blank_sheets_pen_done")
+      .notNull()
+      .default(false),
+    setupLeitnerEnvelopeDone: boolean("setup_leitner_envelope_done")
+      .notNull()
+      .default(false),
+    cadreAuditFixesReviewed: jsonb("cadre_audit_fixes_reviewed")
+      .$type<Record<string, boolean>>()
+      .notNull()
+      .default({}),
+    phaseGraduationsPassed: jsonb("phase_graduations_passed")
+      .$type<Record<string, boolean>>()
+      .notNull()
+      .default({}),
+    preferredLabelLanguage: text("preferred_label_language")
+      .notNull()
+      .default("bn"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [uniqueIndex("bcs_map_progress_user_uidx").on(table.userId)]
+);
+
+export const bcsMapCards = pgTable(
+  "bcs_map_cards",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    templateCode: text("template_code").notNull(),
+    templateKind: text("template_kind").notNull().default("base"),
+    unlocked: boolean("unlocked").notNull().default(false),
+    unlockedLogDate: text("unlocked_log_date"),
+    acquisitionDaysDone: integer("acquisition_days_done").notNull().default(0),
+    leitnerSlot: integer("leitner_slot").notNull().default(1),
+    nextDueLogDate: text("next_due_log_date").notNull(),
+    totalDraws: integer("total_draws").notNull().default(0),
+    passedDraws: integer("passed_draws").notNull().default(0),
+    bestTimeSecs: integer("best_time_secs"),
+    lastTimeSecs: integer("last_time_secs"),
+    lastPracticedDate: text("last_practiced_date"),
+    overlayReady: boolean("overlay_ready").notNull().default(false),
+    lastDriftNote: text("last_drift_note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_map_cards_user_code_uidx").on(
+      table.userId,
+      table.templateCode
+    ),
+    index("bcs_map_cards_due_idx").on(
+      table.userId,
+      table.unlocked,
+      table.nextDueLogDate
+    ),
+  ]
+);
+
+export const bcsMapDailyLogs = pgTable(
+  "bcs_map_daily_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    sessionMode: text("session_mode").notNull().default("daily_15m"),
+    activePhaseNumber: integer("active_phase_number").notNull().default(1),
+    targetMapCode: text("target_map_code").notNull().default("M1"),
+    targetOverlayCode: text("target_overlay_code"),
+    coldDueMapsAttempted: integer("cold_due_maps_attempted")
+      .notNull()
+      .default(0),
+    coldDueMapsPassed: integer("cold_due_maps_passed").notNull().default(0),
+    block1Done: boolean("block1_done").notNull().default(false),
+    targetDrawsCount: integer("target_draws_count").notNull().default(0),
+    krChecksCount: integer("kr_checks_count").notNull().default(0),
+    bendDrillRepeated5x: boolean("bend_drill_repeated_5x")
+      .notNull()
+      .default(false),
+    noTracingHonored: boolean("no_tracing_honored").notNull().default(true),
+    block2Done: boolean("block2_done").notNull().default(false),
+    gauntletMapCodes: jsonb("gauntlet_map_codes")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    gauntletTimesSecs: jsonb("gauntlet_times_secs")
+      .$type<number[]>()
+      .notNull()
+      .default([]),
+    block3Done: boolean("block3_done").notNull().default(false),
+    oneLineErrorLog: text("one_line_error_log"),
+    tomorrowFixNote: text("tomorrow_fix_note"),
+    neonAuditDone: boolean("neon_audit_done").notNull().default(false),
+    block4Done: boolean("block4_done").notNull().default(false),
+    emergencyColdDueDone: boolean("emergency_cold_due_done")
+      .notNull()
+      .default(false),
+    emergencyQuickM1Done: boolean("emergency_quick_m1_done")
+      .notNull()
+      .default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_map_daily_user_date_uidx").on(
+      table.userId,
+      table.logDate
+    ),
+  ]
+);
+
+export const bcsMapAttempts = pgTable(
+  "bcs_map_attempts",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    templateCode: text("template_code").notNull(),
+    overlayCode: text("overlay_code"),
+    attemptKind: text("attempt_kind").notNull().default("target_drill"),
+    phaseNumber: integer("phase_number").notNull().default(1),
+    durationSecs: integer("duration_secs").notNull(),
+    targetCeilingSecs: integer("target_ceiling_secs").notNull(),
+    passedSpeed: boolean("passed_speed").notNull(),
+    passedAccuracy: boolean("passed_accuracy").notNull(),
+    krChecked: boolean("kr_checked").notNull().default(false),
+    scaffoldUsed: text("scaffold_used").notNull().default("blank_paper"),
+    proportionScore4: integer("proportion_score_4"),
+    factualScore4: integer("factual_score_4"),
+    presentationScore4: integer("presentation_score_4"),
+    totalScore12: integer("total_score_12"),
+    tverskyWarnings: jsonb("tversky_warnings")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    factualFixes: jsonb("factual_fixes")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    oneLineErrorLog: text("one_line_error_log"),
+    tomorrowBendDrill: text("tomorrow_bend_drill"),
+    promptTitle: text("prompt_title"),
+    source: text("source").notNull().default("manual"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("bcs_map_attempts_user_date_idx").on(table.userId, table.logDate),
+    index("bcs_map_attempts_user_code_idx").on(
+      table.userId,
+      table.templateCode,
+      table.createdAt
+    ),
+  ]
+);

@@ -5,6 +5,7 @@ import {
   Calculator,
   GraduationCap,
   Layers,
+  Map as MapIcon,
   Mic,
   Newspaper,
   Scale,
@@ -16,27 +17,28 @@ import { loadBcsNewspaperHubSummary } from "@/lib/bcs/newspaper-server";
 import { loadBcsSpeakingHubSummary } from "@/lib/bcs/speaking-server";
 import { loadBcsMathHubSummary } from "@/lib/bcs/math-server";
 import { loadBcsConstitutionHubSummary } from "@/lib/bcs/constitution-server";
+import { loadBcsMapHubSummary } from "@/lib/bcs/maps-server";
 
 export const dynamic = "force-dynamic";
 
 const UPCOMING_MODULES = [
   {
-    code: "06",
+    code: "07",
     title: "English Grammar & Literature",
     subtitle: "30 Preli + 30 Written Grammar + Literature",
   },
   {
-    code: "07",
+    code: "08",
     title: "Bangla Language & Literature",
     subtitle: "35 Preli + 200 Written",
   },
   {
-    code: "08",
+    code: "09",
     title: "Bangladesh & International Affairs",
     subtitle: "50 Preli + 300 Written",
   },
   {
-    code: "09",
+    code: "10",
     title: "General Science, ICT & Ethics",
     subtitle: "40 Preli + 100 Written",
   },
@@ -44,34 +46,45 @@ const UPCOMING_MODULES = [
 
 export default async function BcsHubPage() {
   const { owner, settings } = await getOwnerWithSettings();
-  const [summary, newsSummary, speakingSummary, mathSummary, constSummary] =
-    await Promise.all([
-      loadBcsHubSummary(
-        owner.userId,
-        settings.timezone,
-        settings.dayCutoffHour
-      ),
-      loadBcsNewspaperHubSummary(
-        owner.userId,
-        settings.timezone,
-        settings.dayCutoffHour
-      ),
-      loadBcsSpeakingHubSummary(
-        owner.userId,
-        settings.timezone,
-        settings.dayCutoffHour
-      ),
-      loadBcsMathHubSummary(
-        owner.userId,
-        settings.timezone,
-        settings.dayCutoffHour
-      ),
-      loadBcsConstitutionHubSummary(
-        owner.userId,
-        settings.timezone,
-        settings.dayCutoffHour
-      ),
-    ]);
+  const [
+    summary,
+    newsSummary,
+    speakingSummary,
+    mathSummary,
+    constSummary,
+    mapSummary,
+  ] = await Promise.all([
+    loadBcsHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsNewspaperHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsSpeakingHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsMathHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsConstitutionHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsMapHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+  ]);
 
   const { campaign } = summary;
 
@@ -497,6 +510,87 @@ export default async function BcsHubPage() {
               <div className="text-xl font-extrabold text-[#111111] mt-0.5">
                 {constSummary.averagePredictedRecall}% ·{" "}
                 {constSummary.activeLeechesCount} leech
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Active Module 06: 30-Second Rapid Freehand Map Mastery */}
+      <section className="card-featured bg-white overflow-hidden">
+        <div className="bg-[#16A34A] text-white px-5 py-2.5 border-b-2 border-[#111111] flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold">
+          <span className="inline-flex items-center gap-1.5">
+            <MapIcon className="w-3.5 h-3.5" />
+            MODULE 06 • ACTIVE (15 MIN / DAY • 7 CORE MAPS + 6 OVERLAYS + CEPEDA 5-SLOT)
+          </span>
+          <span>
+            PHASE {mapSummary.campaign.phase.phaseNumber}/5 (&lt;=
+            {mapSummary.campaign.phase.targetSpeedSecs}S TARGET)
+          </span>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-extrabold text-[#111111]">
+                30-Second Rapid Freehand Map Mastery (BA + IA Written Edge)
+              </h2>
+              <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl">
+                Master your 7 real reference maps (Bangladesh 5:7 with fixed 92°E,
+                Maritime 118,813 sq km, SAARC, Israel–Palestine 41.5° Gaza, World
+                3-rail, Persian Gulf/Hormuz &amp; Bay of Bengal/Malacca) + 6
+                overlays with 5-slot (+2/+4/+7/+14/+21d) spacing and Gemini 4
+                Neon Pro photo audits.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              <Link
+                href="/bcs/maps"
+                className="btn-primary px-6 py-2.5 text-xs sm:text-sm"
+              >
+                <span>Open 15m Map Cockpit</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/bcs/maps?tab=atlas"
+                className="btn-secondary px-4 py-2.5 text-xs"
+              >
+                7+6 Atlas &amp; 5-Slot Box
+              </Link>
+              <Link
+                href="/bcs/maps?tab=rulebook"
+                className="btn-outline-ink px-4 py-2.5 text-xs"
+              >
+                Easy Rulebook &amp; Neon
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">TODAY&apos;S BLOCKS</div>
+              <div className="text-xl font-extrabold text-[#16A34A] mt-0.5">
+                {mapSummary.blocksDone}/{mapSummary.blocksTotal}
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">DUE CEPEDA MAPS</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {mapSummary.dueCardsCount}
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">TIMED SKETCHES</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {mapSummary.totalDraws}
+                <span className="text-xs text-[#52525B]">/2,460</span>
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">SUB-30S MAPS</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {mapSummary.sub30MapsCount}/7
               </div>
             </div>
           </div>

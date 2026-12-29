@@ -30,6 +30,7 @@ import { loadBcsNewspaperHubSummary } from "@/lib/bcs/newspaper-server";
 import { loadBcsSpeakingHubSummary } from "@/lib/bcs/speaking-server";
 import { loadBcsMathHubSummary } from "@/lib/bcs/math-server";
 import { loadBcsConstitutionHubSummary } from "@/lib/bcs/constitution-server";
+import { loadBcsMapHubSummary } from "@/lib/bcs/maps-server";
 import { db } from "@/db";
 import { dailyActivityScores, dailyIbadahLogs } from "@/db/schema";
 
@@ -59,6 +60,7 @@ export default async function DashboardPage() {
     speakingSummary,
     mathSummary,
     constSummary,
+    mapSummary,
   ] = await Promise.all([
     db
       .select()
@@ -101,6 +103,11 @@ export default async function DashboardPage() {
       settings.dayCutoffHour
     ),
     loadBcsConstitutionHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsMapHubSummary(
       owner.userId,
       settings.timezone,
       settings.dayCutoffHour
@@ -268,7 +275,7 @@ export default async function DashboardPage() {
             <div className="bg-[#111111] text-white px-5 py-2.5 flex items-center justify-between text-xs font-mono font-bold">
               <span className="inline-flex items-center gap-1.5">
                 <GraduationCap className="w-3.5 h-3.5 text-[#4ADE80]" />
-                02 • 53RD BCS (45M VOCAB + 90M NEWS + 30M VIVA + 60M MATH + 45M CONST)
+                02 • 53RD BCS (VOCAB + NEWS + VIVA + MATH + CONST + 15M MAPS)
               </span>
               <span className="text-[#FACC15]">
                 {bcsSummary.campaign.isPreCampaign
@@ -278,7 +285,7 @@ export default async function DashboardPage() {
             </div>
 
             <div className="p-5 space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center font-mono">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-center font-mono">
                 <div className="p-2.5 bg-[#ECFDF3] border border-[#16A34A]">
                   <div className="text-lg font-extrabold text-[#16A34A]">
                     {bcsSummary.strandsDone}/{bcsSummary.strandsTotal}
@@ -319,6 +326,14 @@ export default async function DashboardPage() {
                       : "45M CONST"}
                   </div>
                 </div>
+                <div className="p-2.5 bg-[#EFF6FF] border border-[#2563EB]">
+                  <div className="text-lg font-extrabold text-[#1D4ED8]">
+                    {mapSummary.blocksDone}/{mapSummary.blocksTotal}
+                  </div>
+                  <div className="text-[10px] text-[#1D4ED8]">
+                    15M MAPS ({mapSummary.dueCardsCount} DUE)
+                  </div>
+                </div>
               </div>
 
               <p className="text-xs text-[#52525B]">
@@ -334,7 +349,11 @@ export default async function DashboardPage() {
                 <strong className="text-[#111111]">
                   {constSummary.activeUnitNumber}/150
                 </strong>{" "}
-                ({constSummary.dueCardsCount} due)
+                ({constSummary.dueCardsCount} due) · Maps{" "}
+                <strong className="text-[#111111]">
+                  {mapSummary.sub30MapsCount}/7
+                </strong>{" "}
+                &le;30s ({mapSummary.totalDraws} draws)
                 {mathSummary.latestPreliNet35 !== null
                   ? ` · Preli Math+MA ${mathSummary.latestPreliNet35}/35`
                   : ""}
@@ -381,6 +400,13 @@ export default async function DashboardPage() {
             >
               <span>45m Const</span>
               <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
+            <Link
+              href="/bcs/maps"
+              className="btn-secondary flex-1 py-2.5 text-xs border-2 border-[#2563EB]"
+            >
+              <span>15m Maps</span>
+              <ArrowRight className="w-3.5 h-3.5 text-[#1D4ED8]" />
             </Link>
             <Link href="/bcs" className="btn-outline-ink px-3.5 py-2.5 text-xs">
               Hub
