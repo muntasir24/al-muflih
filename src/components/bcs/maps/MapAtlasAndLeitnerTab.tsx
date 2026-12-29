@@ -125,18 +125,43 @@ export function MapAtlasAndLeitnerTab({
                 ? "5 Revision Boxes (Box 1 = Every 2d → Box 5 = Mastered, Every 21d)"
                 : "৫টি রিভিশন বক্স (কবে কোন ম্যাপ আবার প্র্যাকটিস করবেন)"}
             </h2>
-            <p className="text-xs text-[#111111] font-bangla mt-1 leading-relaxed">
-              Think of Boxes 1–5 like smart memory folders. Draw a due map{" "}
-              <strong>cleanly on time</strong> → click <strong>Pass</strong> to
-              move it to the next box (longer gap). Still slow or bent → click{" "}
-              <strong>Miss</strong> so it returns to Box 1 (+2 days) until
-              solid.{" "}
-              <span className="text-[#52525B]">
-                (সময়ের ভেতর সুন্দর আঁকলে <strong>Pass</strong> দিন — পরের বক্সে
-                যাবে; ভুল বা দেরি হলে <strong>Miss</strong> দিন — Box 1-এ ফিরে
-                আসবে)।
-              </span>
-            </p>
+            <ul className="text-xs text-[#111111] font-bangla mt-2 space-y-1">
+              <li className="flex items-start gap-2">
+                <span className="font-mono text-[10px] font-extrabold px-1.5 py-0.5 bg-[#ECFDF3] border border-[#16A34A] text-[#15803D] shrink-0">
+                  PASS
+                </span>
+                <span>
+                  Drawn cleanly within target seconds → moves up +1 Box (+4d →
+                  +7d → +14d → +21d).{" "}
+                  <span className="text-[#52525B]">
+                    (সময়ের ভেতর সুন্দর আঁকলে পরের বক্সে যাবে)।
+                  </span>
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="font-mono text-[10px] font-extrabold px-1.5 py-0.5 bg-[#FEF2F2] border border-[#DC2626] text-[#B91C1C] shrink-0">
+                  MISS
+                </span>
+                <span>
+                  Too slow or bent outline → returns to Box 1 (+2d) so weak
+                  spots stay fresh.{" "}
+                  <span className="text-[#52525B]">
+                    (দেরি বা ভুল হলে আবার Box 1-এ ফিরবে)।
+                  </span>
+                </span>
+              </li>
+              <li className="flex items-start gap-2">
+                <span className="font-mono text-[10px] font-extrabold px-1.5 py-0.5 bg-[#FFFDF0] border border-[#111111] shrink-0">
+                  GOAL
+                </span>
+                <span>
+                  Reach Box 5 (+21d) on all 7 maps before Prelims/Written!{" "}
+                  <span className="text-[#52525B]">
+                    (৭টি ম্যাপেই Box 5-এ পৌঁছে যাওয়াই মূল লক্ষ্য)।
+                  </span>
+                </span>
+              </li>
+            </ul>
           </div>
           <span className="font-mono text-xs font-bold px-3 py-1 bg-[#FFFDF0] border border-[#111111]">
             TARGET: &lt;={phase.targetSpeedSecs}S

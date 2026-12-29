@@ -55,6 +55,11 @@ export function MapWorkspace({
 
   const pendingDailyPatchRef = useRef<Partial<MapDailyLogDTO> | null>(null);
   const dailyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const dailySnapshotRef = useRef<MapDailyLogDTO>(initialData.dailyLog);
+
+  useEffect(() => {
+    dailySnapshotRef.current = data.dailyLog;
+  }, [data.dailyLog]);
 
   const refreshAll = useCallback(async () => {
     const res = await fetch("/api/bcs/maps/workspace", { cache: "no-store" });
@@ -79,6 +84,8 @@ export function MapWorkspace({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           logDate: data.todayLogical,
+          targetMapCode: dailySnapshotRef.current.targetMapCode,
+          targetOverlayCode: dailySnapshotRef.current.targetOverlayCode,
           ...patch,
         }),
         keepalive: useKeepalive,
@@ -509,6 +516,7 @@ export function MapWorkspace({
         <DailyMapCockpit
           todayLogical={data.todayLogical}
           campaign={campaign}
+          scheduledTarget={data.scheduledTarget}
           userProgress={userProgress}
           dailyLog={dailyLog}
           baseCards={data.baseCards}

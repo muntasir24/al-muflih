@@ -7,10 +7,13 @@ import {
   type ColdBcsPromptSpec,
   type ExamTimeEconomicsRow,
   type MapCampaignInfo,
+  type MapCardDTO,
+  type MapGeoGuideSpec,
   type MapPhaseSpec,
   type MapTemplateCode,
   type OverlayCode,
   type OverlaySpec,
+  type ScheduledDailyMapTarget,
 } from "./maps-types";
 
 export const MERIDIAN_92E_X_PCT = 85.4;
@@ -1746,4 +1749,645 @@ export function pickInterleavedGauntlet(
     padIdx += 1;
   }
   return picked;
+}
+
+// ============================================================================
+// LATITUDE, LONGITUDE, TROPIC OF CANCER & KEY MERIDIAN GUIDES (M1–M7)
+// ============================================================================
+
+export const MAP_GEO_GUIDES: Record<BaseMapCode, MapGeoGuideSpec> = {
+  M1: {
+    extentLatEn: "20°34'N – 26°38'N",
+    extentLonEn: "88°01'E – 92°41'E",
+    lines: [
+      {
+        id: "m1-25n",
+        axis: "lat",
+        posPct: 27.3,
+        labelEn: "25°N",
+        labelBn: "২৫° উ.",
+        kind: "grid",
+      },
+      {
+        id: "m1-tropic",
+        axis: "lat",
+        posPct: 51.6,
+        labelEn: "23.5°N Tropic of Cancer",
+        labelBn: "২৩.৫° উ. কর্কটক্রান্তি",
+        kind: "tropic",
+      },
+      {
+        id: "m1-22n",
+        axis: "lat",
+        posPct: 74.8,
+        labelEn: "22°N",
+        labelBn: "২২° উ.",
+        kind: "grid",
+      },
+      {
+        id: "m1-89e",
+        axis: "lon",
+        posPct: 22.5,
+        labelEn: "89°E",
+        labelBn: "৮৯° পূ.",
+        kind: "grid",
+      },
+      {
+        id: "m1-90e",
+        axis: "lon",
+        posPct: 42.5,
+        labelEn: "90°E",
+        labelBn: "৯০° পূ.",
+        kind: "meridian",
+      },
+      {
+        id: "m1-91e",
+        axis: "lon",
+        posPct: 64.0,
+        labelEn: "91°E",
+        labelBn: "৯১° পূ.",
+        kind: "grid",
+      },
+      {
+        id: "m1-92e",
+        axis: "lon",
+        posPct: 85.4,
+        labelEn: "92°E",
+        labelBn: "৯২° পূ.",
+        kind: "meridian",
+      },
+    ],
+    points: [
+      {
+        id: "m1-bhanga",
+        xPct: 42.5,
+        yPct: 51.6,
+        labelEn: "Bhanga (23.5°N × 90°E)",
+        labelBn: "ভাঙ্গা (২৩.৫°উ × ৯০°পূ)",
+      },
+    ],
+    notesEn: [
+      "Latitude 20°34'N–26°38'N | Longitude 88°01'E–92°41'E",
+      "Tropic of Cancer (23.5°N) cuts right across middle Bangladesh (Chuadanga–Bhanga–Cumilla).",
+      "23.5°N × 90°E meets at Bhanga (Faridpur); both Zakiganj (Sylhet) & CHT/Teknaf extend east of 92°E.",
+    ],
+    notesBn: [
+      "অক্ষাংশ ২০°৩৪'উ–২৬°৩৮'উ | দ্রাঘিমা ৮৮°০১'পূ–৯২°৪১'পূ",
+      "কর্কটক্রান্তি রেখা (২৩.৫° উ.) দেশের মাঝ বরাবর চুয়াডাঙ্গা–ভাঙ্গা–কুমিল্লা হয়ে গেছে।",
+      "২৩.৫° উ. ও ৯০° পূ. মিলেছে ফরিদপুরের ভাঙ্গায়; জকিগঞ্জ ও পার্বত্য চট্টগ্রাম/টেকনাফ ৯২° পূর্বের ডানে।",
+    ],
+  },
+  M2: {
+    extentLatEn: "17°30'N – 22°20'N",
+    extentLonEn: "89°00'E – 92°40'E",
+    lines: [
+      {
+        id: "m2-21n",
+        axis: "lat",
+        posPct: 18.0,
+        labelEn: "21°N Coastline",
+        labelBn: "২১° উ. উপকূল",
+        kind: "grid",
+      },
+      {
+        id: "m2-18n",
+        axis: "lat",
+        posPct: 78.0,
+        labelEn: "18°N Outer EEZ",
+        labelBn: "১৮° উ. বহিঃ EEZ",
+        kind: "grid",
+      },
+      {
+        id: "m2-90e",
+        axis: "lon",
+        posPct: 35.0,
+        labelEn: "90°E",
+        labelBn: "৯০° পূ.",
+        kind: "meridian",
+      },
+      {
+        id: "m2-92e",
+        axis: "lon",
+        posPct: 82.0,
+        labelEn: "92°E",
+        labelBn: "৯২° পূ.",
+        kind: "meridian",
+      },
+    ],
+    points: [
+      {
+        id: "m2-stmartin",
+        xPct: 89.0,
+        yPct: 35.0,
+        labelEn: "St. Martin's Baseline",
+        labelBn: "সেন্টমার্টিন বেজলাইন",
+      },
+    ],
+    notesEn: [
+      "12 NM Territorial Sea · 24 NM Contiguous Zone · 200 NM EEZ · 354 NM Continental Shelf.",
+      "Total maritime area: 118,813 sq km (ITLOS 2012 Myanmar & PCA 2014 India awards).",
+    ],
+    notesBn: [
+      "১২ নটিক্যাল মাইল টেরিটোরিয়াল সি · ২৪ নটিক্যাল মাইল কনটিগুয়াস জোন · ২০০ EEZ · ৩৫৪ মহীসোপান।",
+      "মোট সমুদ্রসীমা: ১,১৮,৮১৩ বর্গ কিমি (ITLOS ২০১২ মায়ানমার ও PCA ২০১৪ ভারত রায়)।",
+    ],
+  },
+  M3: {
+    extentLatEn: "0° – 37°N",
+    extentLonEn: "60°E – 97°E",
+    lines: [
+      {
+        id: "m3-tropic",
+        axis: "lat",
+        posPct: 38.5,
+        labelEn: "23.5°N Tropic of Cancer",
+        labelBn: "২৩.৫° উ. কর্কটক্রান্তি",
+        kind: "tropic",
+      },
+      {
+        id: "m3-82-5e",
+        axis: "lon",
+        posPct: 51.0,
+        labelEn: "82.5°E (IST)",
+        labelBn: "৮২.৫° পূ. (IST)",
+        kind: "grid",
+      },
+      {
+        id: "m3-90e",
+        axis: "lon",
+        posPct: 81.2,
+        labelEn: "90°E (BD • UTC+6)",
+        labelBn: "৯০° পূ. (বাংলাদেশ • +৬)",
+        kind: "meridian",
+      },
+    ],
+    points: [
+      {
+        id: "m3-dhaka",
+        xPct: 81.2,
+        yPct: 38.2,
+        labelEn: "Dhaka (23.8°N, 90.4°E)",
+        labelBn: "ঢাকা (২৩.৮°উ, ৯০.৪°পূ)",
+      },
+    ],
+    notesEn: [
+      "Tropic of Cancer (23.5°N) cuts across central India & Bangladesh.",
+      "90°E passes through Bangladesh (BST = UTC+6); 82.5°E is Indian Standard Time (UTC+5:30).",
+    ],
+    notesBn: [
+      "কর্কটক্রান্তি রেখা (২৩.৫° উ.) মধ্য ভারত ও বাংলাদেশের ভেতর দিয়ে গেছে।",
+      "৯০° পূর্ব বাংলাদেশ সময় (BST = UTC+6); ৮২.৫° পূর্ব ভারতের প্রমাণ সময়।",
+    ],
+  },
+  M4: {
+    extentLatEn: "31°13'N – 31°35'N (Gaza)",
+    extentLonEn: "34°13'E – 34°33'E (Gaza)",
+    lines: [
+      {
+        id: "m4-31-5n",
+        axis: "lat",
+        posPct: 48.0,
+        labelEn: "31.5°N (Gaza City)",
+        labelBn: "৩১.৫° উ. (গাজা সিটি)",
+        kind: "grid",
+      },
+      {
+        id: "m4-34-4e",
+        axis: "lon",
+        posPct: 68.0,
+        labelEn: "34.4°E",
+        labelBn: "৩৪.৪° পূ.",
+        kind: "meridian",
+      },
+    ],
+    points: [
+      {
+        id: "m4-rafah",
+        xPct: 39.0,
+        yPct: 79.5,
+        labelEn: "Rafah Border (Egypt)",
+        labelBn: "রাফাহ সীমান্ত (মিশর)",
+      },
+    ],
+    notesEn: [
+      "Gaza Strip is ~41 km long × 6–12 km wide; West = Mediterranean, SW = Egypt (~12 km), E/N = Israel.",
+      "Keep Inset top-left (Lebanon N, Syria NE, Jordan E, West Bank interior, Egypt SW).",
+    ],
+    notesBn: [
+      "গাজা ~৪১ কিমি লম্বা ও ৬–১২ কিমি চওড়া; পশ্চিমে ভূমধ্যসাগর, দ.পশ্চিমে মিশর (~১২ কিমি), পূর্বে ও উত্তরে ইসরায়েল।",
+      "বাম-উপরের ইনসেটে লেবানন (উ.), সিরিয়া (উ.পূ.), জর্ডান (পূ.) ও পশ্চিম তীর পরিষ্কার রাখুন।",
+    ],
+  },
+  M5: {
+    extentLatEn: "66.5°S – 66.5°N",
+    extentLonEn: "180°W – 180°E",
+    lines: [
+      {
+        id: "m5-arctic",
+        axis: "lat",
+        posPct: 12.6,
+        labelEn: "66.5°N Arctic Circle",
+        labelBn: "৬৬.৫° উ. সুমেরু বৃত্ত",
+        kind: "grid",
+      },
+      {
+        id: "m5-tropic-n",
+        axis: "lat",
+        posPct: 35.3,
+        labelEn: "23.5°N Tropic of Cancer",
+        labelBn: "২৩.৫° উ. কর্কটক্রান্তি",
+        kind: "tropic",
+      },
+      {
+        id: "m5-equator",
+        axis: "lat",
+        posPct: 45.8,
+        labelEn: "0° Equator",
+        labelBn: "০° বিষুবরেখা",
+        kind: "equator",
+      },
+      {
+        id: "m5-tropic-s",
+        axis: "lat",
+        posPct: 56.5,
+        labelEn: "23.5°S Tropic of Capricorn",
+        labelBn: "২৩.৫° দ. মকরক্রান্তি",
+        kind: "tropic",
+      },
+      {
+        id: "m5-antarctic",
+        axis: "lat",
+        posPct: 79.3,
+        labelEn: "66.5°S Antarctic Circle",
+        labelBn: "৬৬.৫° দ. কুমেরু বৃত্ত",
+        kind: "grid",
+      },
+      {
+        id: "m5-gmt",
+        axis: "lon",
+        posPct: 50.0,
+        labelEn: "0° Prime Meridian (GMT)",
+        labelBn: "০° মূল মধ্যরেখা",
+        kind: "meridian",
+      },
+      {
+        id: "m5-90e",
+        axis: "lon",
+        posPct: 75.0,
+        labelEn: "90°E (BD)",
+        labelBn: "৯০° পূ. (বাংলাদেশ)",
+        kind: "meridian",
+      },
+    ],
+    points: [
+      {
+        id: "m5-bd",
+        xPct: 75.0,
+        yPct: 35.3,
+        labelEn: "Bangladesh (23.5°N, 90°E)",
+        labelBn: "বাংলাদেশ (২৩.৫°উ, ৯০°পূ)",
+      },
+    ],
+    notesEn: [
+      "Equator (0°) bisects South America & Central Africa; Tropic of Cancer (23.5°N) crosses Mexico, Sahara & Bangladesh.",
+      "Tropic of Capricorn (23.5°S) crosses Brazil, Southern Africa & Australia; Prime Meridian (0°) passes London & W Africa.",
+    ],
+    notesBn: [
+      "বিষুবরেখা (০°) দক্ষিণ আমেরিকা ও মধ্য আফ্রিকার মাঝ বরাবর; কর্কটক্রান্তি (২৩.৫° উ.) মেক্সিকো, সাহারা ও বাংলাদেশ ছুঁয়ে গেছে।",
+      "মকরক্রান্তি (২৩.৫° দ.) ব্রাজিল, দক্ষিণ আফ্রিকা ও অস্ট্রেলিয়ার মাঝ দিয়ে; ০° মূল মধ্যরেখা লন্ডন ও পশ্চিম আফ্রিকা হয়ে গেছে।",
+    ],
+  },
+  M6: {
+    extentLatEn: "22°N – 30°N",
+    extentLonEn: "47°E – 60°E",
+    lines: [
+      {
+        id: "m6-hormuz-lat",
+        axis: "lat",
+        posPct: 53.0,
+        labelEn: "26.5°N (Hormuz)",
+        labelBn: "২৬.৫° উ. (হরমুজ)",
+        kind: "grid",
+      },
+      {
+        id: "m6-tropic",
+        axis: "lat",
+        posPct: 80.0,
+        labelEn: "23.5°N Tropic of Cancer",
+        labelBn: "২৩.৫° উ. কর্কটক্রান্তি",
+        kind: "tropic",
+      },
+      {
+        id: "m6-56e",
+        axis: "lon",
+        posPct: 66.0,
+        labelEn: "56°E (Strait of Hormuz)",
+        labelBn: "৫৬° পূ. (হরমুজ প্রণালি)",
+        kind: "meridian",
+      },
+    ],
+    points: [
+      {
+        id: "m6-hormuz-pt",
+        xPct: 66.0,
+        yPct: 53.0,
+        labelEn: "Strait of Hormuz (~33 km choke)",
+        labelBn: "হরমুজ প্রণালি (~৩৩ কিমি)",
+      },
+    ],
+    notesEn: [
+      "Strait of Hormuz (~26.5°N, 56°E) links Persian Gulf to Gulf of Oman between Iran (N) and Oman's Musandam (S).",
+      "Tropic of Cancer (23.5°N) runs just near Muscat (Oman) & southern Arabian Peninsula.",
+    ],
+    notesBn: [
+      "হরমুজ প্রণালি (~২৬.৫° উ., ৫৬° পূ.) পারস্য উপসাগর ও ওমান উপসাগরকে যুক্ত করেছে (উত্তরে ইরান, দক্ষিণে ওমান/আরব আমিরাত)।",
+      "কর্কটক্রান্তি রেখা (২৩.৫° উ.) ওমানের মাস্কটের কাছ দিয়ে অতিক্রম করেছে।",
+    ],
+  },
+  M7: {
+    extentLatEn: "5°S – 38°N",
+    extentLonEn: "65°E – 145°E",
+    lines: [
+      {
+        id: "m7-tropic",
+        axis: "lat",
+        posPct: 38.5,
+        labelEn: "23.5°N Tropic of Cancer",
+        labelBn: "২৩.৫° উ. কর্কটক্রান্তি",
+        kind: "tropic",
+      },
+      {
+        id: "m7-equator",
+        axis: "lat",
+        posPct: 72.5,
+        labelEn: "0° Equator",
+        labelBn: "০° বিষুবরেখা",
+        kind: "equator",
+      },
+      {
+        id: "m7-90e",
+        axis: "lon",
+        posPct: 35.5,
+        labelEn: "90°E (Bay of Bengal)",
+        labelBn: "৯০° পূ. (বঙ্গোপসাগর)",
+        kind: "meridian",
+      },
+      {
+        id: "m7-104e",
+        axis: "lon",
+        posPct: 48.0,
+        labelEn: "104°E (Malacca / SG)",
+        labelBn: "১০৪° পূ. (মালাক্কা/সিঙ্গাপুর)",
+        kind: "grid",
+      },
+    ],
+    points: [
+      {
+        id: "m7-malacca",
+        xPct: 47.0,
+        yPct: 70.5,
+        labelEn: "Strait of Malacca (~1.3°N, 103.8°E)",
+        labelBn: "মালাক্কা প্রণালি (~১.৩°উ, ১০৩.৮°পূ)",
+      },
+    ],
+    notesEn: [
+      "90°E drops straight from Bangladesh through Bay of Bengal & Andaman–Nicobar corridor.",
+      "Equator (0°) runs just south of Singapore & Strait of Malacca (~103.8°E); Tropic of Cancer crosses Bangladesh & Taiwan.",
+    ],
+    notesBn: [
+      "৯০° পূর্ব রেখা বাংলাদেশ থেকে সোজা বঙ্গোপসাগর ও আন্দামান–নিকোবর বরাবর নেমেছে।",
+      "বিষুবরেখা (০°) সিঙ্গাপুর ও মালাক্কা প্রণালির ঠিক দক্ষিণে; কর্কটক্রান্তি (২৩.৫° উ.) বাংলাদেশ ও তাইওয়ান দিয়ে গেছে।",
+    ],
+  },
+};
+
+const PHASE4_ROTATION: ReadonlyArray<{
+  mapCode: BaseMapCode;
+  overlayCode: OverlayCode | null;
+}> = [
+  { mapCode: "M1", overlayCode: "O1" },
+  { mapCode: "M2", overlayCode: null },
+  { mapCode: "M1", overlayCode: "O2" },
+  { mapCode: "M3", overlayCode: null },
+  { mapCode: "M1", overlayCode: "O3" },
+  { mapCode: "M4", overlayCode: null },
+  { mapCode: "M1", overlayCode: "O4" },
+  { mapCode: "M5", overlayCode: null },
+  { mapCode: "M6", overlayCode: "O5" },
+  { mapCode: "M5", overlayCode: "O6" },
+  { mapCode: "M7", overlayCode: "O5" },
+];
+
+/**
+ * Pure deterministic scheduler that decides today's exact Step 2 map (and Phase 4+ overlay)
+ * from the 300-day campaign day + Cepeda Revision Box state so the user never has to guess.
+ */
+export function computeScheduledDailyTarget(params: {
+  campaign: MapCampaignInfo;
+  baseCards: readonly MapCardDTO[];
+  overlayCards: readonly MapCardDTO[];
+  todayLogical: string;
+}): ScheduledDailyMapTarget {
+  const { campaign, baseCards, overlayCards, todayLogical } = params;
+  const day = campaign.campaignDay;
+
+  if (campaign.isPreCampaign) {
+    return {
+      mapCode: "M1",
+      overlayCode: null,
+      scheduleBadge: `PRE-START • ${campaign.daysUntilStart}D UNTIL DAY 1`,
+      reasonEn:
+        "Headstart schedule: master M1 Bangladesh Outline (5:7 skeleton + 92°E east) before Day 1 begins.",
+      reasonBn:
+        "শুরুর আগে প্রস্তুতি: মূল ক্যাম্পেইন শুরুর আগেই আজ অটো-নির্ধারিত M1 বাংলাদেশের খালি ম্যাপ প্র্যাকটিস করুন।",
+      nextScheduledEn: "Next scheduled map: M2 Maritime Boundary opens on Day 10.",
+      nextScheduledBn: "পরবর্তী শিডিউল: M2 সমুদ্রসীমা খুলবে Day 10-এ।",
+    };
+  }
+
+  // Phase 1 (Days 1–60): Sequential 9-day acquisition windows per base map M1–M7
+  if (day <= 60) {
+    let activeIdx = 0;
+    for (let i = 0; i < BASE_MAPS_7.length; i++) {
+      if (BASE_MAPS_7[i].introDay <= day) activeIdx = i;
+    }
+    const spec = BASE_MAPS_7[activeIdx];
+    const nextSpec = BASE_MAPS_7[activeIdx + 1] ?? null;
+    const windowEnd = nextSpec ? nextSpec.introDay - 1 : 60;
+    const dayInWindow = day - spec.introDay + 1;
+    const totalWindowDays = Math.max(1, windowEnd - spec.introDay + 1);
+
+    return {
+      mapCode: spec.code,
+      overlayCode: null,
+      scheduleBadge: `DAY ${day}/60 • AUTO SCHEDULE (${spec.code})`,
+      reasonEn: `Day ${dayInWindow} of ${totalWindowDays} on ${spec.code} (${spec.nameEn}) — automatically assigned by your 300-day plan.`,
+      reasonBn: `শিডিউল অনুযায়ী আজ ${spec.code} (${spec.nameBn})-এর ${dayInWindow}/${totalWindowDays} তম দিন — আপনার ম্যাপ বাছাই করতে হবে না।`,
+      nextScheduledEn: nextSpec
+        ? `Next up: ${nextSpec.code} (${nextSpec.nameEn}) opens automatically on Day ${nextSpec.introDay}.`
+        : "Next milestone: Phase 2 (Grid Exit & 75s speed) begins on Day 61.",
+      nextScheduledBn: nextSpec
+        ? `পরবর্তী ম্যাপ: Day ${nextSpec.introDay}-এ অটোমেটিক ${nextSpec.code} শুরু হবে।`
+        : "পরবর্তী ধাপ: Day 61 থেকে Phase 2 (গ্রিড ছাড়া ৭৫ সেকেন্ডে আঁকা) শুরু।",
+    };
+  }
+
+  // Phase 4 (Days 181–240): Roll out O1–O6 cleanly then rotate map+overlay pairs
+  if (day >= 181 && day <= 240) {
+    if (day <= 198) {
+      let ovIdx = 0;
+      for (let i = 0; i < MODULAR_OVERLAYS_6.length; i++) {
+        if (MODULAR_OVERLAYS_6[i].introDay <= day) ovIdx = i;
+      }
+      const ov = MODULAR_OVERLAYS_6[ovIdx];
+      const nextOv = MODULAR_OVERLAYS_6[ovIdx + 1] ?? null;
+      const baseCode = ov.compatibleBases[0] ?? "M1";
+      const dayInOv = day - ov.introDay + 1;
+
+      return {
+        mapCode: baseCode,
+        overlayCode: ov.code,
+        scheduleBadge: `DAY ${day}/240 • PHASE 4 OVERLAY (${baseCode}+${ov.code})`,
+        reasonEn: `Day ${dayInOv}/3 learning topic layer ${ov.code} (${ov.nameEn}) on ${baseCode}.`,
+        reasonBn: `Phase 4 অনুযায়ী আজ ${baseCode}-এর ওপর ${ov.code} (${ov.nameBn}) যোগ করে আঁকার ${dayInOv}/৩য় দিন।`,
+        nextScheduledEn: nextOv
+          ? `Next layer: ${nextOv.code} starts on Day ${nextOv.introDay}.`
+          : "All 6 topic layers unlocked on Day 199 — daily mixed rotation starts next!",
+        nextScheduledBn: nextOv
+          ? `পরবর্তী স্তর: Day ${nextOv.introDay}-এ ${nextOv.code} শুরু হবে।`
+          : "Day 199 থেকে ৬টি স্তরসহ মিশ্র রোটেশন শুরু হবে।",
+      };
+    }
+
+    const dueOverlay = overlayCards.find(
+      (c) => c.unlocked && c.nextDueLogDate <= todayLogical
+    );
+    if (dueOverlay) {
+      const ov = getOverlaySpec(dueOverlay.templateCode);
+      const baseCode = ov.compatibleBases[0] ?? "M1";
+      return {
+        mapCode: baseCode,
+        overlayCode: ov.code,
+        scheduleBadge: `DAY ${day}/240 • BOX ${dueOverlay.leitnerSlot} DUE (${baseCode}+${ov.code})`,
+        reasonEn: `${ov.code} (${ov.nameEn}) is due in Box ${dueOverlay.leitnerSlot} today — paired on ${baseCode}.`,
+        reasonBn: `রিভিশন বক্স ${dueOverlay.leitnerSlot}-এ আজ ${ov.code} বাকি আছে — ${baseCode}-এর সাথে প্র্যাকটিস করুন।`,
+        nextScheduledEn: "Phase 5 (28s Exam Prompt Mastery) begins on Day 241.",
+        nextScheduledBn: "Day 241 থেকে Phase 5 (২৮ সেকেন্ড পরীক্ষার হল প্রস্তুতি) শুরু।",
+      };
+    }
+
+    const slot = PHASE4_ROTATION[(day - 199) % PHASE4_ROTATION.length];
+    const spec = getBaseMapSpec(slot.mapCode);
+    return {
+      mapCode: slot.mapCode,
+      overlayCode: slot.overlayCode,
+      scheduleBadge: `DAY ${day}/240 • PHASE 4 ROTATION (${slot.mapCode}${
+        slot.overlayCode ? `+${slot.overlayCode}` : ""
+      })`,
+      reasonEn: `Daily rotation picked ${slot.mapCode} (${spec.nameEn})${
+        slot.overlayCode ? ` + ${slot.overlayCode}` : ""
+      } in a crisp 6×8 cm exam box.`,
+      reasonBn: `আজকের রোটেশনে ${slot.mapCode} (${spec.nameBn})${
+        slot.overlayCode ? ` + ${slot.overlayCode}` : ""
+      } নির্ধারিত হয়েছে।`,
+      nextScheduledEn: "Phase 5 (<=28s cold exam prompt drill) begins on Day 241.",
+      nextScheduledBn: "Day 241 থেকে <=২৮ সেকেন্ডে পরীক্ষার প্রশ্নভিত্তিক ড্রিল শুরু।",
+    };
+  }
+
+  // Phase 2 & 3 (Days 61–180): Prioritize earliest/most-due unlocked card, else rotate cleanly
+  if (day >= 61 && day <= 180) {
+    const unlockedPool = baseCards.filter((c) => c.unlocked);
+    const pool = unlockedPool.length > 0 ? unlockedPool : baseCards;
+    const duePool = pool
+      .filter((c) => c.nextDueLogDate <= todayLogical)
+      .sort((a, b) => {
+        if (a.leitnerSlot !== b.leitnerSlot) {
+          return a.leitnerSlot - b.leitnerSlot;
+        }
+        if (a.nextDueLogDate !== b.nextDueLogDate) {
+          return a.nextDueLogDate.localeCompare(b.nextDueLogDate);
+        }
+        return a.totalDraws - b.totalDraws;
+      });
+
+    if (duePool.length > 0) {
+      const picked = duePool[0];
+      const spec = getBaseMapSpec(picked.templateCode);
+      return {
+        mapCode: spec.code,
+        overlayCode: null,
+        scheduleBadge: `DAY ${day}/180 • REVISION BOX ${picked.leitnerSlot} DUE`,
+        reasonEn: `Auto-picked ${spec.code} (${spec.nameEn}) because it is due in Revision Box ${picked.leitnerSlot} today.`,
+        reasonBn: `আজ রিভিশন বক্স ${picked.leitnerSlot}-এ ${spec.code} (${spec.nameBn}) ডিউ থাকায় অটো-নির্বাচিত হয়েছে।`,
+        nextScheduledEn:
+          duePool.length > 1
+            ? `Also due next: ${duePool[1].templateCode} (Step 1 warm-up).`
+            : day <= 120
+            ? "Phase 3 (Direct ink 45s) begins on Day 121."
+            : "Phase 4 (Overlays O1–O6 & labels) begins on Day 181.",
+        nextScheduledBn:
+          duePool.length > 1
+            ? `এরপর বাকি: ${duePool[1].templateCode}।`
+            : day <= 120
+            ? "Day 121 থেকে সরাসরি কলমে ৪৫ সেকেন্ডের ধাপ শুরু।"
+            : "Day 181 থেকে O1–O6 ওভারলে ও লেবেল যোগ হবে।",
+      };
+    }
+
+    const rotatedCard = pool[(day - 61) % pool.length];
+    const spec = getBaseMapSpec(rotatedCard?.templateCode ?? "M1");
+    return {
+      mapCode: spec.code,
+      overlayCode: null,
+      scheduleBadge: `DAY ${day}/180 • DAILY ROTATION (${spec.code})`,
+      reasonEn: `All boxes caught up! Auto-rotating today to ${spec.code} (${spec.nameEn}) for speed building.`,
+      reasonBn: `সব বক্স আপ-টু-ডেট! গতি বাড়াতে আজ রোটেশনে ${spec.code} (${spec.nameBn}) দেওয়া হয়েছে।`,
+      nextScheduledEn:
+        day <= 120
+          ? "Phase 3 (Direct ink <=45s) begins on Day 121."
+          : "Phase 4 (O1–O6 + 5–7 labels) begins on Day 181.",
+      nextScheduledBn:
+        day <= 120
+          ? "Day 121 থেকে সরাসরি কলমে ৪৫ সেকেন্ডে প্র্যাকটিস শুরু।"
+          : "Day 181 থেকে O1–O6 লেয়ার ও লেবেল শুরু।",
+    };
+  }
+
+  // Phase 5 (Days 241–300): Target slowest map (>28s or missing) or rotate M1–M7
+  const unlockedPool = baseCards.filter((c) => c.unlocked);
+  const pool = unlockedPool.length > 0 ? unlockedPool : baseCards;
+  const slowest = [...pool]
+    .filter((c) => c.bestTimeSecs === null || c.bestTimeSecs > 28)
+    .sort((a, b) => (b.bestTimeSecs ?? 999) - (a.bestTimeSecs ?? 999))[0];
+
+  const chosenCode = (slowest?.templateCode ??
+    pool[(day - 241) % pool.length]?.templateCode ??
+    "M1") as BaseMapCode;
+  const spec = getBaseMapSpec(chosenCode);
+  const defaultOv: OverlayCode | null =
+    day % 2 === 0
+      ? MODULAR_OVERLAYS_6.find((o) => o.compatibleBases.includes(chosenCode))
+          ?.code ?? null
+      : null;
+
+  return {
+    mapCode: chosenCode,
+    overlayCode: defaultOv,
+    scheduleBadge: `DAY ${day}/300 • PHASE 5 SUB-28S TARGET`,
+    reasonEn:
+      slowest && slowest.bestTimeSecs !== null
+        ? `Auto-targeting ${chosenCode} (${spec.nameEn}) — current best is ${slowest.bestTimeSecs}s vs 28s exam goal.`
+        : `Phase 5 cold exam mastery: ${chosenCode} (${spec.nameEn})${
+            defaultOv ? ` + ${defaultOv}` : ""
+          } in <=28s.`,
+    reasonBn:
+      slowest && slowest.bestTimeSecs !== null
+        ? `পরীক্ষার ২৮ সেকেন্ড লক্ষ্য ছুঁতে আজ দুর্বলতম ${chosenCode} (সেরা ${slowest.bestTimeSecs}s) অটো-নির্ধারিত হয়েছে।`
+        : `Phase 5 লক্ষ্য: ২৮ সেকেন্ডের মধ্যে ${chosenCode} (${spec.nameBn})${
+            defaultOv ? ` + ${defaultOv}` : ""
+          } সম্পন্ন করুন।`,
+    nextScheduledEn: "Use Exam Prompt Sim (top button) for 3-sec cold question drills.",
+    nextScheduledBn: "উপরের Exam Prompt Sim বাটনে প্রশ্ন দেখে ৩ সেকেন্ডে ম্যাপ বাছা অনুশীলন করুন।",
+  };
 }

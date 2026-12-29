@@ -264,10 +264,47 @@ export interface MapStatsDTO {
   activeDaysCount: number;
 }
 
+export interface MapGeoLine {
+  id: string;
+  axis: "lat" | "lon";
+  posPct: number;
+  labelEn: string;
+  labelBn: string;
+  kind: "grid" | "tropic" | "equator" | "meridian";
+}
+
+export interface MapGeoPoint {
+  id: string;
+  xPct: number;
+  yPct: number;
+  labelEn: string;
+  labelBn: string;
+}
+
+export interface MapGeoGuideSpec {
+  extentLatEn: string;
+  extentLonEn: string;
+  lines: readonly MapGeoLine[];
+  points: readonly MapGeoPoint[];
+  notesEn: readonly string[];
+  notesBn: readonly string[];
+}
+
+export interface ScheduledDailyMapTarget {
+  mapCode: BaseMapCode;
+  overlayCode: OverlayCode | null;
+  reasonEn: string;
+  reasonBn: string;
+  scheduleBadge: string;
+  nextScheduledEn: string | null;
+  nextScheduledBn: string | null;
+}
+
 export interface MapWorkspacePayload {
   todayLogical: string;
   campaignStartDate: string;
   campaign: MapCampaignInfo;
+  scheduledTarget: ScheduledDailyMapTarget;
   userProgress: MapUserProgressDTO;
   dailyLog: MapDailyLogDTO;
   baseCards: MapCardDTO[];

@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
+  Calendar,
   Check,
   CheckCircle2,
   Clock,
@@ -14,6 +15,7 @@ import {
   Plus,
   RotateCcw,
   Shuffle,
+  SlidersHorizontal,
   Sparkles,
   Timer,
 } from "lucide-react";
@@ -46,12 +48,14 @@ import {
   type MapUserProgressDTO,
   type OverlayCode,
   type ParsedNeonMapAudit,
+  type ScheduledDailyMapTarget,
 } from "@/lib/bcs/maps-types";
 import { MapReferenceViewer } from "./MapReferenceViewer";
 
 interface DailyMapCockpitProps {
   todayLogical: string;
   campaign: MapCampaignInfo;
+  scheduledTarget: ScheduledDailyMapTarget;
   userProgress: MapUserProgressDTO;
   dailyLog: MapDailyLogDTO;
   baseCards: MapCardDTO[];
@@ -62,6 +66,55 @@ interface DailyMapCockpitProps {
   onRefresh: () => Promise<void>;
 }
 
+interface StepPointItem {
+  en: string;
+  bn: string;
+}
+
+function StepPointList({
+  title,
+  items,
+  variant = "amber",
+}: {
+  title?: string;
+  items: readonly StepPointItem[];
+  variant?: "amber" | "blue";
+}) {
+  const wrapCls =
+    variant === "blue"
+      ? "bg-white/80 border border-[#93C5FD]"
+      : "bg-[#FFFDF0] border border-[#111111]";
+  const badgeCls =
+    variant === "blue"
+      ? "bg-[#2563EB] text-white"
+      : "bg-[#111111] text-[#4ADE80]";
+
+  return (
+    <div className={`p-3 text-xs font-bangla space-y-2 ${wrapCls}`}>
+      {title && (
+        <div className="font-mono text-[10px] font-extrabold uppercase tracking-wide text-[#111111] border-b border-[#E4E4DF] pb-1">
+          {title}
+        </div>
+      )}
+      <ol className="space-y-1.5">
+        {items.map((item, idx) => (
+          <li key={idx} className="flex items-start gap-2">
+            <span
+              className={`inline-flex items-center justify-center w-4 h-4 shrink-0 font-mono text-[10px] font-extrabold mt-0.5 ${badgeCls}`}
+            >
+              {idx + 1}
+            </span>
+            <div className="leading-snug">
+              <div className="font-semibold text-[#111111]">{item.en}</div>
+              <div className="text-[#52525B]">{item.bn}</div>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
 function formatClock(secs: number): string {
   const s = Math.max(0, Math.floor(secs));
   return `${String(Math.floor(s / 60)).padStart(2, "0")}:${String(s % 60).padStart(2, "0")}`;
@@ -69,6 +122,7 @@ function formatClock(secs: number): string {
 
 export function DailyMapCockpit({
   todayLogical,
+  scheduledTarget,
   userProgress,
   dailyLog,
   baseCards,
@@ -119,6 +173,7 @@ export function DailyMapCockpit({
   }, [swRunning]);
 
   const [showReferenceMap, setShowReferenceMap] = useState(false);
+  const [showManualPicker, setShowManualPicker] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [busyCardCode, setBusyCardCode] = useState<string | null>(null);
   const [savingAttempt, setSavingAttempt] = useState(false);
@@ -785,16 +840,36 @@ export function DailyMapCockpit({
           </div>
         </div>
 
-        <p className="text-[11px] text-[#52525B] font-bangla border-t border-[#E4E4DF] pt-2">
-          ⏱️ <strong>Left Timer (15:00):</strong> Counts down your full 15-min
-          daily session (click when you sit down).{" "}
-          <strong>Right Stopwatch (Time 1 Map):</strong> Times one single sketch
-          and auto-fills the seconds when you click Save Draw.{" "}
-          <span className="text-[#111111]">
-            (বামের ঘড়ি = পুরো ১৫ মিনিট; ডানের ঘড়ি = ১টি ম্যাপ আঁকতে কত সেকেন্ড
-            লাগল তা মাপার জন্য)।
-          </span>
-        </p>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px] font-bangla border-t border-[#E4E4DF] pt-2.5">
+          <div className="flex items-start gap-2">
+            <span className="inline-flex items-center justify-center w-4 h-4 shrink-0 bg-[#111111] text-white font-mono text-[10px] font-extrabold mt-0.5">
+              1
+            </span>
+            <div>
+              <span className="font-semibold text-[#111111]">
+                Left Clock (15:00 Daily Session):
+              </span>{" "}
+              Press Start when you begin today&apos;s full 15-min practice.{" "}
+              <span className="block text-[#52525B]">
+                বামের ঘড়ি: আজকের পুরো ১৫ মিনিটের প্র্যাকটিস হিসাব রাখার জন্য।
+              </span>
+            </div>
+          </div>
+          <div className="flex items-start gap-2">
+            <span className="inline-flex items-center justify-center w-4 h-4 shrink-0 bg-[#16A34A] text-white font-mono text-[10px] font-extrabold mt-0.5">
+              2
+            </span>
+            <div>
+              <span className="font-semibold text-[#111111]">
+                Right Stopwatch (Time 1 Map):
+              </span>{" "}
+              Times one sketch and auto-fills seconds in Save Draw.{" "}
+              <span className="block text-[#52525B]">
+                ডানের ঘড়ি: ১টি ম্যাপ আঁকতে ঠিক কত সেকেন্ড লাগল তা মাপার জন্য।
+              </span>
+            </div>
+          </div>
+        </div>
       </section>
 
       {/* STEP 1 (MIN 0:00–2:00) — COLD WARM-UP */}
@@ -834,28 +909,33 @@ export function DailyMapCockpit({
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="p-3 bg-[#FFFDF0] border border-[#111111] text-xs font-bangla space-y-1">
-              <div>
-                <strong>What to do here (এখানে কী করবেন):</strong> ① Take blank
-                paper &amp; draw the map below <strong>from memory</strong>{" "}
-                before looking at Tab 02 · ② Check your sketch once · ③ Click{" "}
-                <strong>Pass</strong> if clean &amp; within{" "}
-                <strong>{activePhase.targetSpeedSecs}s</strong>, or{" "}
-                <strong>Miss</strong> if crooked/slow.{" "}
-                <span className="text-[#52525B]">
-                  (১. না দেখে সাদা কাগজে আঁকুন → ২. একবার যাচাই করুন → ৩. সুন্দর ও{" "}
-                  {activePhase.targetSpeedSecs} সেকেন্ডের ভেতর হলে Pass, নয়তো
-                  Miss চাপুন)।
-                </span>
-              </div>
-              <div className="text-[#15803D] font-bold">
-                💡 First day or never learned M1 yet? Just try 1 quick sketch (or
-                tick Step 1 Done and start learning strokes in Step 2 below)!{" "}
-                <span className="font-normal text-[#52525B]">
-                  (আজ প্রথম দিন হলে ভয় পাবেন না — একবার চেষ্টা করেই নিচে Step
-                  2-তে স্ট্রোক দেখে শেখা শুরু করুন!)
-                </span>
-              </div>
+            <StepPointList
+              title="HOW TO DO STEP 1 (যেভাবে Step 1 করবেন)"
+              items={[
+                {
+                  en: "Take blank white paper & draw each due card below strictly from memory (do NOT look at Tab 02 first).",
+                  bn: "সাদা কাগজে নিচের ম্যাপগুলো না দেখেই স্মৃতি থেকে আঁকুন (আগে Tab 02 দেখবেন না)।",
+                },
+                {
+                  en: "Quickly compare once with your Clear Check Sheet after lifting your pen.",
+                  bn: "আঁকা শেষ করে একবার আপনার স্বচ্ছ যাচাই শিট দিয়ে মিলিয়ে নিন।",
+                },
+                {
+                  en: `Clean & within ${activePhase.targetSpeedSecs}s -> click Pass (moves up a box). Slow or bent -> click Miss (returns to Box 1).`,
+                  bn: `${activePhase.targetSpeedSecs} সেকেন্ডের ভেতর সুন্দর হলে Pass, নইলে Miss চাপুন।`,
+                },
+              ]}
+            />
+            <div className="p-2.5 bg-[#ECFDF3] border border-[#16A34A] text-xs font-bangla">
+              <strong className="text-[#15803D]">
+                First day / brand new to M1?
+              </strong>{" "}
+              Just try 1 quick sketch (or tick <em>Step 1 Done</em> and jump to
+              Step 2 below).{" "}
+              <span className="text-[#52525B]">
+                (আজ প্রথম দিন হলে ভয় পাবেন না — একবার চেষ্টা করেই নিচে Step 2-তে
+                স্ট্রোক দেখে শেখা শুরু করুন!)
+              </span>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
@@ -953,73 +1033,168 @@ export function DailyMapCockpit({
           </label>
         </div>
 
-        {/* Clear Step 2 Instructions (EN + বাংলা) */}
-        <div className="p-3 bg-[#FFFDF0] border border-[#111111] text-xs font-bangla space-y-1">
-          <div>
-            <strong>How to practice Step 2 (যেভাবে প্র্যাকটিস করবেন):</strong> ①
-            Pick today&apos;s map (start with <strong>M1</strong> on Week 1) · ②
-            Follow <strong>Strokes 1–4</strong> on white paper using{" "}
-            <strong>Time 1 Map</strong> above · ③ Follow the blue/amber{" "}
-            <strong>Clear Check Sheet</strong> rule below · ④ Repeat hard bends
-            5×, then click <strong>Save Draw</strong>!{" "}
-            <span className="text-[#52525B]">
-              (১. আজকের ম্যাপ বেছে নিন → ২. ওপরের ১-ম্যাপ স্টপওয়াচ চালিয়ে নিচের
-              ৪টি ধাপ দেখে কাগজে আঁকুন → ৩. নিচের নীল নির্দেশনা অনুযায়ী স্বচ্ছ
-              শিট মেলান → ৪. আঁকা শেষে Save Draw চাপুন)।
-            </span>
-          </div>
-        </div>
+        {/* Clear Step 2 Points (EN + বাংলা) */}
+        <StepPointList
+          title="STEP 2 CHECKLIST — FOLLOW IN ORDER (ক্রমানুসারে করুন)"
+          items={[
+            {
+              en: `Today's target (${scheduledTarget.mapCode}${
+                scheduledTarget.overlayCode
+                  ? ` + ${scheduledTarget.overlayCode}`
+                  : ""
+              }) is auto-selected by your schedule — no need to pick a map yourself.`,
+              bn: `আপনার ৩০০ দিনের রুটিন অনুযায়ী আজকের ম্যাপ (${scheduledTarget.mapCode}) অটো-নির্বাচিত হয়েছে — নিজে বাছতে হবে না।`,
+            },
+            {
+              en: "Click Time 1 Map above, then draw Strokes 1–4 cleanly on blank white paper.",
+              bn: "ওপরের Time 1 Map স্টপওয়াচ চালু করে নিচের স্ট্রোক ১–৪ অনুসরণ করে সাদা কাগজে আঁকুন।",
+            },
+            {
+              en: "Follow the Clear Check Sheet rule bar below to know whether to check this turn or self-check first.",
+              bn: "নিচের নীল/হলুদ নির্দেশনা অনুযায়ী এবার স্বচ্ছ শিট মেলাবেন নাকি নিজে ৫ সেকেন্ড যাচাই করবেন তা দেখুন।",
+            },
+            {
+              en: "Repeat any tricky bend 5 times cleanly, then click Save Draw to log your seconds.",
+              bn: "কঠিন বাঁকটি আলাদাভাবে ৫ বার অনুশীলন করে নিচে Save Draw বাটনে সেভ করুন।",
+            },
+          ]}
+        />
 
-        {/* 7-Map Quick Pill Selector + Extra Topic Layer */}
-        <div className="space-y-2">
-          <div className="text-[10px] font-mono font-bold text-[#52525B]">
-            1. PICK TODAY&apos;S MAP (7 CORE MAPS FROM map/ FOLDER):
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {BASE_MAPS_7.map((m) => (
+        {/* Dynamic Auto-Scheduled Target Card + Optional Override Drawer */}
+        <div className="p-3.5 bg-[#ECFDF3] border-2 border-[#111111] space-y-2.5 text-xs font-bangla">
+          <div className="flex flex-wrap items-start justify-between gap-2">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 bg-[#111111] text-[#4ADE80] font-mono text-[10px] font-bold">
+                  <Calendar className="w-3 h-3" />
+                  AUTO-SCHEDULED TODAY
+                </span>
+                <span className="px-2 py-0.5 bg-white border border-[#111111] font-mono text-[10px] font-bold text-[#111111]">
+                  {scheduledTarget.scheduleBadge}
+                </span>
+                {(dailyLog.targetMapCode !== scheduledTarget.mapCode ||
+                  dailyLog.targetOverlayCode !==
+                    scheduledTarget.overlayCode) && (
+                  <span className="px-2 py-0.5 bg-[#FACC15] border border-[#111111] font-mono text-[10px] font-bold text-[#111111]">
+                    MANUAL OVERRIDE: {dailyLog.targetMapCode}
+                    {dailyLog.targetOverlayCode
+                      ? `+${dailyLog.targetOverlayCode}`
+                      : ""}
+                  </span>
+                )}
+              </div>
+
+              <div className="text-sm sm:text-base font-extrabold text-[#111111]">
+                {targetSpec.code}: {targetSpec.nameEn}
+                {targetOverlaySpec ? ` + ${targetOverlaySpec.code}` : ""}
+                <span className="block text-xs font-semibold text-[#15803D]">
+                  {targetSpec.nameBn}
+                  {targetOverlaySpec ? ` + ${targetOverlaySpec.nameBn}` : ""}
+                </span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+              {(dailyLog.targetMapCode !== scheduledTarget.mapCode ||
+                dailyLog.targetOverlayCode !==
+                  scheduledTarget.overlayCode) && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    onPatchDailyLog({
+                      targetMapCode: scheduledTarget.mapCode,
+                      targetOverlayCode: scheduledTarget.overlayCode,
+                    })
+                  }
+                  className="btn-emerald-flat px-2.5 py-1 text-[11px]"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  <span>Reset to Auto ({scheduledTarget.mapCode})</span>
+                </button>
+              )}
+
               <button
-                key={m.code}
                 type="button"
-                onClick={() => onPatchDailyLog({ targetMapCode: m.code })}
-                className={`px-3 py-1.5 text-xs font-bold border-2 cursor-pointer transition-colors ${
-                  dailyLog.targetMapCode === m.code
-                    ? "bg-[#111111] text-[#4ADE80] border-[#111111]"
-                    : "bg-white text-[#111111] border-[#111111] hover:bg-[#ECFDF3]"
-                }`}
+                onClick={() => setShowManualPicker((v) => !v)}
+                className="btn-outline-ink px-2.5 py-1 text-[11px] bg-white"
               >
-                <span className="font-mono">{m.code}</span>{" "}
-                <span className="font-bangla font-semibold">
-                  {isEn
-                    ? m.nameEn.split("(")[0].trim()
-                    : m.nameBn.split("(")[0].trim()}
+                <SlidersHorizontal className="w-3 h-3" />
+                <span>
+                  {showManualPicker ? "Hide Switcher" : "Switch Map (Optional)"}
                 </span>
               </button>
-            ))}
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-1">
-            <span className="text-[10px] font-mono font-bold text-[#52525B]">
-              OPTIONAL EXTRA TOPIC LAYER (MONTHS 7+ ONLY — KEEP &quot;NONE&quot; FOR NOW):
-            </span>
-            <select
-              aria-label="Optional extra topic layer (Months 7+)"
-              value={dailyLog.targetOverlayCode ?? ""}
-              onChange={(e) =>
-                onPatchDailyLog({
-                  targetOverlayCode: (e.target.value ||
-                    null) as OverlayCode | null,
-                })
-              }
-              className="px-2.5 py-1 text-xs font-mono font-bold border-2 border-[#111111] bg-[#FFFDF0]"
-            >
-              <option value="">None — Base Map Only (Months 1–6 Default)</option>
-              {MODULAR_OVERLAYS_6.map((o) => (
-                <option key={o.code} value={o.code}>
-                  + {o.code}: {o.nameEn}
-                </option>
-              ))}
-            </select>
-          </div>
+          <ul className="space-y-1 text-[#111111] border-t border-[#16A34A]/30 pt-2">
+            <li>
+              <strong>• Why today?</strong> {scheduledTarget.reasonEn}{" "}
+              <span className="text-[#52525B]">({scheduledTarget.reasonBn})</span>
+            </li>
+            {scheduledTarget.nextScheduledEn && (
+              <li className="text-[#52525B]">
+                <strong>• Next on schedule:</strong>{" "}
+                {scheduledTarget.nextScheduledEn}{" "}
+                {scheduledTarget.nextScheduledBn && (
+                  <span>({scheduledTarget.nextScheduledBn})</span>
+                )}
+              </li>
+            )}
+          </ul>
+
+          {showManualPicker && (
+            <div className="pt-2.5 border-t border-[#111111] space-y-2">
+              <div className="text-[10px] font-mono font-bold text-[#52525B]">
+                OPTIONAL MANUAL OVERRIDE (ONLY IF YOU WANT A DIFFERENT MAP TODAY):
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {BASE_MAPS_7.map((m) => (
+                  <button
+                    key={m.code}
+                    type="button"
+                    onClick={() => onPatchDailyLog({ targetMapCode: m.code })}
+                    className={`px-2.5 py-1 text-xs font-bold border-2 cursor-pointer transition-colors ${
+                      dailyLog.targetMapCode === m.code
+                        ? "bg-[#111111] text-[#4ADE80] border-[#111111]"
+                        : "bg-white text-[#111111] border-[#111111] hover:bg-[#FFFDF0]"
+                    }`}
+                  >
+                    <span className="font-mono">{m.code}</span>{" "}
+                    <span className="font-bangla font-semibold">
+                      {isEn
+                        ? m.nameEn.split("(")[0].trim()
+                        : m.nameBn.split("(")[0].trim()}
+                    </span>
+                  </button>
+                ))}
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                <span className="text-[10px] font-mono font-bold text-[#52525B]">
+                  EXTRA TOPIC LAYER (MONTHS 7+):
+                </span>
+                <select
+                  aria-label="Optional extra topic layer (Months 7+)"
+                  value={dailyLog.targetOverlayCode ?? ""}
+                  onChange={(e) =>
+                    onPatchDailyLog({
+                      targetOverlayCode: (e.target.value ||
+                        null) as OverlayCode | null,
+                    })
+                  }
+                  className="px-2.5 py-1 text-xs font-mono font-bold border-2 border-[#111111] bg-white"
+                >
+                  <option value="">
+                    None — Base Map Only (Months 1–6 Default)
+                  </option>
+                  {MODULAR_OVERLAYS_6.map((o) => (
+                    <option key={o.code} value={o.code}>
+                      + {o.code}: {o.nameEn}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
         </div>
 
         {/* 1-Line Phase Rule + Live Clear Check Sheet Indicator */}
@@ -1082,6 +1257,7 @@ export function DailyMapCockpit({
 
         {showReferenceMap && (
           <MapReferenceViewer
+            key={dailyLog.targetMapCode}
             mapCode={dailyLog.targetMapCode}
             overlayCode={dailyLog.targetOverlayCode}
             labelLanguage={userProgress.preferredLabelLanguage}
@@ -1223,29 +1399,30 @@ export function DailyMapCockpit({
           </div>
         </div>
 
-        <div className="p-3 bg-[#FFFDF0] border border-[#111111] text-xs font-bangla space-y-1">
-          <div>
-            <strong>Why 3 rounds without an eraser?</strong> In the exam hall
-            you only get one fast try per question. Draw Round 1 → click{" "}
-            <strong>Log Round 1</strong>, then Round 2, then Round 3!{" "}
-            <span className="text-[#52525B]">
-              (পরীক্ষার হলে মোছার সময় পাবেন না — তাই কলম দিয়ে পরপর ৩ বার দ্রুত
-              আঁকুন ও প্রতিটি রাউন্ড লগ করুন)।
+        <StepPointList
+          title="WHY 3 NO-ERASER ROUNDS? (রাবার ছাড়া ৩ রাউন্ড কেন)"
+          items={[
+            {
+              en: "In the exam hall you only get 1 fast pen stroke — ban pencils & erasers here.",
+              bn: "পরীক্ষার হলে মোছার সময় পাবেন না — তাই সরাসরি বলপেন দিয়ে আঁকুন।",
+            },
+            {
+              en: "Start Time 1 Map, sketch Round 1 -> click Log Round 1 (repeat for Round 2 & 3).",
+              bn: "প্রতিটি রাউন্ড এঁকেই নিচের Log Round 1 / 2 / 3 বাটনে সেভ করুন।",
+            },
+          ]}
+        />
+        {unlockedBaseCodes.length < 3 && (
+          <div className="p-2.5 bg-[#FFFBEB] border border-[#D97706] text-xs font-bangla text-[#92400E] font-semibold">
+            ℹ️ Active maps so far: {unlockedBaseCodes.join(", ")} (
+            {unlockedBaseCodes.length}/7) — rounds repeat your active map(s)
+            without throwing locked maps at you.{" "}
+            <span className="font-normal text-[#52525B]">
+              (এখন {unlockedBaseCodes.length}টি ম্যাপ চালু আছে, তাই লক করা
+              ম্যাপ না দিয়ে চালু ম্যাপই বারবার দেওয়া হয়েছে)।
             </span>
           </div>
-          {unlockedBaseCodes.length < 3 && (
-            <div className="text-[#92400E] font-semibold">
-              ℹ️ You currently have {unlockedBaseCodes.length} map(s) active (
-              {unlockedBaseCodes.join(", ")}), so rounds repeat your active
-              map(s) without throwing locked maps at you!{" "}
-              <span className="font-normal text-[#52525B]">
-                (আপনার এখন {unlockedBaseCodes.length}টি ম্যাপ চালু আছে, তাই
-                অজানা লক করা ম্যাপ না দিয়ে চালু ম্যাপই বারবার প্র্যাকটিস করতে দেওয়া
-                হয়েছে)।
-              </span>
-            </div>
-          )}
-        </div>
+        )}
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           {gauntletList.map((code, idx) => {
@@ -1322,24 +1499,27 @@ export function DailyMapCockpit({
         <div className="p-4 bg-[#EFF6FF] border-2 border-[#2563EB] space-y-3 text-xs font-bangla">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="font-mono text-[10px] font-extrabold text-[#1D4ED8] uppercase inline-flex items-center gap-1">
+              <div className="font-mono text-[10px] font-extrabold text-[#1D4ED8] uppercase inline-flex items-center gap-1 mb-2">
                 <Sparkles className="w-3.5 h-3.5" />
                 🤖 GEMINI NEON PRO PHOTO CHECK (COPY → PHOTO → PASTE BACK)
-              </span>
-              <p className="text-[#111111] mt-1 leading-snug">
-                <strong>Easy 3 Steps:</strong> ① Take a photo of your sketch &amp;
-                click <code>Copy /bcs-map-photo-auditor</code> → ② Upload photo
-                + paste in <strong>Gemini Neon Pro</strong> → ③ Paste Neon
-                Pro&apos;s reply (with <code>---AL-MUFLIH-MAP-AUDIT---</code>)
-                below &amp; click <strong>Save Score &amp; Shift Box ✓</strong>!
-              </p>
-              <p className="text-[#52525B] mt-0.5 leading-snug">
-                <strong>সহজ ৩ ধাপ:</strong> ① আপনার আঁকা ম্যাপের ছবি তুলুন ও{" "}
-                <code>Copy /bcs-map-photo-auditor</code> চাপুন → ②{" "}
-                <strong>Gemini Neon Pro</strong>-তে ছবি আপলোড করে পেস্ট করুন →
-                ③ Neon Pro-এর উত্তর (<code>---AL-MUFLIH-MAP-AUDIT---</code> সহ)
-                নিচে পেস্ট করে <strong>Save Score</strong> চাপুন!
-              </p>
+              </div>
+              <StepPointList
+                variant="blue"
+                items={[
+                  {
+                    en: "Take a photo of your pen sketch & click Copy /bcs-map-photo-auditor.",
+                    bn: "আপনার আঁকা ম্যাপের ছবি তুলুন এবং Copy /bcs-map-photo-auditor চাপুন।",
+                  },
+                  {
+                    en: "Upload the photo + paste the prompt into Gemini Neon Pro.",
+                    bn: "Gemini Neon Pro-তে ছবিটি আপলোড করে কপি করা প্রম্পটটি পেস্ট করুন।",
+                  },
+                  {
+                    en: "Paste Neon Pro's reply (with ---AL-MUFLIH-MAP-AUDIT---) below & click Save Score.",
+                    bn: "Neon Pro-এর উত্তর নিচের বক্সে পেস্ট করে Save Score & Shift Box চাপুন।",
+                  },
+                ]}
+              />
             </div>
 
             <button

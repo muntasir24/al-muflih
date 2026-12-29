@@ -5,14 +5,17 @@ import {
   BANGLADESH_12_ANCHORS,
   BASE_MAPS_7,
   CADRE_6_MAP_AUDIT,
+  MAP_GEO_GUIDES,
   MAP_PHASES,
   MERIDIAN_92E_X_PCT,
   MODULAR_OVERLAYS_6,
   computeMapCampaignState,
   computeNextCepedaState,
+  computeScheduledDailyTarget,
   pickInterleavedGauntlet,
   shouldCheckKrOverlay,
 } from "./maps-catalog";
+import type { MapCardDTO, MapTemplateCode } from "./maps-types";
 import { normalizeBaseMapCode, parseNeonMapAuditPaste } from "./maps-parser";
 import { MAP_NEON_SKILLS } from "./maps-prompts";
 
@@ -183,6 +186,152 @@ function runMapsTests() {
     assert.equal(parsedMarker.data.totalScore12, 11);
     assert.equal(parsedMarker.data.recommendedAction, "advance");
   }
+
+  // 10. Geographic Latitude/Longitude & Tropic of Cancer guides for all 7 maps
+  for (const m of BASE_MAPS_7) {
+    const geo = MAP_GEO_GUIDES[m.code];
+    assert.ok(geo.extentLatEn.length > 0, `Missing lat extent for ${m.code}`);
+    assert.ok(geo.extentLonEn.length > 0, `Missing lon extent for ${m.code}`);
+    assert.ok(geo.lines.length >= 2, `Missing geo lines for ${m.code}`);
+    for (const ln of geo.lines) {
+      assert.ok(
+        ln.posPct >= 0 && ln.posPct <= 100,
+        `Out-of-bounds line posPct for ${m.code}:${ln.id}`
+      );
+    }
+  }
+  assert.ok(
+    MAP_GEO_GUIDES.M1.lines.some((l) => l.kind === "tropic"),
+    "M1 must mark Tropic of Cancer (23.5°N)"
+  );
+  assert.ok(
+    MAP_GEO_GUIDES.M5.lines.some((l) => l.kind === "equator") &&
+      MAP_GEO_GUIDES.M5.lines.some((l) => l.kind === "tropic"),
+    "M5 World Map must include Equator and Tropics"
+  );
+
+  // 11. Dynamic Daily Target Auto-Scheduler
+  const makeCard = (
+    templateCode: MapTemplateCode,
+    opts?: Partial<MapCardDTO>
+  ): MapCardDTO => ({
+    id: `c-${templateCode}`,
+    templateCode,
+    templateKind: templateCode.startsWith("O") ? "overlay" : "base",
+    unlocked: true,
+    unlockedLogDate: "2027-01-01",
+    acquisitionDaysDone: 0,
+    leitnerSlot: 2,
+    nextDueLogDate: "2027-12-31",
+    totalDraws: 4,
+    passedDraws: 4,
+    bestTimeSecs: 26,
+    lastTimeSecs: 26,
+    lastPracticedDate: "2027-01-01",
+    overlayReady: false,
+    lastDriftNote: null,
+    ...opts,
+  });
+
+  const sampleBases = BASE_MAPS_7.map((m) => makeCard(m.code));
+  const sampleOverlays = MODULAR_OVERLAYS_6.map((o) => makeCard(o.code));
+
+  // Pre-campaign -> M1 headstart
+  assert.equal(
+    computeScheduledDailyTarget({
+      campaign: preState,
+      baseCards: sampleBases,
+      overlayCards: sampleOverlays,
+      todayLogical: "2026-12-29",
+    }).mapCode,
+    "M1"
+  );
+
+  // Phase 1 progression: Day 1=M1, Day 10=M2, Day 19=M3, Day 37=M5, Day 55=M7
+  const phase1Checks: Array<[number, string]> = [
+    [1, "M1"],
+    [10, "M2"],
+    [19, "M3"],
+    [37, "M5"],
+    [55, "M7"],
+  ];
+  for (const [d, expected] of phase1Checks) {
+    const res = computeScheduledDailyTarget({
+      campaign: {
+        isPreCampaign: false,
+        daysUntilStart: 0,
+        campaignDay: d,
+        phase: MAP_PHASES[0],
+      },
+      baseCards: sampleBases,
+      overlayCards: sampleOverlays,
+      todayLogical: "2027-01-10",
+    });
+    assert.equal(res.mapCode, expected, `Phase 1 Day ${d} expected ${expected}`);
+    assert.equal(res.overlayCode, null);
+  }
+
+  // Phase 2 prioritizes due Box 1 card (M3)
+  const phase2Bases = sampleBases.map((c) =>
+    c.templateCode === "M3"
+      ? { ...c, leitnerSlot: 1, nextDueLogDate: "2027-03-01" }
+      : c
+  );
+  const phase2Target = computeScheduledDailyTarget({
+    campaign: {
+      isPreCampaign: false,
+      daysUntilStart: 0,
+      campaignDay: 65,
+      phase: MAP_PHASES[1],
+    },
+    baseCards: phase2Bases,
+    overlayCards: sampleOverlays,
+    todayLogical: "2027-03-06",
+  });
+  assert.equal(phase2Target.mapCode, "M3");
+
+  // Phase 4 Day 181 -> M1+O1, Day 193 -> M5+O5 (compatibleBases[0])
+  const day181 = computeScheduledDailyTarget({
+    campaign: {
+      isPreCampaign: false,
+      daysUntilStart: 0,
+      campaignDay: 181,
+      phase: MAP_PHASES[3],
+    },
+    baseCards: sampleBases,
+    overlayCards: sampleOverlays,
+    todayLogical: "2027-06-30",
+  });
+  assert.equal(day181.mapCode, "M1");
+  assert.equal(day181.overlayCode, "O1");
+
+  const day193 = computeScheduledDailyTarget({
+    campaign: {
+      isPreCampaign: false,
+      daysUntilStart: 0,
+      campaignDay: 193,
+      phase: MAP_PHASES[3],
+    },
+    baseCards: sampleBases,
+    overlayCards: sampleOverlays,
+    todayLogical: "2027-07-12",
+  });
+  assert.equal(day193.mapCode, "M5");
+  assert.equal(day193.overlayCode, "O5");
+
+  // Phase 5 targets slowest map (>28s)
+  const phase5Bases = sampleBases.map((c) =>
+    c.templateCode === "M4" ? { ...c, bestTimeSecs: 45 } : c
+  );
+  assert.equal(
+    computeScheduledDailyTarget({
+      campaign: day250,
+      baseCards: phase5Bases,
+      overlayCards: sampleOverlays,
+      todayLogical: "2027-09-07",
+    }).mapCode,
+    "M4"
+  );
 
   console.log("✓ All 53rd BCS Rapid Map Mastery unit tests passed!");
 }

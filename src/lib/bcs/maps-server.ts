@@ -13,6 +13,7 @@ import {
   CADRE_6_MAP_AUDIT,
   MODULAR_OVERLAYS_6,
   computeMapCampaignState,
+  computeScheduledDailyTarget,
 } from "./maps-catalog";
 import { normalizeBaseMapCode, normalizeOverlayCode } from "./maps-parser";
 import type {
@@ -28,6 +29,7 @@ import type {
   MapTemplateCode,
   MapUserProgressDTO,
   MapWorkspacePayload,
+  ScheduledDailyMapTarget,
 } from "./maps-types";
 
 const STALE_REMOVED_CODES = ["M8", "M9", "M10"] as const;
@@ -110,15 +112,16 @@ function dailyRowToDto(
 
 function emptyDailyLog(
   logDate: string,
-  campaign: MapCampaignInfo
+  campaign: MapCampaignInfo,
+  scheduledTarget: ScheduledDailyMapTarget
 ): MapDailyLogDTO {
   return {
     logDate,
     sessionMode:
       campaign.phase.phaseNumber === 5 ? "exam_sim_15m" : "daily_15m",
     activePhaseNumber: campaign.phase.phaseNumber,
-    targetMapCode: "M1",
-    targetOverlayCode: null,
+    targetMapCode: scheduledTarget.mapCode,
+    targetOverlayCode: scheduledTarget.overlayCode,
     coldDueMapsAttempted: 0,
     coldDueMapsPassed: 0,
     block1Done: false,
@@ -347,11 +350,6 @@ export async function loadBcsMapWorkspaceData(
         preferredLabelLanguage: "bn",
       };
 
-  const todayRow = allDailyRows.find((r) => r.logDate === todayLogical);
-  const dailyLog = todayRow
-    ? dailyRowToDto(todayRow)
-    : emptyDailyLog(todayLogical, campaign);
-
   const cards = cardRows.map(cardRowToDto);
   const baseOrder = new Map(BASE_MAPS_7.map((m, idx) => [m.code, idx]));
   const overlayOrder = new Map(
@@ -381,6 +379,18 @@ export async function loadBcsMapWorkspaceData(
           b.templateCode as (typeof MODULAR_OVERLAYS_6)[number]["code"]
         ) ?? 99)
     );
+
+  const scheduledTarget = computeScheduledDailyTarget({
+    campaign,
+    baseCards,
+    overlayCards,
+    todayLogical,
+  });
+
+  const todayRow = allDailyRows.find((r) => r.logDate === todayLogical);
+  const dailyLog = todayRow
+    ? dailyRowToDto(todayRow)
+    : emptyDailyLog(todayLogical, campaign, scheduledTarget);
 
   const dueCards = [...baseCards, ...overlayCards].filter(
     (c) => c.unlocked && c.nextDueLogDate <= todayLogical
@@ -469,6 +479,7 @@ export async function loadBcsMapWorkspaceData(
     todayLogical,
     campaignStartDate: preset.campaignStartDate,
     campaign,
+    scheduledTarget,
     userProgress,
     dailyLog,
     baseCards,

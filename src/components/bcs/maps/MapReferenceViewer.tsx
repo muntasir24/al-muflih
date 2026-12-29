@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import Image from "next/image";
-import { Maximize2, Printer, X } from "lucide-react";
-import { MERIDIAN_92E_X_PCT, getBaseMapSpec } from "@/lib/bcs/maps-catalog";
+import { Globe, Maximize2, Printer, X } from "lucide-react";
+import { MAP_GEO_GUIDES, getBaseMapSpec } from "@/lib/bcs/maps-catalog";
 import type {
   BaseMapCode,
+  MapGeoGuideSpec,
+  MapGeoLine,
   MapLabelLanguage,
   OverlayCode,
 } from "@/lib/bcs/maps-types";
@@ -20,6 +22,128 @@ interface MapReferenceViewerProps {
 
 type ScaffoldOverlayMode = "clean" | "four_dots" | "light_grid";
 
+function getLineStrokeClass(kind: MapGeoLine["kind"]): {
+  border: string;
+  badge: string;
+} {
+  if (kind === "tropic") {
+    return {
+      border: "border-[#DC2626] border-dashed",
+      badge: "bg-[#FEF2F2]/95 text-[#B91C1C] border-[#DC2626]",
+    };
+  }
+  if (kind === "equator") {
+    return {
+      border: "border-[#2563EB] border-solid",
+      badge: "bg-[#EFF6FF]/95 text-[#1D4ED8] border-[#2563EB]",
+    };
+  }
+  if (kind === "meridian") {
+    return {
+      border: "border-[#16A34A] border-dashed",
+      badge: "bg-[#ECFDF3]/95 text-[#15803D] border-[#16A34A]",
+    };
+  }
+  return {
+    border: "border-[#475569]/65 border-dotted",
+    badge: "bg-white/95 text-[#334155] border-[#64748B]",
+  };
+}
+
+function GeoOverlayLayer({
+  geoGuide,
+  isBn,
+  showLatLong,
+  showSpecialLines,
+  scaffold,
+}: {
+  geoGuide: MapGeoGuideSpec;
+  isBn: boolean;
+  showLatLong: boolean;
+  showSpecialLines: boolean;
+  scaffold: ScaffoldOverlayMode;
+}) {
+  const visibleLines = geoGuide.lines.filter((line) => {
+    if (line.kind === "grid") return showLatLong;
+    if (line.kind === "tropic" || line.kind === "equator") {
+      return showSpecialLines;
+    }
+    return showLatLong || showSpecialLines;
+  });
+
+  return (
+    <>
+      {/* Days 1-2 Light Scaffold Grid */}
+      {scaffold === "light_grid" && (
+        <div className="absolute inset-0 pointer-events-none grid grid-cols-4 grid-rows-4">
+          {Array.from({ length: 16 }).map((_, i) => (
+            <div key={i} className="border border-dashed border-[#64748B]/40" />
+          ))}
+        </div>
+      )}
+
+      {/* Days 3-4 Four Corner Dots */}
+      {scaffold === "four_dots" && (
+        <div className="absolute inset-0 pointer-events-none">
+          <span className="absolute top-2 left-2 w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
+          <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
+          <span className="absolute bottom-2 left-2 w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
+          <span className="absolute bottom-2 right-2 w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
+        </div>
+      )}
+
+      {/* Latitude / Longitude / Tropic of Cancer / Equator Lines */}
+      <div className="absolute inset-0 pointer-events-none overflow-hidden">
+        {visibleLines.map((line) => {
+          const style = getLineStrokeClass(line.kind);
+          const label = isBn ? line.labelBn : line.labelEn;
+          if (line.axis === "lat") {
+            return (
+              <div
+                key={line.id}
+                className={`absolute left-0 right-0 border-t-2 ${style.border}`}
+                style={{ top: `${line.posPct}%` }}
+              >
+                <span
+                  className={`absolute left-1 -top-3 px-1 text-[9px] font-mono font-extrabold border leading-tight ${style.badge}`}
+                >
+                  {label}
+                </span>
+              </div>
+            );
+          }
+          return (
+            <div
+              key={line.id}
+              className={`absolute top-0 bottom-0 border-l-2 ${style.border}`}
+              style={{ left: `${line.posPct}%` }}
+            >
+              <span
+                className={`absolute top-1 -translate-x-1/2 px-1 text-[9px] font-mono font-extrabold border leading-tight whitespace-nowrap ${style.badge}`}
+              >
+                {label}
+              </span>
+            </div>
+          );
+        })}
+
+        {/* Key Intersection Points (Bhanga 23.5°N x 90°E, Dhaka, Hormuz, Malacca) */}
+        {(showSpecialLines || showLatLong) &&
+          geoGuide.points.map((pt) => (
+            <div
+              key={pt.id}
+              className="absolute -translate-x-1/2 -translate-y-1/2"
+              style={{ left: `${pt.xPct}%`, top: `${pt.yPct}%` }}
+              title={isBn ? pt.labelBn : pt.labelEn}
+            >
+              <span className="block w-3.5 h-3.5 rounded-full border-2 border-[#DC2626] bg-[#FEF2F2]/80" />
+            </div>
+          ))}
+      </div>
+    </>
+  );
+}
+
 export function MapReferenceViewer({
   mapCode,
   overlayCode = null,
@@ -28,11 +152,17 @@ export function MapReferenceViewer({
   compact = false,
 }: MapReferenceViewerProps) {
   const spec = getBaseMapSpec(mapCode);
+  const geoGuide = MAP_GEO_GUIDES[spec.code];
   const isPortrait = spec.orientation === "portrait_6x8";
+
+  const hasSpecialLines = geoGuide.lines.some(
+    (l) => l.kind === "tropic" || l.kind === "equator" || l.kind === "meridian"
+  );
 
   const [useSecondaryImage, setUseSecondaryImage] = useState(false);
   const [scaffold, setScaffold] = useState<ScaffoldOverlayMode>("clean");
-  const [show92EGuide, setShow92EGuide] = useState(mapCode === "M1");
+  const [showLatLong, setShowLatLong] = useState(mapCode === "M1");
+  const [showSpecialLines, setShowSpecialLines] = useState(hasSpecialLines);
   const [zoomOpen, setZoomOpen] = useState(false);
   const [localLang, setLocalLang] = useState<MapLabelLanguage>(labelLanguage);
 
@@ -53,14 +183,37 @@ export function MapReferenceViewer({
     const wCm = isPortrait ? "6cm" : "8cm";
     const hCm = isPortrait ? "8cm" : "6cm";
     const absUrl = `${window.location.origin}${activeImageUrl}`;
+    const printLines = geoGuide.lines.filter((line) => {
+      if (line.kind === "grid") return showLatLong;
+      if (line.kind === "tropic" || line.kind === "equator") {
+        return showSpecialLines;
+      }
+      return showLatLong || showSpecialLines;
+    });
+    const linesHtml = printLines
+      .map((l) => {
+        const color =
+          l.kind === "tropic"
+            ? "#DC2626"
+            : l.kind === "equator"
+            ? "#2563EB"
+            : l.kind === "meridian"
+            ? "#16A34A"
+            : "#64748B";
+        if (l.axis === "lat") {
+          return `<div style="position:absolute;left:0;right:0;top:${l.posPct}%;border-top:1.2px dashed ${color};pointer-events:none;"><span style="font-size:7px;background:#fff;padding:0 2px;color:${color};font-weight:700;">${l.labelEn}</span></div>`;
+        }
+        return `<div style="position:absolute;top:0;bottom:0;left:${l.posPct}%;border-left:1.2px dashed ${color};pointer-events:none;"><span style="font-size:7px;background:#fff;padding:0 2px;color:${color};font-weight:700;">${l.labelEn}</span></div>`;
+      })
+      .join("");
+
     const win = window.open("", "_blank", "width=560,height=680");
     if (!win) return;
-    win.document.write(`<!doctype html><html><head><title>${spec.code} Reference Overlay (${wCm} × ${hCm})</title>
+    win.document.write(`<!doctype html><html><head><title>${spec.code} Check Sheet (${wCm} × ${hCm})</title>
       <style>
         body { font-family: system-ui, sans-serif; margin: 24px; color: #111; }
         .box { width: ${wCm}; height: ${hCm}; border: 2px solid #111; position: relative; overflow: hidden; display: flex; align-items: center; justify-content: center; background: #fff; }
         .box img { width: 100%; height: 100%; object-fit: contain; display: block; }
-        .m92 { position: absolute; top: 0; bottom: 0; left: ${MERIDIAN_92E_X_PCT}%; border-left: 1.5px dashed #16A34A; pointer-events: none; }
         .meta { font-size: 11px; margin-top: 8px; max-width: ${wCm}; line-height: 1.4; }
         @media print { button { display: none; } }
       </style></head><body>
@@ -68,12 +221,14 @@ export function MapReferenceViewer({
       <h3 style="margin:10px 0 6px;font-size:13px;">${spec.code} — ${spec.nameEn} (${spec.boxSizeCm})</h3>
       <div class="box">
         <img src="${absUrl}" alt="${spec.nameEn}" />
-        ${spec.code === "M1" ? '<div class="m92"></div>' : ""}
+        ${linesHtml}
       </div>
-      <p class="meta">Lay clear plastic/OHP sheet or butter paper over this exact ${wCm} × ${hCm} box and trace once with a fine marker to make your Clear Check Sheet.</p>
+      <p class="meta">Lat: ${geoGuide.extentLatEn} | Lon: ${geoGuide.extentLonEn}. Lay clear plastic/OHP sheet or butter paper over this exact ${wCm} × ${hCm} box and trace once to make your Clear Check Sheet.</p>
       </body></html>`);
     win.document.close();
   }
+
+  const showGeoStrip = showLatLong || showSpecialLines;
 
   return (
     <div className="border-2 border-[#111111] bg-white p-3 space-y-2.5">
@@ -132,17 +287,32 @@ export function MapReferenceViewer({
             </button>
           ))}
 
-          {spec.code === "M1" && (
+          <button
+            type="button"
+            onClick={() => setShowLatLong((v) => !v)}
+            title="Show Latitude & Longitude degree lines"
+            className={`inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono font-bold border cursor-pointer ${
+              showLatLong
+                ? "bg-[#F1F5F9] border-[#334155] text-[#0F172A]"
+                : "bg-white border-[#D4D4CE] text-[#52525B]"
+            }`}
+          >
+            <Globe className="w-3 h-3" />
+            <span>{isBn ? "অক্ষাংশ / দ্রাঘিমা" : "Lat / Long"}</span>
+          </button>
+
+          {hasSpecialLines && (
             <button
               type="button"
-              onClick={() => setShow92EGuide((v) => !v)}
+              onClick={() => setShowSpecialLines((v) => !v)}
+              title="Show Tropic of Cancer (23.5°N), Equator (0°), and key meridians"
               className={`px-2 py-0.5 text-[10px] font-mono font-bold border cursor-pointer ${
-                show92EGuide
-                  ? "bg-[#DCFCE7] border-[#16A34A] text-[#15803D]"
+                showSpecialLines
+                  ? "bg-[#FEF2F2] border-[#DC2626] text-[#B91C1C]"
                   : "bg-white border-[#D4D4CE] text-[#52525B]"
               }`}
             >
-              92°E + Bhanga
+              {isBn ? "কর্কটক্রান্তি ও মূল রেখা" : "Tropic / Key Lines"}
             </button>
           )}
         </div>
@@ -190,85 +360,82 @@ export function MapReferenceViewer({
       </div>
 
       <p className="text-[11px] text-[#52525B] font-bangla leading-snug">
-        💡 Click the image to zoom. Click{" "}
-        <strong>Print {spec.boxSizeCm} Check Sheet</strong> once, trace onto
-        clear plastic/butter paper, and lay it over your notebook sketch to check
-        proportions.{" "}
+        💡 Click the image to zoom. Toggle <strong>Lat / Long</strong> or{" "}
+        <strong>Tropic / Key Lines</strong> above to see exact coordinates, or
+        click <strong>Print {spec.boxSizeCm} Check Sheet</strong> once to make
+        your tracing check sheet.{" "}
         <span className="text-[#111111]">
-          (ছবি বড় করতে ক্লিক করুন •{" "}
-          <strong>Print Check Sheet</strong> একবার প্রিন্ট করে স্বচ্ছ
-          পলিথিন/বাটার পেপারে এঁকে রাখুন)।
+          (উপরের বাটনে অক্ষাংশ-দ্রাঘিমা ও কর্কটক্রান্তি রেখা অন/অফ করতে পারবেন)।
         </span>
       </p>
 
-      {/* Real Reference Image Frame with Optional Guides */}
-      <div
-        onClick={() => setZoomOpen(true)}
-        className={`relative mx-auto bg-white border-2 border-[#111111] overflow-hidden cursor-zoom-in ${
-          compact
-            ? isPortrait
-              ? "max-w-[270px]"
-              : "max-w-[350px]"
-            : isPortrait
-            ? "max-w-[340px]"
-            : "max-w-[460px]"
-        }`}
-      >
-        <Image
-          src={activeImageUrl}
-          alt={isBn ? spec.referenceCaptionBn : spec.referenceCaptionEn}
-          width={900}
-          height={700}
-          unoptimized
-          className="w-full h-auto max-h-[380px] object-contain block"
-        />
+      {/* Real Reference Image Frame with Tight Overlay Wrapper */}
+      <div className="flex justify-center">
+        <div
+          onClick={() => setZoomOpen(true)}
+          className={`relative inline-block bg-white border-2 border-[#111111] overflow-hidden cursor-zoom-in ${
+            compact
+              ? isPortrait
+                ? "max-w-[270px]"
+                : "max-w-[350px]"
+              : isPortrait
+              ? "max-w-[340px]"
+              : "max-w-[460px]"
+          }`}
+        >
+          <Image
+            src={activeImageUrl}
+            alt={isBn ? spec.referenceCaptionBn : spec.referenceCaptionEn}
+            width={900}
+            height={700}
+            unoptimized
+            className="w-full h-auto max-h-[380px] object-contain block"
+          />
 
-        {/* Days 1-2 Light Scaffold Grid */}
-        {scaffold === "light_grid" && (
-          <div className="absolute inset-0 pointer-events-none grid grid-cols-4 grid-rows-4">
-            {Array.from({ length: 16 }).map((_, i) => (
-              <div key={i} className="border border-dashed border-[#64748B]/40" />
-            ))}
-          </div>
-        )}
+          <GeoOverlayLayer
+            geoGuide={geoGuide}
+            isBn={isBn}
+            showLatLong={showLatLong}
+            showSpecialLines={showSpecialLines}
+            scaffold={scaffold}
+          />
 
-        {/* Days 3-4 Four Corner Dots */}
-        {scaffold === "four_dots" && (
-          <div className="absolute inset-0 pointer-events-none">
-            <span className="absolute top-2 left-2 w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
-            <span className="absolute top-2 right-2 w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
-            <span className="absolute bottom-2 left-2 w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
-            <span className="absolute bottom-2 right-2 w-2.5 h-2.5 rounded-full bg-[#2563EB]" />
-          </div>
-        )}
-
-        {/* M1 Fixed 92°E Meridian & Bhanga Crosshair Overlay */}
-        {spec.code === "M1" && show92EGuide && (
-          <div className="absolute inset-0 pointer-events-none">
-            <div
-              className="absolute top-0 bottom-0 border-l-2 border-dashed border-[#16A34A]"
-              style={{ left: `${MERIDIAN_92E_X_PCT}%` }}
-            >
-              <span className="absolute top-1 -left-12 px-1 bg-white/90 text-[9px] font-mono font-extrabold text-[#15803D] border border-[#16A34A]">
-                92°E
-              </span>
+          {overlayCode && (
+            <div className="absolute bottom-1.5 left-1.5 px-2 py-0.5 bg-[#111111]/90 text-[#4ADE80] font-mono text-[10px] font-bold">
+              + TOPIC LAYER {overlayCode}
             </div>
-            <div
-              className="absolute w-3.5 h-3.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-[#DC2626] bg-[#FEF2F2]/70"
-              style={{ left: "42.5%", top: "51.6%" }}
-              title="Bhanga 23.5°N × 90°E"
-            />
-          </div>
-        )}
-
-        {overlayCode && (
-          <div className="absolute bottom-1.5 left-1.5 px-2 py-0.5 bg-[#111111]/90 text-[#4ADE80] font-mono text-[10px] font-bold">
-            + OVERLAY {overlayCode}
-          </div>
-        )}
+          )}
+        </div>
       </div>
 
-      {/* Reference Source & Single-Language Exam Labels */}
+      {/* Geodetic / Tropic Reference Strip */}
+      {showGeoStrip && (
+        <div className="p-2.5 bg-[#FFFDF0] border border-[#111111] text-[11px] font-bangla space-y-1">
+          <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[10px] font-extrabold text-[#111111] border-b border-[#E4E4DF] pb-1">
+            <span>
+              LAT: {geoGuide.extentLatEn} · LON: {geoGuide.extentLonEn}
+            </span>
+            <span className="text-[#B91C1C]">
+              Red = Tropic · Blue = Equator · Green = Key Meridian
+            </span>
+          </div>
+          <ul className="list-disc pl-4 space-y-0.5 text-[#111111]">
+            {(isBn ? geoGuide.notesBn : geoGuide.notesEn).map((note, idx) => (
+              <li key={idx}>{note}</li>
+            ))}
+          </ul>
+          {geoGuide.points.length > 0 && (
+            <div className="text-[10px] font-mono text-[#15803D] font-bold">
+              ⊙ Pinpoint{geoGuide.points.length > 1 ? "s" : ""}:{" "}
+              {geoGuide.points
+                .map((p) => (isBn ? p.labelBn : p.labelEn))
+                .join(" · ")}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Reference Source & Exam Labels */}
       <div className="text-xs space-y-1 bg-[#FBFBF8] border border-[#E4E4DF] p-2.5 font-bangla">
         <div className="text-[10px] font-mono text-[#52525B]">
           {isBn ? spec.referenceCaptionBn : spec.referenceCaptionEn}
@@ -286,7 +453,7 @@ export function MapReferenceViewer({
         </div>
       </div>
 
-      {/* Zoom Modal */}
+      {/* Zoom Modal (also shows active Geo Lines!) */}
       {zoomOpen && (
         <div
           className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
@@ -298,7 +465,8 @@ export function MapReferenceViewer({
           >
             <div className="flex items-center justify-between border-b border-[#E4E4DF] pb-2">
               <span className="font-mono text-xs font-extrabold text-[#111111]">
-                {spec.code} — {isBn ? spec.nameBn : spec.nameEn}
+                {spec.code} — {isBn ? spec.nameBn : spec.nameEn} (
+                {geoGuide.extentLatEn} | {geoGuide.extentLonEn})
               </span>
               <button
                 type="button"
@@ -309,14 +477,23 @@ export function MapReferenceViewer({
               </button>
             </div>
             <div className="overflow-auto flex items-center justify-center bg-[#FBFBF8] p-2">
-              <Image
-                src={activeImageUrl}
-                alt={isBn ? spec.referenceCaptionBn : spec.referenceCaptionEn}
-                width={1400}
-                height={1100}
-                unoptimized
-                className="max-h-[76vh] w-auto h-auto object-contain"
-              />
+              <div className="relative inline-block">
+                <Image
+                  src={activeImageUrl}
+                  alt={isBn ? spec.referenceCaptionBn : spec.referenceCaptionEn}
+                  width={1400}
+                  height={1100}
+                  unoptimized
+                  className="max-h-[76vh] w-auto h-auto object-contain block"
+                />
+                <GeoOverlayLayer
+                  geoGuide={geoGuide}
+                  isBn={isBn}
+                  showLatLong={showLatLong}
+                  showSpecialLines={showSpecialLines}
+                  scaffold={scaffold}
+                />
+              </div>
             </div>
           </div>
         </div>
