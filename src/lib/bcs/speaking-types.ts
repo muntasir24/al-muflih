@@ -765,6 +765,12 @@ export interface SpeakingWorkspacePayload {
   scripts: VivaScriptDTO[];
   benchmarks: SpeakingBenchmarkDTO[];
   newspaperTopics: NewspaperSpeakingCandidate[];
+  constitutionTopics?: Array<{
+    unitNumber: number;
+    titleEn: string;
+    articleKeys: string[];
+    summaryEn: string;
+  }>;
   topicAutoFilledFromNewspaper: boolean;
   todayNewspaperTitle: string | null;
   todayActiveVocabWords: string[];

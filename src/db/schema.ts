@@ -1144,3 +1144,344 @@ export const bcsMathMockLogs = pgTable(
     index("bcs_math_mocks_user_date_idx").on(table.userId, table.mockDate),
   ]
 );
+
+// ============================================================================
+// 7. 53RD BCS BILINGUAL CONSTITUTION & FSRS-6 (45M/DAY • DR=0.90 • LEECH=3)
+// ============================================================================
+
+export const bcsConstCardTagEnum = pgEnum("bcs_const_card_tag", [
+  "ART",
+  "NUM",
+  "OFF",
+  "LEX",
+  "AMD",
+  "TRP",
+  "CAS",
+]);
+
+export const bcsConstCardDirectionEnum = pgEnum("bcs_const_card_direction", [
+  "art_to_rule",
+  "rule_to_art",
+  "bn_to_en_lex",
+  "en_to_bn_lex",
+  "cloze_precision",
+  "minimal_pair_trap",
+]);
+
+export const bcsConstitutionPresets = pgTable(
+  "bcs_constitution_presets",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull().default("53BCS::Constitution"),
+    fsrsVersion: text("fsrs_version").notNull().default("fsrs-6"),
+    weights: jsonb("weights")
+      .$type<number[]>()
+      .notNull()
+      .default([
+        0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722,
+        0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425,
+        0.0912, 0.0658, 0.1542,
+      ]),
+    desiredRetention: doublePrecision("desired_retention")
+      .notNull()
+      .default(0.9),
+    maximumInterval: integer("maximum_interval").notNull().default(365),
+    learningStepsSecs: jsonb("learning_steps_secs")
+      .$type<number[]>()
+      .notNull()
+      .default([60, 600]),
+    relearningStepsSecs: jsonb("relearning_steps_secs")
+      .$type<number[]>()
+      .notNull()
+      .default([600]),
+    leechThreshold: integer("leech_threshold").notNull().default(3),
+    dailyNewCardsCap: integer("daily_new_cards_cap").notNull().default(6),
+    hardDeckCeiling: integer("hard_deck_ceiling").notNull().default(850),
+    enableFuzz: boolean("enable_fuzz").notNull().default(true),
+    campaignStartDate: text("campaign_start_date")
+      .notNull()
+      .default("2027-01-01"),
+    backlogRecoveryMode: boolean("backlog_recovery_mode")
+      .notNull()
+      .default(false),
+    lastOptimizedAt: timestamp("last_optimized_at", { withTimezone: true }),
+    optimizedRevlogCount: integer("optimized_revlog_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [uniqueIndex("bcs_const_presets_user_uidx").on(table.userId)]
+);
+
+export const bcsConstitutionCards = pgTable(
+  "bcs_constitution_cards",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    presetId: uuid("preset_id")
+      .notNull()
+      .references(() => bcsConstitutionPresets.id, { onDelete: "cascade" }),
+    seedCode: text("seed_code"),
+    unitNumber: integer("unit_number").notNull().default(1),
+    articleKey: text("article_key").notNull(),
+    partNumber: integer("part_number"),
+    tier: text("tier").notNull().default("A"),
+    cardTag: bcsConstCardTagEnum("card_tag").notNull().default("ART"),
+    direction: bcsConstCardDirectionEnum("direction")
+      .notNull()
+      .default("art_to_rule"),
+    frontPromptBn: text("front_prompt_bn").notNull(),
+    frontPromptEn: text("front_prompt_en").notNull(),
+    backAnswerBn: text("back_answer_bn").notNull(),
+    backAnswerEn: text("back_answer_en").notNull(),
+    elaborationWhyHook: text("elaboration_why_hook"),
+    trapContrastNote: text("trap_contrast_note"),
+    personalMemoryCue: text("personal_memory_cue"),
+    unlocked: boolean("unlocked").notNull().default(false),
+    unlockedLogDate: text("unlocked_log_date"),
+    isHistoricalPre2027: boolean("is_historical_pre_2027")
+      .notNull()
+      .default(false),
+    supersededByCardId: uuid("superseded_by_card_id"),
+    livingLawBadge: text("living_law_badge"),
+    state: integer("state").notNull().default(0),
+    step: integer("step"),
+    stability: doublePrecision("stability"),
+    difficulty: doublePrecision("difficulty"),
+    dueAt: timestamp("due_at", { withTimezone: true }).defaultNow().notNull(),
+    dueStudyDay: integer("due_study_day"),
+    buriedUntilStudyDay: integer("buried_until_study_day"),
+    lastReviewAt: timestamp("last_review_at", { withTimezone: true }),
+    scheduledDays: integer("scheduled_days").notNull().default(0),
+    reps: integer("reps").notNull().default(0),
+    lapses: integer("lapses").notNull().default(0),
+    leeched: boolean("leeched").notNull().default(false),
+    needsLeechRepair: boolean("needs_leech_repair").notNull().default(false),
+    suspended: boolean("suspended").notNull().default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_const_cards_user_seed_uidx").on(
+      table.userId,
+      table.seedCode
+    ),
+    index("bcs_const_cards_queue_idx").on(
+      table.userId,
+      table.unlocked,
+      table.suspended,
+      table.state,
+      table.dueStudyDay,
+      table.dueAt
+    ),
+    index("bcs_const_cards_article_idx").on(table.userId, table.articleKey),
+  ]
+);
+
+export const bcsConstitutionRevlogs = pgTable(
+  "bcs_constitution_revlogs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => bcsConstitutionCards.id, { onDelete: "cascade" }),
+    articleKey: text("article_key").notNull(),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    logDate: text("log_date").notNull(),
+    rating: integer("rating").notNull(),
+    stateBefore: integer("state_before").notNull(),
+    stepBefore: integer("step_before"),
+    dueAtBefore: timestamp("due_at_before", { withTimezone: true }).notNull(),
+    dueStudyDayBefore: integer("due_study_day_before"),
+    lastReviewAtBefore: timestamp("last_review_at_before", {
+      withTimezone: true,
+    }),
+    scheduledDaysBefore: integer("scheduled_days_before").notNull().default(0),
+    repsBefore: integer("reps_before").notNull().default(0),
+    lapsesBefore: integer("lapses_before").notNull().default(0),
+    leechedBefore: boolean("leeched_before").notNull().default(false),
+    needsLeechRepairBefore: boolean("needs_leech_repair_before")
+      .notNull()
+      .default(false),
+    elapsedDays: integer("elapsed_days").notNull().default(0),
+    scheduledDays: integer("scheduled_days").notNull().default(0),
+    scheduledSecs: integer("scheduled_secs").notNull().default(0),
+    stabilityBefore: doublePrecision("stability_before"),
+    difficultyBefore: doublePrecision("difficulty_before"),
+    stabilityAfter: doublePrecision("stability_after").notNull(),
+    difficultyAfter: doublePrecision("difficulty_after").notNull(),
+    reviewDurationMs: integer("review_duration_ms"),
+  },
+  (table) => [
+    index("bcs_const_revlogs_user_time_idx").on(
+      table.userId,
+      table.reviewedAt
+    ),
+    index("bcs_const_revlogs_card_time_idx").on(
+      table.cardId,
+      table.reviewedAt
+    ),
+  ]
+);
+
+export const bcsConstitutionUnitProgress = pgTable(
+  "bcs_constitution_unit_progress",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    unitNumber: integer("unit_number").notNull(),
+    articleKeys: jsonb("article_keys").$type<string[]>().notNull().default([]),
+    readParallelDone: boolean("read_parallel_done").notNull().default(false),
+    foldBnToEnDone: boolean("fold_bn_to_en_done").notNull().default(false),
+    foldEnToBnDone: boolean("fold_en_to_bn_done").notNull().default(false),
+    redPenLivingLawChecked: boolean("red_pen_living_law_checked")
+      .notNull()
+      .default(false),
+    marginSummaryHandwritten: boolean("margin_summary_handwritten")
+      .notNull()
+      .default(false),
+    cardsUnlocked: boolean("cards_unlocked").notNull().default(false),
+    masteryConfidence: integer("mastery_confidence").notNull().default(0),
+    personalKhataNote: text("personal_khata_note"),
+    completedLogDate: text("completed_log_date"),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_const_unit_user_uidx").on(table.userId, table.unitNumber),
+  ]
+);
+
+export const bcsConstitutionDailyLogs = pgTable(
+  "bcs_constitution_daily_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    sessionMode: text("session_mode").notNull().default("regular_45m"),
+    activeUnitNumber: integer("active_unit_number").notNull().default(1),
+    reviewsCompleted: integer("reviews_completed").notNull().default(0),
+    newCardsLearned: integer("new_cards_learned").notNull().default(0),
+    srsDurationSecs: integer("srs_duration_secs").notNull().default(0),
+    block1Done: boolean("block1_done").notNull().default(false),
+    decodedArticleKeys: jsonb("decoded_article_keys")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    twoColumnFoldPassed: boolean("two_column_fold_passed")
+      .notNull()
+      .default(false),
+    shadhuTermsChecked: integer("shadhu_terms_checked").notNull().default(0),
+    redPenVerified: boolean("red_pen_verified").notNull().default(false),
+    handwrittenMarginLineDone: boolean("handwritten_margin_line_done")
+      .notNull()
+      .default(false),
+    block2Done: boolean("block2_done").notNull().default(false),
+    whyElaborationNote: text("why_elaboration_note"),
+    mcqAttempted: integer("mcq_attempted").notNull().default(0),
+    mcqCorrect: integer("mcq_correct").notNull().default(0),
+    mcqWrong: integer("mcq_wrong").notNull().default(0),
+    mcqNetScore: doublePrecision("mcq_net_score"),
+    writtenMicroOutlineDone: boolean("written_micro_outline_done")
+      .notNull()
+      .default(false),
+    block3Done: boolean("block3_done").notNull().default(false),
+    day6MatrixRebuiltFromMemory: boolean("day6_matrix_rebuilt_from_memory")
+      .notNull()
+      .default(false),
+    day6Timed20mWrittenDone: boolean("day6_timed_20m_written_done")
+      .notNull()
+      .default(false),
+    day7LeechesRepairedCount: integer("day7_leeches_repaired_count")
+      .notNull()
+      .default(0),
+    day7MiniTest15Net: doublePrecision("day7_mini_test_15_net"),
+    mvd10mFsrsDone: boolean("mvd_10m_fsrs_done").notNull().default(false),
+    mvd2mOralArticleReciteDone: boolean("mvd_2m_oral_article_recite_done")
+      .notNull()
+      .default(false),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_const_daily_user_date_uidx").on(
+      table.userId,
+      table.logDate
+    ),
+  ]
+);
+
+export const bcsConstitutionWrittenLogs = pgTable(
+  "bcs_constitution_written_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    entryKind: text("entry_kind").notNull().default("day6_short_note"),
+    languageUsed: text("language_used").notNull().default("bn"),
+    promptTitle: text("prompt_title").notNull(),
+    clusterTheme: text("cluster_theme").notNull(),
+    citedArticles: jsonb("cited_articles")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    citedCasesOrAmendments: jsonb("cited_cases_or_amendments")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    scorePromptAlignment4: integer("score_prompt_alignment_4")
+      .notNull()
+      .default(0),
+    scoreBlueInkCitations4: integer("score_blue_ink_citations_4")
+      .notNull()
+      .default(0),
+    scoreCaseAndLivingLaw4: integer("score_case_and_living_law_4")
+      .notNull()
+      .default(0),
+    scoreTableDiagramNeutral4: integer("score_table_diagram_neutral_4")
+      .notNull()
+      .default(0),
+    scorePacing23Min4: integer("score_pacing_23min_4").notNull().default(0),
+    totalScoreOutOf20: doublePrecision("total_score_out_of_20"),
+    preliMcqTotal: integer("preli_mcq_total"),
+    preliMcqCorrect: integer("preli_mcq_correct"),
+    preliMcqWrong: integer("preli_mcq_wrong"),
+    preliNetScore: doublePrecision("preli_net_score"),
+    durationMins: integer("duration_mins"),
+    notesOrOutline: text("notes_or_outline"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("bcs_const_written_user_date_idx").on(table.userId, table.logDate),
+  ]
+);

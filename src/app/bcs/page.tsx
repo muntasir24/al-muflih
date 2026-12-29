@@ -7,6 +7,7 @@ import {
   Layers,
   Mic,
   Newspaper,
+  Scale,
   Sparkles,
 } from "lucide-react";
 import { getOwnerWithSettings } from "@/lib/auth/owner";
@@ -14,27 +15,28 @@ import { loadBcsHubSummary } from "@/lib/bcs/vocab-server";
 import { loadBcsNewspaperHubSummary } from "@/lib/bcs/newspaper-server";
 import { loadBcsSpeakingHubSummary } from "@/lib/bcs/speaking-server";
 import { loadBcsMathHubSummary } from "@/lib/bcs/math-server";
+import { loadBcsConstitutionHubSummary } from "@/lib/bcs/constitution-server";
 
 export const dynamic = "force-dynamic";
 
 const UPCOMING_MODULES = [
   {
-    code: "05",
+    code: "06",
     title: "English Grammar & Literature",
     subtitle: "30 Preli + 30 Written Grammar + Literature",
   },
   {
-    code: "06",
+    code: "07",
     title: "Bangla Language & Literature",
     subtitle: "35 Preli + 200 Written",
   },
   {
-    code: "07",
+    code: "08",
     title: "Bangladesh & International Affairs",
     subtitle: "50 Preli + 300 Written",
   },
   {
-    code: "08",
+    code: "09",
     title: "General Science, ICT & Ethics",
     subtitle: "40 Preli + 100 Written",
   },
@@ -42,7 +44,7 @@ const UPCOMING_MODULES = [
 
 export default async function BcsHubPage() {
   const { owner, settings } = await getOwnerWithSettings();
-  const [summary, newsSummary, speakingSummary, mathSummary] =
+  const [summary, newsSummary, speakingSummary, mathSummary, constSummary] =
     await Promise.all([
       loadBcsHubSummary(
         owner.userId,
@@ -60,6 +62,11 @@ export default async function BcsHubPage() {
         settings.dayCutoffHour
       ),
       loadBcsMathHubSummary(
+        owner.userId,
+        settings.timezone,
+        settings.dayCutoffHour
+      ),
+      loadBcsConstitutionHubSummary(
         owner.userId,
         settings.timezone,
         settings.dayCutoffHour
@@ -404,6 +411,92 @@ export default async function BcsHubPage() {
                 {mathSummary.latestPreliNet35 !== null
                   ? `${mathSummary.latestPreliNet35}/35`
                   : "—"}
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Active Module 05: Bilingual Constitution Mastery Engine */}
+      <section className="card-featured bg-white p-0 overflow-hidden">
+        <div className="bg-[#111111] text-white px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold">
+          <span className="inline-flex items-center gap-2">
+            <Scale className="w-3.5 h-3.5 text-[#4ADE80]" />
+            MODULE 05 • ACTIVE (45 MIN / DAY • BILINGUAL CONSTITUTION + FSRS-6)
+          </span>
+          <span className="text-[#FACC15]">
+            {constSummary.campaign.phase.shortTitle.toUpperCase()} • UNIT #
+            {constSummary.activeUnitNumber}/150
+          </span>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-extrabold text-[#111111]">
+                Bangladesh Constitution Mastery (Bangla + English)
+              </h2>
+              <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl">
+                Zero-knowledge 10-month engine on{" "}
+                <strong className="text-[#111111]">
+                  Unit #{constSummary.activeUnitNumber}/150:{" "}
+                  {constSummary.activeUnitTitle}
+                </strong>
+                . Native FSRS-6 (DR 90%, 3-lapse leech loop), split Shadhu/EN
+                bare-act reader with Art. 153(3) &amp; 2024–2027 Living-Law
+                overlays, 7 comparison matrices, and 5-Part IRAC-BD Written
+                grading.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              <Link
+                href="/bcs/constitution"
+                className="btn-primary px-6 py-2.5 text-xs sm:text-sm"
+              >
+                <span>Open 45m Cockpit</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/bcs/constitution?tab=explorer"
+                className="btn-secondary px-4 py-2.5 text-xs"
+              >
+                Explorer
+              </Link>
+              <Link
+                href="/bcs/constitution?tab=rulebook"
+                className="btn-outline-ink px-4 py-2.5 text-xs"
+              >
+                Rulebook
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">TODAY&apos;S BLOCKS</div>
+              <div className="text-xl font-extrabold text-[#16A34A] mt-0.5">
+                {constSummary.blocksDone}/{constSummary.blocksTotal}
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">150-UNIT LADDER</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {constSummary.unitsDecodedCount}
+                <span className="text-xs text-[#52525B]">/150</span>
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">DUE FSRS-6 QUEUE</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {constSummary.dueCardsCount}
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">AVG RECALL / LEECHES</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {constSummary.averagePredictedRecall}% ·{" "}
+                {constSummary.activeLeechesCount} leech
               </div>
             </div>
           </div>

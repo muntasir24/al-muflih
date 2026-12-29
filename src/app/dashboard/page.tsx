@@ -29,6 +29,7 @@ import { loadBcsHubSummary } from "@/lib/bcs/vocab-server";
 import { loadBcsNewspaperHubSummary } from "@/lib/bcs/newspaper-server";
 import { loadBcsSpeakingHubSummary } from "@/lib/bcs/speaking-server";
 import { loadBcsMathHubSummary } from "@/lib/bcs/math-server";
+import { loadBcsConstitutionHubSummary } from "@/lib/bcs/constitution-server";
 import { db } from "@/db";
 import { dailyActivityScores, dailyIbadahLogs } from "@/db/schema";
 
@@ -57,6 +58,7 @@ export default async function DashboardPage() {
     newsSummary,
     speakingSummary,
     mathSummary,
+    constSummary,
   ] = await Promise.all([
     db
       .select()
@@ -94,6 +96,11 @@ export default async function DashboardPage() {
       settings.dayCutoffHour
     ),
     loadBcsMathHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsConstitutionHubSummary(
       owner.userId,
       settings.timezone,
       settings.dayCutoffHour
@@ -261,7 +268,7 @@ export default async function DashboardPage() {
             <div className="bg-[#111111] text-white px-5 py-2.5 flex items-center justify-between text-xs font-mono font-bold">
               <span className="inline-flex items-center gap-1.5">
                 <GraduationCap className="w-3.5 h-3.5 text-[#4ADE80]" />
-                02 • 53RD BCS (45M VOCAB + 90M NEWS + 30M VIVA + 60M MATH)
+                02 • 53RD BCS (45M VOCAB + 90M NEWS + 30M VIVA + 60M MATH + 45M CONST)
               </span>
               <span className="text-[#FACC15]">
                 {bcsSummary.campaign.isPreCampaign
@@ -271,7 +278,7 @@ export default async function DashboardPage() {
             </div>
 
             <div className="p-5 space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center font-mono">
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2.5 text-center font-mono">
                 <div className="p-2.5 bg-[#ECFDF3] border border-[#16A34A]">
                   <div className="text-lg font-extrabold text-[#16A34A]">
                     {bcsSummary.strandsDone}/{bcsSummary.strandsTotal}
@@ -302,6 +309,16 @@ export default async function DashboardPage() {
                       : "60M MATH + MA"}
                   </div>
                 </div>
+                <div className="p-2.5 bg-[#ECFDF3] border border-[#111111]">
+                  <div className="text-lg font-extrabold text-[#15803D]">
+                    {constSummary.blocksDone}/{constSummary.blocksTotal}
+                  </div>
+                  <div className="text-[10px] text-[#111111]">
+                    {constSummary.sessionMode === "mvd_12m"
+                      ? "12M CONST"
+                      : "45M CONST"}
+                  </div>
+                </div>
               </div>
 
               <p className="text-xs text-[#52525B]">
@@ -312,7 +329,12 @@ export default async function DashboardPage() {
                 ({mathSummary.dueVaultCount} due K/C/S/T) · Speaking Rung{" "}
                 <strong className="text-[#111111]">
                   {speakingSummary.comfortRung}/5
-                </strong>
+                </strong>{" "}
+                · Const Unit{" "}
+                <strong className="text-[#111111]">
+                  {constSummary.activeUnitNumber}/150
+                </strong>{" "}
+                ({constSummary.dueCardsCount} due)
                 {mathSummary.latestPreliNet35 !== null
                   ? ` · Preli Math+MA ${mathSummary.latestPreliNet35}/35`
                   : ""}
@@ -352,6 +374,13 @@ export default async function DashboardPage() {
                   : "60m Math"}
               </span>
               <ArrowRight className="w-3.5 h-3.5 text-[#16A34A]" />
+            </Link>
+            <Link
+              href="/bcs/constitution"
+              className="btn-secondary flex-1 py-2.5 text-xs border-2 border-[#111111]"
+            >
+              <span>45m Const</span>
+              <ArrowRight className="w-3.5 h-3.5" />
             </Link>
             <Link href="/bcs" className="btn-outline-ink px-3.5 py-2.5 text-xs">
               Hub

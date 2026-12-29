@@ -58,6 +58,12 @@ interface DailySpeakingCockpitProps {
   dailyLog: SpeakingDailyLogDTO;
   dueErrors: SpeakingErrorItemDTO[];
   newspaperTopics: NewspaperSpeakingCandidate[];
+  constitutionTopics?: Array<{
+    unitNumber: number;
+    titleEn: string;
+    articleKeys: string[];
+    summaryEn: string;
+  }>;
   topicAutoFilledFromNewspaper: boolean;
   todayNewspaperTitle: string | null;
   todayActiveVocabWords: string[];
@@ -140,6 +146,7 @@ export function DailySpeakingCockpit({
   dailyLog,
   dueErrors,
   newspaperTopics,
+  constitutionTopics = [],
   topicAutoFilledFromNewspaper,
   todayActiveVocabWords,
   onPatchDailyLog,
@@ -1524,6 +1531,30 @@ export function DailySpeakingCockpit({
                   + Add an editorial in Module 02 → auto-appears here
                 </Link>
               )}
+              {(dailyLog.vivaDomain === "constitution_liberation" ||
+                weeklySuggestion.vivaDomain === "constitution_liberation") &&
+                constitutionTopics.map((ct) => (
+                  <button
+                    key={`const_${ct.unitNumber}`}
+                    type="button"
+                    onClick={() => {
+                      setGeneratedVivaQ(null);
+                      onPatchDailyLog({
+                        topicTitle: `Constitution Unit ${ct.unitNumber}: ${ct.titleEn}`,
+                        vivaDomain: "constitution_liberation",
+                        threeBulletCues: [
+                          ct.articleKeys.slice(0, 3).join(", ").toUpperCase(),
+                          ct.summaryEn.slice(0, 42),
+                          "1972 -> 2024-26 -> Reform",
+                        ],
+                      });
+                    }}
+                    title={ct.summaryEn}
+                    className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-mono border border-[#111111] bg-[#ECFDF3] text-[#15803D] font-bold hover:bg-[#16A34A] hover:text-white cursor-pointer"
+                  >
+                    <span>⚖️ Const U{ct.unitNumber}</span>
+                  </button>
+                ))}
             </div>
 
             {todayActiveVocabWords.length > 0 && (

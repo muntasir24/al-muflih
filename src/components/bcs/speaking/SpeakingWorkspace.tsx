@@ -429,6 +429,7 @@ export function SpeakingWorkspace({
           dailyLog={dailyLog}
           dueErrors={data.dueErrors}
           newspaperTopics={data.newspaperTopics}
+          constitutionTopics={data.constitutionTopics}
           topicAutoFilledFromNewspaper={data.topicAutoFilledFromNewspaper}
           todayNewspaperTitle={data.todayNewspaperTitle}
           todayActiveVocabWords={data.todayActiveVocabWords}

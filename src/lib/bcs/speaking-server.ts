@@ -10,6 +10,7 @@ import {
 } from "@/db/schema";
 import { getLogicalDateString } from "@/lib/utils";
 import { ensureUserVocabPreset } from "./vocab-server";
+import { loadRecentDecodedConstitutionVivaTopics } from "./constitution-server";
 import {
   computeSpeakingCampaignPhase,
   DEFAULT_VIVA_PROFILE,
@@ -211,6 +212,7 @@ export async function loadBcsSpeakingWorkspaceData(
     benchmarkRows,
     recentNewsRows,
     todayVocabRows,
+    constitutionTopics,
   ] = await Promise.all([
     ensureUserVocabPreset(userId),
     db
@@ -266,6 +268,7 @@ export async function loadBcsSpeakingWorkspaceData(
       )
       .orderBy(desc(bcsVocabNotes.createdAt))
       .limit(6),
+    loadRecentDecodedConstitutionVivaTopics(userId).catch(() => []),
   ]);
 
   const campaign = computeSpeakingCampaignPhase(
@@ -485,6 +488,7 @@ export async function loadBcsSpeakingWorkspaceData(
     scripts,
     benchmarks,
     newspaperTopics,
+    constitutionTopics,
     topicAutoFilledFromNewspaper,
     todayNewspaperTitle: todayPrimaryNews?.title ?? null,
     todayActiveVocabWords,

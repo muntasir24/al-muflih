@@ -957,11 +957,24 @@ export function DailyNewspaperCockpit({
             <div className="p-3.5 bg-[#FBFBF8] border border-[#111111] space-y-2">
               <div className="flex items-center justify-between text-[10px] font-mono font-bold text-[#15803D]">
                 <span>#1 ENGLISH ANCHOR EDITORIAL (18 MIN)</span>
-                <span>
-                  {dailyLog.englishThemeTab
-                    ? getThematicTabById(dailyLog.englishThemeTab).shortEn
-                    : "Tab 1"}
-                </span>
+                <div className="flex items-center gap-2">
+                  <span>
+                    {dailyLog.englishThemeTab
+                      ? getThematicTabById(dailyLog.englishThemeTab).shortEn
+                      : "Tab 1"}
+                  </span>
+                  {(dailyLog.englishThemeTab === 2 ||
+                    dailyLog.englishThemeTab === 10 ||
+                    dailyLog.banglaThemeTab === 2 ||
+                    dailyLog.banglaThemeTab === 10) && (
+                    <Link
+                      href="/bcs/constitution?tab=explorer"
+                      className="px-1.5 py-0.5 bg-[#ECFDF3] border border-[#16A34A] text-[#15803D] hover:bg-[#16A34A] hover:text-white"
+                    >
+                      Open Constitution Explorer →
+                    </Link>
+                  )}
+                </div>
               </div>
               <input
                 value={dailyLog.englishTitle ?? ""}
