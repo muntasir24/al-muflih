@@ -13,6 +13,7 @@ import {
   computeNextCepedaState,
   computeScheduledDailyTarget,
   pickInterleavedGauntlet,
+  resolveMapCardAttemptTransition,
   shouldCheckKrOverlay,
 } from "./maps-catalog";
 import type { MapCardDTO, MapTemplateCode } from "./maps-types";
@@ -332,6 +333,83 @@ function runMapsTests() {
     }).mapCode,
     "M4"
   );
+
+  // 8. 4-Day Acquisition Window & Same-Day Multi-Draw Slot-Jump Guard
+  // Day 1: multiple passes (target_drill + cold + 3 gauntlets + neon) must hold Slot 1 (+1d) and acquisitionDaysDone === 1
+  const acqDay1 = resolveMapCardAttemptTransition({
+    currentSlot: 1,
+    acquisitionDaysDone: 0,
+    lastPracticedDate: null,
+    currentNextDueLogDate: "2027-01-01",
+    logDate: "2027-01-01",
+    passed: true,
+    updateCardSlot: false,
+  });
+  assert.equal(acqDay1.nextSlot, 1);
+  assert.equal(acqDay1.nextAcquisitionDaysDone, 1);
+  assert.equal(acqDay1.nextDueLogDate, "2027-01-02");
+
+  const acqDay1SecondDraw = resolveMapCardAttemptTransition({
+    currentSlot: acqDay1.nextSlot,
+    acquisitionDaysDone: acqDay1.nextAcquisitionDaysDone,
+    lastPracticedDate: "2027-01-01",
+    currentNextDueLogDate: acqDay1.nextDueLogDate,
+    logDate: "2027-01-01",
+    passed: true,
+    updateCardSlot: true,
+  });
+  assert.equal(acqDay1SecondDraw.nextSlot, 1, "Day 1 acquisition must stay at Slot 1");
+  assert.equal(acqDay1SecondDraw.nextAcquisitionDaysDone, 1, "Cannot count multiple acquisition days on same date");
+
+  // Completing Day 4 of acquisition graduates into Cepeda Slot 1 (+2d)
+  const acqDay4Grad = resolveMapCardAttemptTransition({
+    currentSlot: 1,
+    acquisitionDaysDone: 3,
+    lastPracticedDate: "2027-01-03",
+    currentNextDueLogDate: "2027-01-04",
+    logDate: "2027-01-04",
+    passed: true,
+    updateCardSlot: true,
+  });
+  assert.equal(acqDay4Grad.nextAcquisitionDaysDone, 4);
+  assert.equal(acqDay4Grad.nextSlot, 1);
+  assert.equal(acqDay4Grad.nextDueLogDate, "2027-01-06");
+
+  // Post-acquisition same-day second pass cannot jump another Cepeda slot on same date
+  const cepedaPass1 = resolveMapCardAttemptTransition({
+    currentSlot: 1,
+    acquisitionDaysDone: 4,
+    lastPracticedDate: "2027-01-04",
+    currentNextDueLogDate: "2027-01-06",
+    logDate: "2027-01-06",
+    passed: true,
+    updateCardSlot: true,
+  });
+  assert.equal(cepedaPass1.nextSlot, 2);
+  assert.equal(cepedaPass1.nextDueLogDate, "2027-01-10");
+
+  const cepedaSameDayPass2 = resolveMapCardAttemptTransition({
+    currentSlot: cepedaPass1.nextSlot,
+    acquisitionDaysDone: 4,
+    lastPracticedDate: "2027-01-06",
+    currentNextDueLogDate: cepedaPass1.nextDueLogDate,
+    logDate: "2027-01-06",
+    passed: true,
+    updateCardSlot: true,
+  });
+  assert.equal(cepedaSameDayPass2.nextSlot, 2, "Must guard against same-day slot catapult");
+
+  const cepedaFailReset = resolveMapCardAttemptTransition({
+    currentSlot: 3,
+    acquisitionDaysDone: 4,
+    lastPracticedDate: "2027-01-06",
+    currentNextDueLogDate: "2027-01-13",
+    logDate: "2027-01-13",
+    passed: false,
+    updateCardSlot: true,
+  });
+  assert.equal(cepedaFailReset.nextSlot, 1);
+  assert.equal(cepedaFailReset.nextDueLogDate, "2027-01-15");
 
   console.log("✓ All 53rd BCS Rapid Map Mastery unit tests passed!");
 }

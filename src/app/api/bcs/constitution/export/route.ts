@@ -8,6 +8,7 @@ import {
   bcsConstitutionWrittenLogs,
 } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
+import { buildFsrsRevlogCsv } from "@/lib/bcs/fsrs6-optimizer";
 import { getUnitSpec } from "@/lib/bcs/constitution/curriculum-150-units";
 
 export const dynamic = "force-dynamic";
@@ -28,17 +29,7 @@ export async function GET(request: NextRequest) {
       .where(eq(bcsConstitutionRevlogs.userId, owner.userId))
       .orderBy(asc(bcsConstitutionRevlogs.reviewedAt));
 
-    const header = "card_id,review_time,review_rating,review_state,review_duration";
-    const lines = revlogs.map((r) =>
-      [
-        r.cardId,
-        r.reviewedAt.getTime(),
-        r.rating,
-        r.stateBefore,
-        r.reviewDurationMs ?? 0,
-      ].join(",")
-    );
-    return new NextResponse([header, ...lines].join("\n"), {
+    return new NextResponse(buildFsrsRevlogCsv(revlogs), {
       headers: {
         "Content-Type": "text/csv; charset=utf-8",
         "Content-Disposition":

@@ -4,9 +4,11 @@ import {
   buildFluencyFlashDeck,
   computeBpscNetMcqScore,
   computeMathCampaignState,
+  evaluateMathExitGate,
   getMathWeekSpec,
   getRecommendedInterleavedClusters,
   MATH_43_WEEK_LADDER,
+  resolveMathErrorColdSolve,
 } from "./math-curriculum";
 import {
   normalizeMathCluster,
@@ -187,6 +189,60 @@ S | clock | Angle between clock hands at 3:40 | Sign slip subtracting 180 from 4
     OFFICIAL_SYLLABUS_LECTURES.filter((l) => l.group === "ma").length,
     5
   );
+
+  // 9. Math Error Cold-Solve Same-Day Stage Guard
+  const firstColdSolve = resolveMathErrorColdSolve({
+    intervalStage: 0,
+    cleanSolveCount: 0,
+    lastPracticedDate: null,
+    todayLogical: "2027-02-01",
+  });
+  assert.equal(firstColdSolve.nextStage, 1);
+  assert.equal(firstColdSolve.nextCleanCount, 1);
+  assert.equal(firstColdSolve.nextDueLogDate, "2027-02-05"); // +4d
+
+  const duplicateSameDaySolve = resolveMathErrorColdSolve({
+    intervalStage: firstColdSolve.nextStage,
+    cleanSolveCount: firstColdSolve.nextCleanCount,
+    lastPracticedDate: "2027-02-01",
+    todayLogical: "2027-02-01",
+  });
+  assert.equal(duplicateSameDaySolve.nextStage, 1, "Same-day click must NOT jump Stage 1 -> Stage 2");
+  assert.equal(duplicateSameDaySolve.nextCleanCount, 1);
+
+  // 10. Empirical Math Exit Gate Verification
+  const failPhase1Mock = {
+    id: "m1",
+    mockDate: "2027-02-26",
+    mockKind: "phase1_gate" as const,
+    title: "Phase 1 Attempt",
+    preliMathCorrect: 12,
+    preliMathWrong: 4,
+    preliMathBlank: 4,
+    preliMaCorrect: 10,
+    preliMaWrong: 2,
+    preliMaBlank: 3,
+    preliNetScore35: 19,
+    writtenMathScore50: null,
+    writtenMaCorrect: null,
+    writtenMaWrong: null,
+    writtenMaNet50: null,
+    durationMins: 45,
+    calculatorRuleHonored: true,
+    blindGuessesCount: 0,
+    kcstReflection: null,
+  };
+  assert.equal(
+    evaluateMathExitGate("phase1_gate", [failPhase1Mock]).status,
+    "attempted_below_target"
+  );
+  assert.equal(
+    evaluateMathExitGate("phase1_gate", [
+      { ...failPhase1Mock, preliMathCorrect: 18, preliMaCorrect: 12, preliNetScore35: 27 },
+    ]).status,
+    "passed"
+  );
+  assert.equal(evaluateMathExitGate("phase3_gate", []).status, "pending");
 
   console.log("✓ All 53rd BCS Math & Mental Ability unit tests passed!");
 }

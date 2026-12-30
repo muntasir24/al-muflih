@@ -12,7 +12,10 @@ import {
 } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
-import { computeBpscNetMcqScore } from "@/lib/bcs/math-curriculum";
+import {
+  computeBpscNetMcqScore,
+  evaluateMathExitGate,
+} from "@/lib/bcs/math-curriculum";
 import {
   MATH_EXIT_GATES,
   type MathCampaignInfo,
@@ -270,25 +273,34 @@ export function MocksAndExitGatesTab({
 
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {MATH_EXIT_GATES.map((gate) => {
-            const logged = mocks.find((m) => m.mockKind === gate.id);
+            const evaluation = evaluateMathExitGate(gate.id, mocks);
+            const logged = evaluation.bestAttempt;
+            const cardCls =
+              evaluation.status === "passed"
+                ? "bg-[#ECFDF3] border-[#16A34A]"
+                : evaluation.status === "attempted_below_target"
+                ? "bg-[#FFFBEB] border-[#D97706]"
+                : "bg-[#FBFBF8] border-[#111111]";
             return (
               <div
                 key={gate.id}
-                className={`p-3.5 border-1.5 flex flex-col justify-between gap-2.5 ${
-                  logged
-                    ? "bg-[#ECFDF3] border-[#16A34A]"
-                    : "bg-[#FBFBF8] border-[#111111]"
-                }`}
+                className={`p-3.5 border-1.5 flex flex-col justify-between gap-2.5 ${cardCls}`}
               >
                 <div className="space-y-1">
                   <div className="flex items-center justify-between gap-2">
                     <span className="px-2 py-0.5 text-[10px] font-mono font-extrabold bg-[#111111] text-white">
                       {gate.stageLabel.toUpperCase()}
                     </span>
-                    {logged && (
+                    {evaluation.status === "passed" && logged && (
                       <span className="text-[10px] font-mono font-bold text-[#15803D] inline-flex items-center gap-1">
                         <CheckCircle2 className="w-3.5 h-3.5" />
-                        Logged {logged.mockDate}
+                        Passed {logged.mockDate}
+                      </span>
+                    )}
+                    {evaluation.status === "attempted_below_target" && logged && (
+                      <span className="text-[10px] font-mono font-bold text-[#B45309] inline-flex items-center gap-1">
+                        <AlertTriangle className="w-3.5 h-3.5" />
+                        Retry Needed
                       </span>
                     )}
                   </div>
@@ -298,11 +310,22 @@ export function MocksAndExitGatesTab({
                   <p className="text-[11px] text-[#52525B] font-bangla">
                     {isEn ? gate.targetSummaryEn : gate.targetSummaryBn}
                   </p>
+                  {evaluation.status === "attempted_below_target" && (
+                    <p className="text-[10px] font-mono font-bold text-[#B45309]">
+                      {isEn ? evaluation.reasonEn : evaluation.reasonBn}
+                    </p>
+                  )}
                 </div>
 
                 <div className="flex items-center justify-between gap-2 pt-1 border-t border-[#E4E4DF]">
                   {logged ? (
-                    <span className="text-[11px] font-mono font-bold text-[#15803D]">
+                    <span
+                      className={`text-[11px] font-mono font-bold ${
+                        evaluation.status === "passed"
+                          ? "text-[#15803D]"
+                          : "text-[#B45309]"
+                      }`}
+                    >
                       {logged.preliNetScore35 !== null
                         ? `Preli Net: ${logged.preliNetScore35}/35`
                         : `Written: ${

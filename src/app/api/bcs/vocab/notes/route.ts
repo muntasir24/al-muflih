@@ -50,10 +50,13 @@ const noteInputZ = z.object({
   tags: z.array(z.string().trim().max(40)).max(10).default([]),
 });
 
+const VOCAB_CORPUS_NOTE_CEILING = 2100;
+
 const postBodyZ = z.union([
   z.object({ seedStarter: z.literal(true) }),
   z.object({
     notes: z.array(noteInputZ).min(1).max(50),
+    bypassCeiling: z.boolean().optional(),
   }),
   noteInputZ,
 ]);
@@ -180,6 +183,21 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(
       { error: "All provided words already exist in your Note Khata Vault." },
       { status: 409 }
+    );
+  }
+
+  const bypassCeiling =
+    "bypassCeiling" in parsed.data ? Boolean(parsed.data.bypassCeiling) : false;
+  if (
+    !("seedStarter" in parsed.data) &&
+    !bypassCeiling &&
+    existingNotes.length + toInsert.length > VOCAB_CORPUS_NOTE_CEILING
+  ) {
+    return NextResponse.json(
+      {
+        error: `2,100-Word Corpus Ceiling Reached (${existingNotes.length}/${VOCAB_CORPUS_NOTE_CEILING}). Per the Scientific Vocabulary Plan, prune low-yield words or focus on FSRS-6 consolidation to prevent review overload.`,
+      },
+      { status: 400 }
     );
   }
 

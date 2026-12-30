@@ -10,6 +10,7 @@ import {
 import {
   computeBpscMcqNet,
   computeConstitutionCampaignState,
+  evaluateConstitutionExitGates,
   resolveConstitutionDailyNewCap,
 } from "./constitution-fsrs";
 import {
@@ -628,6 +629,34 @@ function runConstitutionTests() {
       `Broken trailing hasanta before ellipsis in seed card ${card.seedCode}`
     );
   }
+
+  // 15. Empirical Constitution Exit Gates Invariant (must not pass from calendar alone)
+  const emptyGates = evaluateConstitutionExitGates({
+    writtenLogs: [],
+    unitsDecodedCount: 150,
+    writtenEssaysCompleted: 0,
+  });
+  assert.equal(
+    emptyGates.every((g) => g.status !== "passed"),
+    true,
+    "No gate should mark passed without logged MCQ/IRAC verification scores"
+  );
+
+  const passedGate1 = evaluateConstitutionExitGates({
+    writtenLogs: [
+      {
+        entryKind: "preli_timed_mock",
+        totalScoreOutOf20: null,
+        preliMcqTotal: 40,
+        preliNetScore: 34,
+        durationMins: 25,
+      },
+    ],
+    unitsDecodedCount: 45,
+    writtenEssaysCompleted: 0,
+  });
+  assert.equal(passedGate1[0].status, "passed");
+  assert.equal(passedGate1[1].status, "in_progress");
 
   console.log(
     `✓ Constitution test suite passed (14/14 invariants • ${index.length} indexed provisions • ${CONSTITUTION_150_UNITS.length} units • ${CONSTITUTION_SEED_CARDS.length} FSRS-6 cards)`

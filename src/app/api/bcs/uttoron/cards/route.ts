@@ -19,6 +19,7 @@ import {
   UTTORON_STARTER_SEED_CARDS,
 } from "@/lib/bcs/uttoron-syllabus";
 import {
+  checkUttoronInsertionQuotas,
   ensureUserUttoronPreset,
   loadBcsUttoronWorkspaceData,
 } from "@/lib/bcs/uttoron-server";
@@ -46,6 +47,7 @@ const singleCardSchema = z.object({
   optionAContrast: z.string().trim().max(300).optional(),
   distinguishingHook: z.string().trim().max(300).optional(),
   sourceRef: z.string().trim().max(200).optional(),
+  bypassQuota: z.boolean().optional(),
 });
 
 const bulkPipeSchema = z.object({
@@ -62,6 +64,7 @@ const bulkPipeSchema = z.object({
     ])
     .default("confusion_option"),
   rawText: z.string().trim().min(3).max(30000),
+  bypassQuota: z.boolean().optional(),
 });
 
 const seedStarterSchema = z.object({
@@ -149,6 +152,16 @@ export async function POST(request: NextRequest) {
 
   if (parsed.data.action === "create_single") {
     const d = parsed.data;
+    const quotaCheck = await checkUttoronInsertionQuotas({
+      userId: owner.userId,
+      preset,
+      incoming: [{ lectureCode: d.lectureCode, cardCategory: d.cardCategory }],
+      bypassQuota: d.bypassQuota,
+    });
+    if (!quotaCheck.ok) {
+      return NextResponse.json({ error: quotaCheck.error }, { status: 400 });
+    }
+
     const spec = UTTORON_LECTURE_MAP[d.lectureCode];
     const subjectTrack: UttoronSubjectSlug =
       spec?.subjectTrack ?? "bd_affairs";
@@ -286,6 +299,19 @@ export async function POST(request: NextRequest) {
       { error: "No valid lines found. Format each line as: Prompt | Answer | A vs B (optional) | Memory Hook (optional)." },
       { status: 400 }
     );
+  }
+
+  const bulkQuotaCheck = await checkUttoronInsertionQuotas({
+    userId: owner.userId,
+    preset,
+    incoming: rowsToInsert.map((r) => ({
+      lectureCode: r.lectureCode,
+      cardCategory: r.cardCategory ?? d.cardCategory,
+    })),
+    bypassQuota: d.bypassQuota,
+  });
+  if (!bulkQuotaCheck.ok) {
+    return NextResponse.json({ error: bulkQuotaCheck.error }, { status: 400 });
   }
 
   await db.insert(bcsUttoronCards).values(rowsToInsert);

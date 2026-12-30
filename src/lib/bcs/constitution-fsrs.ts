@@ -150,3 +150,115 @@ export function resolveConstitutionDailyNewCap(params: {
 export function computeBpscMcqNet(correct: number, wrong: number): number {
   return Math.round((correct - 0.5 * wrong) * 100) / 100;
 }
+
+export interface ConstitutionExitGateStatus {
+  id: "gate_m2" | "gate_m5" | "gate_m8" | "gate_m10";
+  status: "passed" | "in_progress" | "pending";
+  progressLabel: string;
+}
+
+/**
+ * Evaluates all 4 Constitution Milestone Exit Gates against actual decoded unit
+ * counts, logged Preli MCQ net scores (-0.50), and scored IRAC-BD written scripts
+ * rather than trusting calendar elapsed time alone.
+ */
+export function evaluateConstitutionExitGates(params: {
+  writtenLogs: ReadonlyArray<{
+    entryKind: string;
+    totalScoreOutOf20: number | null;
+    preliMcqTotal: number | null;
+    preliNetScore: number | null;
+    durationMins: number | null;
+  }>;
+  unitsDecodedCount: number;
+  writtenEssaysCompleted: number;
+}): ConstitutionExitGateStatus[] {
+  const { writtenLogs, unitsDecodedCount, writtenEssaysCompleted } = params;
+
+  const hasMcqPassing = (minQ: number, minRatio: number): boolean =>
+    writtenLogs.some(
+      (w) =>
+        w.preliMcqTotal !== null &&
+        w.preliMcqTotal >= minQ &&
+        w.preliNetScore !== null &&
+        w.preliNetScore / w.preliMcqTotal >= minRatio
+    );
+
+  const hasIracPassing = (minScore20: number): boolean =>
+    writtenLogs.some(
+      (w) => w.totalScoreOutOf20 !== null && w.totalScoreOutOf20 >= minScore20
+    );
+
+  const g1Mcq = hasMcqPassing(30, 0.8);
+  const g1Pass = unitsDecodedCount >= 40 && g1Mcq;
+
+  const g2Mcq = hasMcqPassing(40, 0.82);
+  const g2Pass =
+    unitsDecodedCount >= 105 && g2Mcq && writtenEssaysCompleted >= 3;
+
+  const g3Mcq = hasMcqPassing(50, 0.85);
+  const g3Irac = hasIracPassing(14);
+  const g3Pass = unitsDecodedCount >= 150 && g3Mcq && g3Irac;
+
+  const g4Mcq = hasMcqPassing(30, 0.88);
+  const g4Endurance =
+    writtenLogs.some(
+      (w) =>
+        (w.entryKind === "monthly_exit_gate" ||
+          (w.durationMins !== null && w.durationMins <= 69)) &&
+        (w.totalScoreOutOf20 ?? 0) >= 14
+    ) || writtenEssaysCompleted >= 12;
+  const g4Pass = g4Mcq && g4Endurance;
+
+  const statusOf = (
+    passed: boolean,
+    started: boolean
+  ): "passed" | "in_progress" | "pending" =>
+    passed ? "passed" : started ? "in_progress" : "pending";
+
+  return [
+    {
+      id: "gate_m2",
+      status: statusOf(g1Pass, unitsDecodedCount > 0 || g1Mcq),
+      progressLabel: g1Pass
+        ? "Verified ✓"
+        : `Units ${Math.min(40, unitsDecodedCount)}/40 · ${
+            g1Mcq ? "MCQ ≥80% ✓" : "Needs ≥80% MCQ"
+          }`,
+    },
+    {
+      id: "gate_m5",
+      status: statusOf(
+        g2Pass,
+        unitsDecodedCount >= 40 || g2Mcq || writtenEssaysCompleted > 0
+      ),
+      progressLabel: g2Pass
+        ? "Verified ✓"
+        : `Units ${Math.min(105, unitsDecodedCount)}/105 · Essays ${Math.min(
+            3,
+            writtenEssaysCompleted
+          )}/3 · ${g2Mcq ? "MCQ ≥82% ✓" : "Needs ≥82% MCQ"}`,
+    },
+    {
+      id: "gate_m8",
+      status: statusOf(
+        g3Pass,
+        unitsDecodedCount >= 105 || g3Mcq || g3Irac
+      ),
+      progressLabel: g3Pass
+        ? "Verified ✓"
+        : `Units ${Math.min(150, unitsDecodedCount)}/150 · ${
+            g3Mcq ? "MCQ ≥85% ✓" : "Needs ≥85% MCQ"
+          } · ${g3Irac ? "IRAC ≥14/20 ✓" : "Needs ≥14/20"}`,
+    },
+    {
+      id: "gate_m10",
+      status: statusOf(g4Pass, g4Mcq || g4Endurance),
+      progressLabel: g4Pass
+        ? "Verified ✓"
+        : `${g4Mcq ? "MCQ ≥88% ✓" : "Needs ≥88% MCQ"} · ${
+            g4Endurance ? "60m Endurance ✓" : "Needs 69m / 12 Essays"
+          }`,
+    },
+  ];
+}

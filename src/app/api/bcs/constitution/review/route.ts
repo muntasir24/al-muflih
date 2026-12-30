@@ -12,9 +12,11 @@ import { getApiOwner } from "@/lib/auth/owner";
 import { getLogicalDateString } from "@/lib/utils";
 import {
   CardState,
+  clampClientReviewTimestamp,
   getStudyDayNumber,
   type RatingValue,
 } from "@/lib/bcs/fsrs6";
+import { computeNeedsLeechRepair } from "@/lib/bcs/synergy-governor";
 import { createDeterministicLoadBalancer } from "@/lib/bcs/vocab-server";
 import {
   constCardRowToFsrsCard,
@@ -30,6 +32,8 @@ const reviewSchema = z.object({
   cardId: z.string().uuid(),
   rating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   durationMs: z.number().int().min(0).max(120000).optional(),
+  expectedReps: z.number().int().min(0).optional(),
+  reviewedAtClient: z.string().optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -53,7 +57,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { cardId, rating, durationMs } = parsed.data;
+  const { cardId, rating, durationMs, expectedReps, reviewedAtClient } =
+    parsed.data;
 
   const [cardRows, settingsRows, preset] = await Promise.all([
     db
@@ -82,9 +87,28 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Card not found" }, { status: 404 });
   }
 
+  const serverNow = new Date();
+  if (
+    (expectedReps !== undefined && cardRow.reps !== expectedReps) ||
+    (cardRow.lastReviewAt !== null &&
+      serverNow.getTime() - cardRow.lastReviewAt.getTime() < 1000)
+  ) {
+    return NextResponse.json(
+      {
+        error: "Card already reviewed; refreshing queue.",
+        alreadyReviewed: true,
+      },
+      { status: 409 }
+    );
+  }
+
   const tz = settingsRows[0]?.timezone ?? "Asia/Dhaka";
   const cutoff = settingsRows[0]?.dayCutoffHour ?? 4;
-  const now = new Date();
+  const now = clampClientReviewTimestamp(
+    reviewedAtClient,
+    serverNow,
+    cardRow.lastReviewAt
+  );
   const todayLogical = getLogicalDateString(tz, cutoff, now);
   const todayStudyDay = getStudyDayNumber(now, tz, cutoff);
 
@@ -109,29 +133,49 @@ export async function POST(request: NextRequest) {
   const nextCard = outcome.card;
 
   const leechThreshold = preset.leechThreshold ?? 3;
-  const needsLeechRepair =
-    cardRow.needsLeechRepair ||
-    (nextCard.lapses >= leechThreshold && nextCard.lapses > cardRow.lapses);
+  const needsLeechRepair = computeNeedsLeechRepair({
+    currentNeedsRepair: cardRow.needsLeechRepair,
+    prevLapses: cardRow.lapses,
+    nextLapses: nextCard.lapses,
+    leechThreshold,
+  });
+
+  const updatedCard = await db
+    .update(bcsConstitutionCards)
+    .set({
+      state: nextCard.state,
+      step: nextCard.step,
+      stability: nextCard.stability,
+      difficulty: nextCard.difficulty,
+      dueAt: nextCard.dueAt,
+      dueStudyDay: nextCard.dueStudyDay,
+      lastReviewAt: nextCard.lastReviewAt,
+      scheduledDays: nextCard.scheduledDays,
+      reps: nextCard.reps,
+      lapses: nextCard.lapses,
+      leeched: nextCard.leeched,
+      needsLeechRepair,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(bcsConstitutionCards.id, cardRow.id),
+        eq(bcsConstitutionCards.reps, cardRow.reps)
+      )
+    )
+    .returning({ id: bcsConstitutionCards.id });
+
+  if (!updatedCard[0]) {
+    return NextResponse.json(
+      {
+        error: "Card already reviewed; refreshing queue.",
+        alreadyReviewed: true,
+      },
+      { status: 409 }
+    );
+  }
 
   await Promise.all([
-    db
-      .update(bcsConstitutionCards)
-      .set({
-        state: nextCard.state,
-        step: nextCard.step,
-        stability: nextCard.stability,
-        difficulty: nextCard.difficulty,
-        dueAt: nextCard.dueAt,
-        dueStudyDay: nextCard.dueStudyDay,
-        lastReviewAt: nextCard.lastReviewAt,
-        scheduledDays: nextCard.scheduledDays,
-        reps: nextCard.reps,
-        lapses: nextCard.lapses,
-        leeched: nextCard.leeched,
-        needsLeechRepair,
-        updatedAt: now,
-      })
-      .where(eq(bcsConstitutionCards.id, cardRow.id)),
     // Article-level sibling burying until tomorrow
     db
       .update(bcsConstitutionCards)

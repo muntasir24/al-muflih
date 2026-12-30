@@ -1,5 +1,5 @@
-import { NextResponse } from "next/server";
-import { eq } from "drizzle-orm";
+import { NextRequest, NextResponse } from "next/server";
+import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import {
   bcsUttoronCards,
@@ -12,11 +12,31 @@ import {
   bcsUttoronStagingCards,
 } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
+import { buildFsrsRevlogCsv } from "@/lib/bcs/fsrs6-optimizer";
 
-export async function GET() {
+export async function GET(request: NextRequest) {
   const owner = await getApiOwner();
   if (!owner) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const format = request.nextUrl.searchParams.get("format") ?? "json";
+
+  if (format === "revlogs_csv") {
+    const revlogs = await db
+      .select()
+      .from(bcsUttoronRevlogs)
+      .where(eq(bcsUttoronRevlogs.userId, owner.userId))
+      .orderBy(asc(bcsUttoronRevlogs.reviewedAt));
+
+    return new NextResponse(buildFsrsRevlogCsv(revlogs), {
+      status: 200,
+      headers: {
+        "Content-Type": "text/csv; charset=utf-8",
+        "Content-Disposition":
+          'attachment; filename="53rd-bcs-uttoron-fsrs6-revlogs.csv"',
+      },
+    });
   }
 
   const [

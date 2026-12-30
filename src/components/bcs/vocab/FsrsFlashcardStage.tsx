@@ -49,6 +49,7 @@ export function FsrsFlashcardStage({
 }: FsrsFlashcardStageProps) {
   const topCard = queue[0] ?? null;
   const [revealed, setRevealed] = useState(false);
+  const [hideIntervals, setHideIntervals] = useState(false);
   const [peekSynAnt, setPeekSynAnt] = useState(false);
   const [typedSpelling, setTypedSpelling] = useState("");
   const [grading, setGrading] = useState(false);
@@ -86,8 +87,18 @@ export function FsrsFlashcardStage({
             cardId: topCard.cardId,
             rating,
             durationMs,
+            expectedReps: topCard.reps,
+            reviewedAtClient: new Date().toISOString(),
           }),
         });
+        if (res.status === 409) {
+          setRevealed(false);
+          setPeekSynAnt(false);
+          setTypedSpelling("");
+          setSurgeryOpen(false);
+          await onRefresh();
+          return;
+        }
         if (!res.ok) {
           const d = (await res.json().catch(() => ({}))) as { error?: string };
           throw new Error(d.error ?? "Could not save review.");
@@ -684,13 +695,22 @@ export function FsrsFlashcardStage({
             )}
 
             {/* Honest Grading Reminder + 4 Honest FSRS-6 Grading Buttons */}
-            <div className="text-[11px] font-mono text-[#52525B] flex flex-wrap items-center justify-between gap-1">
+            <div className="text-[11px] font-mono text-[#52525B] flex flex-wrap items-center justify-between gap-2">
               <span>
                 Honest FSRS-6 Rule: Forgot or wrong spelling/preposition? Press{" "}
                 <strong className="text-[#B91C1C]">1 · Again</strong> — never
                 press Hard when you forgot!
               </span>
-              <span className="text-[10px]">Keys: 1 / 2 / 3 / 4</span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setHideIntervals((v) => !v)}
+                  className="px-2 py-0.5 border border-[#111111] bg-white text-[#111111] text-[10px] font-bold hover:bg-[#FBFBF8] cursor-pointer"
+                >
+                  {hideIntervals ? "Show Intervals" : "Hide Intervals"}
+                </button>
+                <span className="text-[10px]">Keys: 1 / 2 / 3 / 4</span>
+              </div>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
               {(
@@ -704,7 +724,7 @@ export function FsrsFlashcardStage({
                   {
                     r: 2 as RatingValue,
                     title: "2 · Hard",
-                    sub: "Effortful",
+                    sub: "Recalled (effortful)",
                     cls: "bg-[#FFFDF0] border-[#111111] text-[#111111] hover:bg-[#FACC15]",
                   },
                   {
@@ -734,7 +754,7 @@ export function FsrsFlashcardStage({
                       {btn.title}
                     </div>
                     <div className="text-sm font-mono font-extrabold mt-0.5">
-                      {p.intervalText}
+                      {hideIntervals ? "—" : p.intervalText}
                     </div>
                     <div className="text-[10px] opacity-80">{btn.sub}</div>
                   </button>

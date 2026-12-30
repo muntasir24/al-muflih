@@ -1,13 +1,18 @@
 import assert from "node:assert/strict";
 import {
   AnkiFSRS6Scheduler,
+  CardState,
+  clampClientReviewTimestamp,
+  computeTrueRetentionFromRevlogs,
   elapsedStudyDays,
   FSRS6_DEFAULT_PARAMETERS,
   FSRS6Model,
   prepareFSRS6Parameters,
   Rating,
+  validateIntradayStepsSecs,
   type RatingValue,
 } from "./fsrs6";
+import { optimizeFsrs6ParametersFromRevlogs } from "./fsrs6-optimizer";
 
 function approxEqual(actual: number, expected: number, tol = 1e-5, label = "") {
   const diff = Math.abs(actual - expected);
@@ -295,3 +300,160 @@ const DR = 0.9;
 console.log(
   "PASS: All 8 FSRS-6 golden vectors, both 13-rating sequences, parameter clipper, Asia/Dhaka 4 AM rollover, and load-balancer parity checks passed!"
 );
+
+// 13. Canonical Default DR = 0.90 & enableShortTerm = false
+{
+  const defaultSched = new AnkiFSRS6Scheduler();
+  assert.equal(
+    defaultSched.desiredRetention,
+    0.9,
+    "AnkiFSRS6Scheduler fallback desiredRetention must be 0.90"
+  );
+
+  const longOnly = new FSRS6Model(FSRS6_DEFAULT_PARAMETERS, {
+    enableShortTerm: false,
+  });
+  // When enableShortTerm=false, t=0 Good on S=2.3065 runs multi-day recall with R=1.0 -> S unchanged (no short-term multiplier)
+  const stOff = longOnly.step({ stability: 2.3065, difficulty: 2.118104 }, 0, Rating.Again);
+  assert.ok(
+    stOff.stability < 0.775084,
+    "enableShortTerm=false must run nextForgetStability instead of shortTermStability on t=0 Again"
+  );
+}
+
+// 14. Empty-steps graduation monotonicity (enforceMonotonicity true vs false)
+{
+  const now = new Date("2027-02-10T10:00:00+06:00");
+  const baseCard = {
+    id: "empty-step-mono",
+    state: CardState.New,
+    step: null,
+    stability: 1.0,
+    difficulty: 9.8,
+    dueAt: now,
+    dueStudyDay: null,
+    lastReviewAt: new Date("2027-02-09T10:00:00+06:00"),
+    scheduledDays: 0,
+    reps: 1,
+    lapses: 0,
+    leeched: false,
+  };
+  const monoOn = new AnkiFSRS6Scheduler({
+    desiredRetention: 0.9,
+    enableFuzz: false,
+    enforceMonotonicity: true,
+    learningStepsSecs: [],
+    relearningStepsSecs: [],
+  });
+  const pv = monoOn.preview(baseCard, now);
+  assert.ok(
+    pv[Rating.Good].scheduledDays >= pv[Rating.Hard].scheduledDays + 1,
+    "Empty-steps graduation with enforceMonotonicity=true must enforce Good >= Hard + 1"
+  );
+  assert.ok(
+    pv[Rating.Easy].scheduledDays >= pv[Rating.Good].scheduledDays + 1,
+    "Empty-steps graduation with enforceMonotonicity=true must enforce Easy >= Good + 1"
+  );
+}
+
+// 15. Intraday step validator
+{
+  assert.deepEqual(validateIntradayStepsSecs([]), []);
+  assert.deepEqual(validateIntradayStepsSecs([600]), [600]);
+  assert.deepEqual(validateIntradayStepsSecs([60, 600]), [60, 600]);
+  assert.throws(() => validateIntradayStepsSecs([86400]), /86400/);
+  assert.throws(() => validateIntradayStepsSecs([600, 600]), /strictly increasing/);
+  assert.throws(() => validateIntradayStepsSecs([1800, 900]), /strictly increasing/);
+}
+
+// 16. True Retention deduplication & client timestamp bounds
+{
+  const tr = computeTrueRetentionFromRevlogs([
+    { cardId: "c1", logDate: "2027-01-01", rating: Rating.Again, elapsedDays: 0 }, // ignored (same-day)
+    { cardId: "c1", logDate: "2027-01-03", rating: Rating.Again, elapsedDays: 2 }, // 1st cross-day = Fail
+    { cardId: "c1", logDate: "2027-01-03", rating: Rating.Good, elapsedDays: 2 }, // duplicate same-day ignored
+    { cardId: "c2", logDate: "2027-01-03", rating: Rating.Hard, elapsedDays: 3 }, // Pass
+    { cardId: "c3", logDate: "2027-01-04", rating: Rating.Good, elapsedDays: 5 }, // Pass
+  ]);
+  assert.equal(tr.totalCount, 3);
+  assert.equal(tr.passedCount, 2);
+  assert.equal(tr.trueRetentionPct, 66.7);
+
+  const serverNow = new Date("2027-02-01T12:00:00Z");
+  const lastRev = new Date("2027-02-01T11:59:50Z");
+  assert.equal(
+    clampClientReviewTimestamp("2027-02-01T00:00:00Z", serverNow, lastRev).getTime(),
+    serverNow.getTime(),
+    "Clock skew > 5m must fall back to serverNow"
+  );
+  assert.ok(
+    clampClientReviewTimestamp("2027-02-01T11:59:40Z", serverNow, lastRev).getTime() >
+      lastRev.getTime(),
+    "Clamped review timestamp must stay strictly after lastReviewAt"
+  );
+}
+
+// 17. Official @open-spaced-repetition/binding FSRS-6 Optimizer (sparse + 200+ revlogs)
+async function runOptimizerTests() {
+  const sparse = await optimizeFsrs6ParametersFromRevlogs({
+    revlogs: [],
+    currentWeights: FSRS6_DEFAULT_PARAMETERS,
+    timezone: "Asia/Dhaka",
+    rolloverHour: 4,
+    numRelearningSteps: 1,
+  });
+  assert.equal(sparse.adopted, false);
+  assert.equal(sparse.weights.length, 21);
+
+  const syntheticRevlogs: Array<{
+    cardId: string;
+    reviewedAt: Date;
+    rating: number;
+    stateBefore: number;
+    elapsedDays: number;
+    reviewDurationMs: number | null;
+  }> = [];
+
+  const baseMs = Date.UTC(2027, 0, 1, 6, 0, 0);
+  for (let c = 0; c < 45; c++) {
+    const cid = `opt-card-${c}`;
+    let t = baseMs + (c % 5) * 86_400_000;
+    const steps = [
+      { rating: 3, dt: 0, stateBefore: 0 },
+      { rating: 3, dt: 2, stateBefore: 2 },
+      { rating: c % 3 === 0 ? 1 : 3, dt: 7, stateBefore: 2 },
+      { rating: 3, dt: 1, stateBefore: c % 3 === 0 ? 3 : 2 },
+      { rating: 4, dt: 14, stateBefore: 2 },
+    ];
+    for (const s of steps) {
+      t += s.dt * 86_400_000;
+      syntheticRevlogs.push({
+        cardId: cid,
+        reviewedAt: new Date(t),
+        rating: s.rating,
+        stateBefore: s.stateBefore,
+        elapsedDays: s.dt,
+        reviewDurationMs: 4500,
+      });
+    }
+  }
+
+  const opt = await optimizeFsrs6ParametersFromRevlogs({
+    revlogs: syntheticRevlogs,
+    currentWeights: FSRS6_DEFAULT_PARAMETERS,
+    timezone: "Asia/Dhaka",
+    rolloverHour: 4,
+    numRelearningSteps: 1,
+  });
+  assert.equal(opt.weights.length, 21, "Optimizer must always return 21 FSRS-6 weights (never 34 FSRS-7 weights)");
+  assert.ok(opt.itemCount >= 100, `Expected >=100 converted FSRS items, got ${opt.itemCount}`);
+  assert.ok(opt.candidateLogLoss !== null && Number.isFinite(opt.candidateLogLoss));
+  console.log(
+    `PASS: FSRS-6 binding optimizer & extended core checks passed (${opt.itemCount} items, adopted=${opt.adopted})!`
+  );
+}
+
+void runOptimizerTests().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

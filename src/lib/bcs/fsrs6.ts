@@ -243,6 +243,7 @@ export class FSRS6Model {
   readonly decay: number;
   readonly factor: number;
   readonly hardSameDayFloor: boolean;
+  readonly enableShortTerm: boolean;
 
   constructor(
     parameters?: readonly number[],
@@ -250,11 +251,14 @@ export class FSRS6Model {
       hardSameDayFloor?: boolean;
       clipParameters?: boolean;
       numRelearningSteps?: number;
+      enableShortTerm?: boolean;
     }
   ) {
+    this.enableShortTerm = options?.enableShortTerm ?? true;
     this.w = prepareFSRS6Parameters(parameters, {
       clip: options?.clipParameters ?? false,
       numRelearningSteps: options?.numRelearningSteps ?? 1,
+      enableShortTerm: this.enableShortTerm,
     });
     this.decay = -this.w[20];
     this.factor = Math.pow(0.9, 1.0 / this.decay) - 1.0;
@@ -351,8 +355,10 @@ export class FSRS6Model {
       Math.pow(difficulty, -this.w[12]) *
       (Math.pow(stability + 1.0, this.w[13]) - 1.0) *
       Math.exp(this.w[14] * (1.0 - retrievability));
-    const sShort = stability / Math.exp(this.w[17] * this.w[18]);
-    return this.clampS(Math.min(sLong, sShort));
+    const sCap = this.enableShortTerm
+      ? stability / Math.exp(this.w[17] * this.w[18])
+      : stability;
+    return this.clampS(Math.min(sLong, sCap));
   }
 
   /** Computes the next (S, D) state for a single review transition. */
@@ -373,7 +379,7 @@ export class FSRS6Model {
     const dt = Math.max(0, Math.round(elapsedDays));
     const nextD = this.nextDifficulty(d, rating);
 
-    if (dt < 1) {
+    if (dt < 1 && this.enableShortTerm) {
       return {
         stability: this.shortTermStability(s, rating),
         difficulty: nextD,
@@ -552,6 +558,9 @@ export function formatIntervalHuman(
   scheduledDays: number
 ): string {
   if (scheduledDays <= 0) {
+    if (scheduledSecs < 60) {
+      return `${Math.max(1, Math.round(scheduledSecs))}s`;
+    }
     const mins = Math.max(1, Math.round(scheduledSecs / 60));
     if (mins < 60) return `${mins}m`;
     const hrs = Math.round(mins / 60);
@@ -564,6 +573,100 @@ export function formatIntervalHuman(
   }
   const yr = Math.round((scheduledDays / 365) * 10) / 10;
   return `${yr}y`;
+}
+
+/**
+ * Validates intraday learning/relearning steps in seconds:
+ * - Each step must be finite, >= 1s, and strictly < 1 day (86400s)
+ * - Steps must be strictly increasing (prevents duplicate 10m/10m or decreasing 30m/15m traps)
+ */
+export function validateIntradayStepsSecs(
+  steps: readonly number[],
+  label = "learningStepsSecs"
+): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < steps.length; i++) {
+    const s = steps[i];
+    if (!Number.isFinite(s) || s < 1 || s >= 86_400) {
+      throw new Error(
+        `Invalid ${label}[${i}]=${s}. Every step must be >= 1s and strictly < 86400s (1 day).`
+      );
+    }
+    const rounded = Math.round(s);
+    if (i > 0 && rounded <= out[i - 1]) {
+      throw new Error(
+        `Invalid ${label}: steps must be strictly increasing (${out[i - 1]}s followed by ${rounded}s).`
+      );
+    }
+    out.push(rounded);
+  }
+  return out;
+}
+
+/**
+ * Computes Anki's observed True Retention % from chronological revlogs:
+ * counts only each card's first cross-day (elapsedDays >= 1) review per study day,
+ * mapping Again (1) = Fail and Hard/Good/Easy (2, 3, 4) = Pass.
+ */
+export function computeTrueRetentionFromRevlogs(
+  revlogs: ReadonlyArray<{
+    cardId: string;
+    logDate: string;
+    rating: number;
+    elapsedDays: number;
+  }>
+): { trueRetentionPct: number | null; passedCount: number; totalCount: number } {
+  const seenCardDay = new Set<string>();
+  let passedCount = 0;
+  let totalCount = 0;
+
+  for (const r of revlogs) {
+    if (r.elapsedDays < 1 || r.rating < 1 || r.rating > 4) continue;
+    const key = `${r.cardId}:${r.logDate}`;
+    if (seenCardDay.has(key)) continue;
+    seenCardDay.add(key);
+    totalCount += 1;
+    if (r.rating >= Rating.Hard) {
+      passedCount += 1;
+    }
+  }
+
+  return {
+    trueRetentionPct:
+      totalCount > 0 ? Math.round((passedCount / totalCount) * 1000) / 10 : null,
+    passedCount,
+    totalCount,
+  };
+}
+
+/**
+ * Clamps an optional client review timestamp against server clock skew (±maxSkewMs)
+ * and guarantees strict monotonicity after card.lastReviewAt.
+ */
+export function clampClientReviewTimestamp(
+  reviewedAtClient: string | number | undefined | null,
+  serverNow: Date,
+  lastReviewAt: Date | null,
+  maxSkewMs = 300_000
+): Date {
+  let candidate = serverNow;
+  if (reviewedAtClient !== undefined && reviewedAtClient !== null && reviewedAtClient !== "") {
+    const parsedMs =
+      typeof reviewedAtClient === "number"
+        ? reviewedAtClient
+        : Date.parse(reviewedAtClient);
+    if (
+      Number.isFinite(parsedMs) &&
+      Math.abs(parsedMs - serverNow.getTime()) <= maxSkewMs
+    ) {
+      candidate = new Date(parsedMs);
+    }
+  }
+
+  if (lastReviewAt !== null && candidate.getTime() <= lastReviewAt.getTime()) {
+    return new Date(Math.max(serverNow.getTime(), lastReviewAt.getTime() + 1));
+  }
+  return candidate;
 }
 
 // ============================================================================
@@ -601,7 +704,7 @@ export class AnkiFSRS6Scheduler {
   constructor(options: SchedulerOptions = {}) {
     this.learningStepsSecs = options.learningStepsSecs ?? [60, 600];
     this.relearningStepsSecs = options.relearningStepsSecs ?? [600];
-    this.desiredRetention = options.desiredRetention ?? 0.87;
+    this.desiredRetention = options.desiredRetention ?? 0.9;
     this.maximumInterval = options.maximumInterval ?? 36500;
     this.allowShortTermFSRS = options.allowShortTermFSRS ?? true;
     this.enableFuzz = options.enableFuzz ?? true;
@@ -615,6 +718,7 @@ export class AnkiFSRS6Scheduler {
       hardSameDayFloor: options.hardSameDayFloor ?? true,
       clipParameters: options.clipParameters ?? false,
       numRelearningSteps: Math.max(1, this.relearningStepsSecs.length),
+      enableShortTerm: this.allowShortTermFSRS,
     });
   }
 
@@ -726,6 +830,12 @@ export class AnkiFSRS6Scheduler {
       ? deterministicFuzzFactor(card.id, card.reps)
       : null;
 
+    const hardGradDays = this.resolveReviewDays(
+      raw.hard.intervalDays,
+      1,
+      fuzzFactor,
+      now
+    );
     const goodGradDays = this.resolveReviewDays(
       raw.good.intervalDays,
       1,
@@ -736,6 +846,24 @@ export class AnkiFSRS6Scheduler {
     const easyGradDays = this.resolveReviewDays(
       raw.easy.intervalDays,
       easyGradMin,
+      fuzzFactor,
+      now
+    );
+
+    const hardStaysShortTerm =
+      this.allowShortTermFSRS && raw.hard.intervalDays < 0.5;
+    const goodEmptyMin =
+      this.enforceMonotonicity && !hardStaysShortTerm ? hardGradDays + 1 : 1;
+    const goodEmptyDays = this.resolveReviewDays(
+      raw.good.intervalDays,
+      goodEmptyMin,
+      fuzzFactor,
+      now
+    );
+    const easyEmptyMin = this.enforceMonotonicity ? goodEmptyDays + 1 : 1;
+    const easyEmptyDays = this.resolveReviewDays(
+      raw.easy.intervalDays,
+      easyEmptyMin,
       fuzzFactor,
       now
     );
@@ -818,13 +946,15 @@ export class AnkiFSRS6Scheduler {
       leeched: boolean
     ): ReviewOutcome => {
       if (rating === Rating.Easy) {
+        const targetEasyDays =
+          steps.length === 0 ? easyEmptyDays : easyGradDays;
         return buildOutcome(
           rating,
           rawState.memory,
           CardState.Review,
           null,
-          easyGradDays,
-          easyGradDays * 86400,
+          targetEasyDays,
+          targetEasyDays * 86400,
           lapses,
           leeched
         );
@@ -846,7 +976,9 @@ export class AnkiFSRS6Scheduler {
         }
         const days =
           rating === Rating.Good
-            ? goodGradDays
+            ? goodEmptyDays
+            : rating === Rating.Hard
+            ? hardGradDays
             : this.resolveReviewDays(rawState.intervalDays, 1, fuzzFactor, now);
         return buildOutcome(
           rating,

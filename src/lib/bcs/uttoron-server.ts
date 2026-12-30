@@ -9,12 +9,14 @@ import {
   bcsUttoronRevlogs,
   bcsUttoronRoutineEvents,
   bcsUttoronStagingCards,
+  userSettings,
 } from "@/db/schema";
 import { getLogicalDateString } from "@/lib/utils";
 import {
   CardState,
   FSRS6_DEFAULT_PARAMETERS,
   Rating,
+  computeTrueRetentionFromRevlogs,
   formatIntervalHuman,
   getStudyDayNumber,
   type AnkiFSRS6Scheduler,
@@ -38,6 +40,7 @@ import {
 import { UTTORON_PART1_ROUTINE_SEED } from "./uttoron-part1-routine";
 import {
   UTTORON_ALL_LECTURES,
+  UTTORON_LECTURE_MAP,
   UTTORON_SUBJECT_TRACKS,
 } from "./uttoron-syllabus";
 import type {
@@ -362,8 +365,8 @@ export async function loadBcsUttoronWorkspaceData(
     routineRows,
     examRows,
     allDailyRows,
-    todayRevlogRows,
-    allRevlogCountRows,
+    allRevlogRows,
+    userSettingsRows,
   ] = await Promise.all([
     db
       .select()
@@ -400,25 +403,31 @@ export async function loadBcsUttoronWorkspaceData(
       .where(eq(bcsUttoronDailyLogs.userId, userId))
       .orderBy(desc(bcsUttoronDailyLogs.logDate)),
     db
-      .select({ id: bcsUttoronRevlogs.id })
+      .select({
+        id: bcsUttoronRevlogs.id,
+        cardId: bcsUttoronRevlogs.cardId,
+        logDate: bcsUttoronRevlogs.logDate,
+        rating: bcsUttoronRevlogs.rating,
+        elapsedDays: bcsUttoronRevlogs.elapsedDays,
+      })
       .from(bcsUttoronRevlogs)
-      .where(
-        and(
-          eq(bcsUttoronRevlogs.userId, userId),
-          eq(bcsUttoronRevlogs.logDate, todayLogical)
-        )
-      )
-      .limit(1),
+      .where(eq(bcsUttoronRevlogs.userId, userId))
+      .orderBy(asc(bcsUttoronRevlogs.reviewedAt)),
     db
-      .select({ id: bcsUttoronRevlogs.id })
-      .from(bcsUttoronRevlogs)
-      .where(eq(bcsUttoronRevlogs.userId, userId)),
+      .select({ ramadanMode: userSettings.ramadanMode })
+      .from(userSettings)
+      .where(eq(userSettings.userId, userId))
+      .limit(1),
   ]);
 
+  const effectiveRamadanMode = Boolean(
+    preset.ramadanMode || userSettingsRows[0]?.ramadanMode
+  );
   const campaign = computeUttoronCampaignState(
     preset.campaignStartDate,
     todayLogical,
-    preset.ramadanMode
+    effectiveRamadanMode,
+    preset.campaignMonthsTarget
   );
 
   // Lecture Progress Map
@@ -467,7 +476,10 @@ export async function loadBcsUttoronWorkspaceData(
     else if (dto.trafficLight === "yellow") yellowTopicsCount += 1;
     else if (dto.trafficLight === "green") greenTopicsCount += 1;
 
-    if (dto.lastStudiedLogDate && dto.lastStudiedLogDate >= weekCutoff) {
+    if (
+      dto.lastStudiedLogDate &&
+      dto.lastStudiedLogDate >= weekCutoff
+    ) {
       foundationVideosThisWeek += dto.foundationVideosUsed;
     }
   }
@@ -575,7 +587,8 @@ export async function loadBcsUttoronWorkspaceData(
     dueHistogram,
     dayWeightMap,
     todayStudyDay,
-    ew.fri ?? 0.5
+    ew.fri ?? 0.5,
+    ew.sat ?? 1.0
   );
   const schedulers = buildUttoronSchedulers(
     preset,
@@ -587,7 +600,8 @@ export async function loadBcsUttoronWorkspaceData(
   // Categorize Cards & Build Queue
   const activeCards: UttoronCardDTO[] = [];
   const leechCards: UttoronCardDTO[] = [];
-  const learningDue: Array<{ row: typeof bcsUttoronCards.$inferSelect; dto: UttoronCardDTO }> = [];
+  const learningDueNow: Array<{ row: typeof bcsUttoronCards.$inferSelect; dto: UttoronCardDTO }> = [];
+  const learningAhead: Array<{ row: typeof bcsUttoronCards.$inferSelect; dto: UttoronCardDTO }> = [];
   const reviewDue: Array<{ row: typeof bcsUttoronCards.$inferSelect; dto: UttoronCardDTO }> = [];
   const newCardsPool: Array<{ row: typeof bcsUttoronCards.$inferSelect; dto: UttoronCardDTO }> = [];
 
@@ -651,36 +665,58 @@ export async function loadBcsUttoronWorkspaceData(
         row.buriedUntilStudyDay !== null &&
         row.buriedUntilStudyDay > todayStudyDay;
 
-      if (!isBuried && scheduler.isCardDue(fsrsCard, now, LEARN_AHEAD_SECS)) {
-        if (
-          row.state === CardState.Learning ||
-          row.state === CardState.Relearning
+      if (
+        row.state === CardState.Learning ||
+        row.state === CardState.Relearning
+      ) {
+        if (row.dueAt.getTime() <= now.getTime()) {
+          learningDueNow.push({ row, dto });
+        } else if (
+          row.dueAt.getTime() <=
+          now.getTime() + LEARN_AHEAD_SECS * 1000
         ) {
-          learningDue.push({ row, dto });
-        } else if (row.state === CardState.Review) {
-          reviewDue.push({ row, dto });
-        } else if (row.state === CardState.New) {
-          newCardsPool.push({ row, dto });
+          learningAhead.push({ row, dto });
         }
+        continue;
+      }
+
+      if (row.state === CardState.Review) {
+        if (!isBuried && scheduler.isCardDue(fsrsCard, now, 0)) {
+          reviewDue.push({ row, dto });
+        }
+        continue;
+      }
+
+      if (row.state === CardState.New && !isBuried) {
+        newCardsPool.push({ row, dto });
       }
     }
   }
 
   const backlogRecoveryActive =
-    preset.backlogRecoveryMode || reviewDue.length > UTTORON_BACKLOG_TRIGGER;
+    preset.backlogRecoveryMode ||
+    reviewDue.length + dailyLog.reviewsCompleted > UTTORON_BACKLOG_TRIGGER;
 
   const sortedReviews = sortReviewQueue(
     reviewDue.map((item) => ({ ...item.dto, _row: item.row })),
     backlogRecoveryActive
   );
 
+  const effectiveReviews = backlogRecoveryActive
+    ? sortedReviews.slice(
+        0,
+        Math.max(0, UTTORON_BACKLOG_DAILY_CAP - dailyLog.reviewsCompleted)
+      )
+    : sortedReviews;
+
   const newAllowance = resolveUttoronDailyNewCap({
     dailyNewCardsCap: preset.dailyNewCardsCap,
     hardDeckCeiling: preset.hardDeckCeiling,
     backlogRecoveryActive,
     dayMode: dailyLog.dayMode,
-    ramadanMode: preset.ramadanMode,
+    ramadanMode: effectiveRamadanMode,
     campaignMonth: campaign.campaignMonth,
+    campaignMonthsTarget: preset.campaignMonthsTarget,
     totalActiveCards: cardRows.filter((c) => !c.suspended).length,
     newCardsLearnedToday: dailyLog.newCardsLearned,
   });
@@ -697,23 +733,37 @@ export async function loadBcsUttoronWorkspaceData(
 
   const allowedNew = sortedNew.slice(0, newAllowance);
 
-  // Build unified queue capped cleanly when in Backlog Recovery
+  // Build unified queue: due intraday -> due reviews (capped in recovery) -> allowed new -> learn-ahead fallback
   const combinedRows: Array<{
     row: typeof bcsUttoronCards.$inferSelect;
     dto: UttoronCardDTO;
   }> = [
-    ...learningDue.sort(
+    ...learningDueNow.sort(
       (a, b) => a.row.dueAt.getTime() - b.row.dueAt.getTime()
     ),
-    ...sortedReviews.map((s) => ({
+    ...effectiveReviews.map((s) => ({
       row: s._row,
       dto: s as UttoronCardDTO,
     })),
     ...allowedNew,
   ];
 
+  const usingLearnAhead =
+    combinedRows.length === 0 && learningAhead.length > 0;
+  if (usingLearnAhead) {
+    combinedRows.push(
+      ...learningAhead.sort(
+        (a, b) => a.row.dueAt.getTime() - b.row.dueAt.getTime()
+      )
+    );
+  }
+
+  const remainingBacklogBudget = Math.max(
+    0,
+    UTTORON_BACKLOG_DAILY_CAP - dailyLog.reviewsCompleted
+  );
   const queueSlice = backlogRecoveryActive
-    ? combinedRows.slice(0, UTTORON_BACKLOG_DAILY_CAP)
+    ? combinedRows.slice(0, remainingBacklogBudget)
     : combinedRows;
 
   const queue: UttoronQueueItemDTO[] = queueSlice.map(({ row, dto }) => {
@@ -729,6 +779,27 @@ export async function loadBcsUttoronWorkspaceData(
     (c) => c.dto.presetTier === "confusion_90"
   ).length;
 
+  // Today's forecast bar includes overdue Review cards + intraday Learning/Relearning due today
+  let todayForecastDueCount = 0;
+  for (const c of cardRows) {
+    if (c.suspended) continue;
+    if (c.state === CardState.Review) {
+      if (
+        (c.dueStudyDay !== null && c.dueStudyDay <= todayStudyDay) ||
+        (c.dueStudyDay === null && c.dueAt.getTime() <= now.getTime())
+      ) {
+        todayForecastDueCount += 1;
+      }
+    } else if (
+      c.state === CardState.Learning ||
+      c.state === CardState.Relearning
+    ) {
+      if (getStudyDayNumber(c.dueAt, timezone, rolloverHour) <= todayStudyDay) {
+        todayForecastDueCount += 1;
+      }
+    }
+  }
+
   // 14-Day Forecast
   const forecast14Days: UttoronStatsDTO["forecast14Days"] = [];
   for (let offset = 0; offset < 14; offset++) {
@@ -737,12 +808,14 @@ export async function loadBcsUttoronWorkspaceData(
     const explicitWeight = dayWeightMap.get(ord);
     const dow = (((ord + 4) % 7) + 7) % 7;
     const dayWeight =
-      explicitWeight ?? (dow === 5 ? ew.fri ?? 0.5 : 1.0);
+      explicitWeight ??
+      (dow === 5 ? ew.fri ?? 0.5 : dow === 6 ? ew.sat ?? 1.0 : 1.0);
     forecast14Days.push({
       dayOffset: offset,
       dateIso,
       label: dateIso.slice(5),
-      dueCount: dueHistogram.get(ord) ?? 0,
+      dueCount:
+        offset === 0 ? todayForecastDueCount : dueHistogram.get(ord) ?? 0,
       dayWeight,
       examLabel: examLabelByDay.get(ord) ?? null,
     });
@@ -823,6 +896,9 @@ export async function loadBcsUttoronWorkspaceData(
 
   const evCalibration = computeBpscEvCalibration(examRows);
 
+  const trueRetention = computeTrueRetentionFromRevlogs(allRevlogRows);
+  const canUndoToday = allRevlogRows.some((r) => r.logDate === todayLogical);
+
   const stats: UttoronStatsDTO = {
     totalActiveCards: cardRows.filter((c) => !c.suspended).length,
     confusionCardsCount,
@@ -832,7 +908,9 @@ export async function loadBcsUttoronWorkspaceData(
     pendingStagingCount: stagingCards.length,
     averagePredictedRecall:
       rCount > 0 ? Math.round((rSum / rCount) * 100) : 100,
-    totalReviewsAllTime: allRevlogCountRows.length,
+    trueRetentionPct: trueRetention.trueRetentionPct,
+    trueRetentionSampleSize: trueRetention.totalCount,
+    totalReviewsAllTime: allRevlogRows.length,
     lecturesCompletedCount,
     lecturesTotalCount: UTTORON_ALL_LECTURES.length,
     redTopicsCount,
@@ -841,8 +919,10 @@ export async function loadBcsUttoronWorkspaceData(
     foundationVideosThisWeek,
     totalFoundationVideosCleared,
     queueCounts: {
-      learningDue: learningDue.length,
-      reviewDue: reviewDue.length,
+      learningDue: usingLearnAhead
+        ? learningAhead.length
+        : learningDueNow.length,
+      reviewDue: effectiveReviews.length,
       newAvailable: allowedNew.length,
       totalOverdueReviews: reviewDue.length,
       confusionDue: confusionDueCount,
@@ -856,7 +936,10 @@ export async function loadBcsUttoronWorkspaceData(
     todayLogical,
     todayStudyDay,
     campaign,
-    preset: presetRowToDto(preset),
+    preset: {
+      ...presetRowToDto(preset),
+      ramadanMode: effectiveRamadanMode,
+    },
     dailyLog,
     queue,
     activeCards,
@@ -866,7 +949,7 @@ export async function loadBcsUttoronWorkspaceData(
     routineEvents,
     examLogs,
     stats,
-    canUndoToday: todayRevlogRows.length > 0,
+    canUndoToday,
   };
 }
 
@@ -884,6 +967,10 @@ export async function loadBcsUttoronHubSummary(
 
   return {
     campaign: ws.campaign,
+    campaignStartDate: ws.preset.campaignStartDate,
+    campaignMonthsTarget: ws.preset.campaignMonthsTarget,
+    dayMode: ws.dailyLog.dayMode,
+    effectiveRamadanMode: ws.preset.ramadanMode,
     stepsDone,
     stepsTotal: 3,
     dueCardsCount: ws.queue.length,
@@ -893,10 +980,75 @@ export async function loadBcsUttoronHubSummary(
     pendingStagingCount: ws.stats.pendingStagingCount,
     lecturesCompletedCount: ws.stats.lecturesCompletedCount,
     lecturesTotalCount: ws.stats.lecturesTotalCount,
+    totalFoundationVideosCleared: ws.stats.totalFoundationVideosCleared,
     activeLectureCode: ws.dailyLog.activeLectureCode,
     averagePredictedRecall: ws.stats.averagePredictedRecall,
     backlogRecoveryActive:
       ws.preset.backlogRecoveryMode ||
       ws.stats.queueCounts.totalOverdueReviews > UTTORON_BACKLOG_TRIGGER,
   };
+}
+
+/**
+ * Enforces both the 7,500-card global hard deck ceiling and per-lecture core card
+ * quotas across single, bulk pipe, Neon paste, and Staging Inbox approvals.
+ */
+export async function checkUttoronInsertionQuotas(params: {
+  userId: string;
+  preset: typeof bcsUttoronPresets.$inferSelect;
+  incoming: ReadonlyArray<{ lectureCode: string; cardCategory: string }>;
+  bypassQuota?: boolean;
+}): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (params.bypassQuota) return { ok: true };
+
+  const existingRows = await db
+    .select({
+      lectureCode: bcsUttoronCards.lectureCode,
+      cardCategory: bcsUttoronCards.cardCategory,
+    })
+    .from(bcsUttoronCards)
+    .where(
+      and(
+        eq(bcsUttoronCards.userId, params.userId),
+        eq(bcsUttoronCards.suspended, false)
+      )
+    );
+
+  if (existingRows.length + params.incoming.length > params.preset.hardDeckCeiling) {
+    return {
+      ok: false,
+      error: `Hard Deck Ceiling (${params.preset.hardDeckCeiling} active cards) would be exceeded (${existingRows.length} + ${params.incoming.length}). Suspend low-yield trivia or route drafts to Staging Inbox.`,
+    };
+  }
+
+  const incomingCoreByLec = new Map<string, number>();
+  for (const item of params.incoming) {
+    if (
+      item.cardCategory === "lecture_fact" ||
+      item.cardCategory === "cloze_fact"
+    ) {
+      incomingCoreByLec.set(
+        item.lectureCode,
+        (incomingCoreByLec.get(item.lectureCode) ?? 0) + 1
+      );
+    }
+  }
+
+  for (const [lecCode, addCount] of incomingCoreByLec.entries()) {
+    const spec = UTTORON_LECTURE_MAP[lecCode];
+    if (!spec) continue;
+    const existingCore = existingRows.filter(
+      (r) =>
+        r.lectureCode === lecCode &&
+        (r.cardCategory === "lecture_fact" || r.cardCategory === "cloze_fact")
+    ).length;
+    if (existingCore + addCount > spec.maxCardQuota) {
+      return {
+        ok: false,
+        error: `Lecture Quota Reached (${existingCore}/${spec.maxCardQuota} core cards for ${lecCode}; tried to add ${addCount}). Route drafts to Staging Inbox to curate high-yield atoms, or save mistakes as Confusion Khata.`,
+      };
+    }
+  }
+
+  return { ok: true };
 }

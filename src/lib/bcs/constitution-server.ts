@@ -13,6 +13,7 @@ import {
   CardState,
   FSRS6_DEFAULT_PARAMETERS,
   Rating,
+  computeTrueRetentionFromRevlogs,
   formatIntervalHuman,
   getStudyDayNumber,
   type AnkiFSRS6Scheduler,
@@ -290,6 +291,12 @@ function cardRowToDto(
   };
 }
 
+function addDaysIso(isoDate: string, offset: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + offset));
+  return dt.toISOString().slice(0, 10);
+}
+
 export async function loadBcsConstitutionWorkspaceData(
   userId: string,
   timezone = "Asia/Dhaka",
@@ -302,7 +309,7 @@ export async function loadBcsConstitutionWorkspaceData(
   const preset = await ensureUserConstitutionPreset(userId);
   await ensureConstitutionSeedCards(userId, preset.id);
 
-  const [cardRows, unitRows, allDailyRows, writtenRows, todayRevlogs] =
+  const [cardRows, unitRows, allDailyRows, writtenRows, allRevlogs] =
     await Promise.all([
       db
         .select()
@@ -327,15 +334,16 @@ export async function loadBcsConstitutionWorkspaceData(
           desc(bcsConstitutionWrittenLogs.createdAt)
         ),
       db
-        .select({ id: bcsConstitutionRevlogs.id })
+        .select({
+          id: bcsConstitutionRevlogs.id,
+          cardId: bcsConstitutionRevlogs.cardId,
+          logDate: bcsConstitutionRevlogs.logDate,
+          rating: bcsConstitutionRevlogs.rating,
+          elapsedDays: bcsConstitutionRevlogs.elapsedDays,
+        })
         .from(bcsConstitutionRevlogs)
-        .where(
-          and(
-            eq(bcsConstitutionRevlogs.userId, userId),
-            eq(bcsConstitutionRevlogs.logDate, todayLogical)
-          )
-        )
-        .limit(1),
+        .where(eq(bcsConstitutionRevlogs.userId, userId))
+        .orderBy(asc(bcsConstitutionRevlogs.reviewedAt)),
     ]);
 
   const unitProgressMap: Record<number, ConstitutionUnitProgressDTO> = {};
@@ -560,7 +568,9 @@ export async function loadBcsConstitutionWorkspaceData(
     ...pickedNew.map((x) => ({ ...x, r: 0 })),
   ];
 
-  if (orderedRaw.length === 0 && learningAhead.length > 0) {
+  const usingLearnAhead =
+    orderedRaw.length === 0 && learningAhead.length > 0;
+  if (usingLearnAhead) {
     orderedRaw.push(...learningAhead.map((x) => ({ ...x, r: 1 })));
   }
 
@@ -615,14 +625,40 @@ export async function loadBcsConstitutionWorkspaceData(
     0
   );
 
+  let todayForecastDueCount = 0;
+  for (const c of activeUnlockedCards) {
+    if (c.state === CardState.Review) {
+      if (
+        (c.dueStudyDay !== null && c.dueStudyDay <= todayStudyDay) ||
+        (c.dueStudyDay === null && c.dueAt.getTime() <= now.getTime())
+      ) {
+        todayForecastDueCount += 1;
+      }
+    } else if (
+      c.state === CardState.Learning ||
+      c.state === CardState.Relearning
+    ) {
+      if (getStudyDayNumber(c.dueAt, timezone, rolloverHour) <= todayStudyDay) {
+        todayForecastDueCount += 1;
+      }
+    }
+  }
+
   const forecast14Days = Array.from({ length: 14 }, (_, offset) => {
-    const dt = new Date(now.getTime() + offset * 86_400_000);
+    const label =
+      offset === 0 ? "Today" : addDaysIso(todayLogical, offset).slice(5, 10);
     return {
       dayOffset: offset,
-      label: offset === 0 ? "Today" : dt.toISOString().slice(5, 10),
-      dueCount: dueHistogram.get(todayStudyDay + offset) ?? 0,
+      label,
+      dueCount:
+        offset === 0
+          ? todayForecastDueCount
+          : dueHistogram.get(todayStudyDay + offset) ?? 0,
     };
   });
+
+  const trueRetention = computeTrueRetentionFromRevlogs(allRevlogs);
+  const canUndoToday = allRevlogs.some((r) => r.logDate === todayLogical);
 
   const stats: ConstitutionStatsDTO = {
     totalSeededCards: cardRows.length,
@@ -630,6 +666,8 @@ export async function loadBcsConstitutionWorkspaceData(
     matureCardsCount,
     averagePredictedRecall:
       recallCount > 0 ? Math.round((recallSum / recallCount) * 1000) / 10 : 0,
+    trueRetentionPct: trueRetention.trueRetentionPct,
+    trueRetentionSampleSize: trueRetention.totalCount,
     activeLeechesCount: leechCards.length,
     historicalSupersededCount: cardRows.filter((c) => c.isHistoricalPre2027)
       .length,
@@ -654,7 +692,9 @@ export async function loadBcsConstitutionWorkspaceData(
           ) / 10
         : null,
     queueCounts: {
-      learningDue: learningDueNow.length,
+      learningDue: usingLearnAhead
+        ? learningAhead.length
+        : learningDueNow.length,
       reviewDue: effectiveReviews.length,
       newAvailable: pickedNew.length,
       totalOverdueReviews,
@@ -698,7 +738,7 @@ export async function loadBcsConstitutionWorkspaceData(
     writtenLogs,
     articleIndex,
     stats,
-    canUndoToday: todayRevlogs.length > 0,
+    canUndoToday,
   };
 }
 

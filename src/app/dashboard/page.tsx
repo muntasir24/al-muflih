@@ -32,6 +32,7 @@ import { loadBcsMathHubSummary } from "@/lib/bcs/math-server";
 import { loadBcsConstitutionHubSummary } from "@/lib/bcs/constitution-server";
 import { loadBcsMapHubSummary } from "@/lib/bcs/maps-server";
 import { loadBcsUttoronHubSummary } from "@/lib/bcs/uttoron-server";
+import { computeDailySynergyPlan } from "@/lib/bcs/synergy-governor";
 import { db } from "@/db";
 import { dailyActivityScores, dailyIbadahLogs } from "@/db/schema";
 
@@ -182,6 +183,77 @@ export default async function DashboardPage() {
     (sum, p) => sum + p.completedCount,
     0
   );
+
+  const synergyPlan = computeDailySynergyPlan({
+    todayLogical,
+    ramadanMode: uttoronSummary.effectiveRamadanMode || settings.ramadanMode,
+    activeLectureCode: uttoronSummary.activeLectureCode,
+    campaignStartDate: uttoronSummary.campaignStartDate,
+    campaignMonthsTarget: uttoronSummary.campaignMonthsTarget,
+    dueCounts: {
+      uttoron: uttoronSummary.dueCardsCount,
+      vocab: bcsSummary.dueCardsCount,
+      constitution: constSummary.dueCardsCount,
+      math: mathSummary.dueVaultCount,
+      speaking: speakingSummary.dueErrorsCount,
+      maps: mapSummary.dueCardsCount,
+    },
+    moduleModes: {
+      vocabNeverMissZero: bcsSummary.neverMissZeroMode,
+      newspaperMode: newsSummary.sessionMode,
+      speakingMode: speakingSummary.sessionMode,
+      mathMode: mathSummary.sessionMode,
+      constitutionMode: constSummary.sessionMode,
+      mapsMode: mapSummary.sessionMode,
+      uttoronMode: uttoronSummary.dayMode,
+    },
+    moduleProgress: {
+      uttoron: {
+        stepsDone: uttoronSummary.stepsDone,
+        stepsTotal: uttoronSummary.stepsTotal,
+        lecturesCompleted: uttoronSummary.lecturesCompletedCount,
+        lecturesTotal: uttoronSummary.lecturesTotalCount,
+        foundationCleared: uttoronSummary.totalFoundationVideosCleared,
+        totalCards: uttoronSummary.totalCards,
+      },
+      vocab: {
+        done: bcsSummary.strandsDone,
+        total: bcsSummary.strandsTotal,
+        totalNotes: bcsSummary.totalNotes,
+      },
+      newspaper: {
+        done: newsSummary.blocksDone,
+        total: newsSummary.blocksTotal,
+        editorialsRead: newsSummary.totalEditorialsRead,
+      },
+      speaking: {
+        done: speakingSummary.blocksDone,
+        total: speakingSummary.blocksTotal,
+        starStories: speakingSummary.starStoriesCompleted,
+        comfortRung: speakingSummary.comfortRung,
+      },
+      math: {
+        done: mathSummary.blocksDone,
+        total: mathSummary.blocksTotal,
+        weeksCompleted: mathSummary.weeksCompletedCount,
+      },
+      constitution: {
+        done: constSummary.blocksDone,
+        total: constSummary.blocksTotal,
+        unitsDecoded: constSummary.unitsDecodedCount,
+      },
+      maps: {
+        done: mapSummary.blocksDone,
+        total: mapSummary.blocksTotal,
+        sub30Maps: mapSummary.sub30MapsCount,
+        totalDraws: mapSummary.totalDraws,
+      },
+    },
+  });
+
+  const smartDoneCount = synergyPlan.scheduleSlots.filter(
+    (s) => s.autoCompleted
+  ).length;
 
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-7">
@@ -378,6 +450,26 @@ export default async function DashboardPage() {
                   ? ` · Preli Math+MA ${mathSummary.latestPreliNet35}/35`
                   : ""}
               </p>
+
+              <Link
+                href="/bcs#synergy-governor"
+                className={`block p-2.5 border text-xs font-mono ${
+                  synergyPlan.isGlobalMvdActive
+                    ? "bg-[#FEF9C3] border-[#111111]"
+                    : "bg-[#FBFBF8] border-[#111111] hover:bg-[#ECFDF3]"
+                }`}
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-[#111111]">
+                  <span>
+                    {synergyPlan.isGlobalMvdActive
+                      ? `EASY DAY MODE ON (~1h Light Revision)`
+                      : `SMART ROUTINE: ${smartDoneCount}/${synergyPlan.scheduleSlots.length} Today • Full BCS ${synergyPlan.overallBottle.completedPct}% (${synergyPlan.countdown.monthsLeft}M ${synergyPlan.countdown.extraDaysLeft}D Left)`}
+                  </span>
+                  <span className="text-[#15803D]">
+                    {synergyPlan.totalDueItemsCount} DUE · SMART ROUTINE →
+                  </span>
+                </div>
+              </Link>
             </div>
           </div>
 

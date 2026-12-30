@@ -12,9 +12,11 @@ import { getApiOwner } from "@/lib/auth/owner";
 import { getLogicalDateString } from "@/lib/utils";
 import {
   CardState,
+  clampClientReviewTimestamp,
   getStudyDayNumber,
   type RatingValue,
 } from "@/lib/bcs/fsrs6";
+import { computeNeedsLeechRepair } from "@/lib/bcs/synergy-governor";
 import {
   cardRowToFsrsCard,
   createDeterministicLoadBalancer,
@@ -27,6 +29,8 @@ const reviewSchema = z.object({
   cardId: z.string().uuid(),
   rating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   durationMs: z.number().int().min(0).max(60000).optional(),
+  expectedReps: z.number().int().min(0).optional(),
+  reviewedAtClient: z.string().optional(),
 });
 
 const LEECH_SURGERY_LAPSE_THRESHOLD = 4;
@@ -52,7 +56,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { cardId, rating, durationMs } = parsed.data;
+  const { cardId, rating, durationMs, expectedReps, reviewedAtClient } =
+    parsed.data;
 
   const [cardRows, settingsRows, preset] = await Promise.all([
     db
@@ -78,9 +83,28 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Card not found" }, { status: 404 });
   }
 
+  const serverNow = new Date();
+  if (
+    (expectedReps !== undefined && cardRow.reps !== expectedReps) ||
+    (cardRow.lastReviewAt !== null &&
+      serverNow.getTime() - cardRow.lastReviewAt.getTime() < 1000)
+  ) {
+    return NextResponse.json(
+      {
+        error: "Card already reviewed; refreshing queue.",
+        alreadyReviewed: true,
+      },
+      { status: 409 }
+    );
+  }
+
   const timezone = settingsRows[0]?.timezone ?? "Asia/Dhaka";
   const rolloverHour = settingsRows[0]?.dayCutoffHour ?? 4;
-  const now = new Date();
+  const now = clampClientReviewTimestamp(
+    reviewedAtClient,
+    serverNow,
+    cardRow.lastReviewAt
+  );
   const todayLogical = getLogicalDateString(timezone, rolloverHour, now);
   const todayStudyDay = getStudyDayNumber(now, timezone, rolloverHour);
 
@@ -102,13 +126,50 @@ export async function POST(request: NextRequest) {
     durationMs
   );
 
-  const nextNeedsLeechSurgery =
-    cardRow.needsLeechSurgery ||
-    (outcome.card.lapses > cardRow.lapses &&
-      outcome.card.lapses >= LEECH_SURGERY_LAPSE_THRESHOLD);
+  const nextNeedsLeechSurgery = computeNeedsLeechRepair({
+    currentNeedsRepair: cardRow.needsLeechSurgery,
+    prevLapses: cardRow.lapses,
+    nextLapses: outcome.card.lapses,
+    leechThreshold: LEECH_SURGERY_LAPSE_THRESHOLD,
+  });
 
   const isFirstLearning = cardRow.state === CardState.New;
   const durationSecs = durationMs ? Math.round(durationMs / 1000) : 8;
+
+  const updatedCard = await db
+    .update(bcsVocabCards)
+    .set({
+      state: outcome.card.state,
+      step: outcome.card.step,
+      stability: outcome.card.stability,
+      difficulty: outcome.card.difficulty,
+      dueAt: outcome.card.dueAt,
+      dueStudyDay: outcome.card.dueStudyDay,
+      lastReviewAt: outcome.card.lastReviewAt,
+      scheduledDays: outcome.card.scheduledDays,
+      reps: outcome.card.reps,
+      lapses: outcome.card.lapses,
+      leeched: outcome.card.leeched,
+      needsLeechSurgery: nextNeedsLeechSurgery,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(bcsVocabCards.id, cardRow.id),
+        eq(bcsVocabCards.reps, cardRow.reps)
+      )
+    )
+    .returning({ id: bcsVocabCards.id });
+
+  if (!updatedCard[0]) {
+    return NextResponse.json(
+      {
+        error: "Card already reviewed; refreshing queue.",
+        alreadyReviewed: true,
+      },
+      { status: 409 }
+    );
+  }
 
   const existingDailyRows = await db
     .select()
@@ -124,25 +185,6 @@ export async function POST(request: NextRequest) {
   const existingDaily = existingDailyRows[0];
 
   await Promise.all([
-    db
-      .update(bcsVocabCards)
-      .set({
-        state: outcome.card.state,
-        step: outcome.card.step,
-        stability: outcome.card.stability,
-        difficulty: outcome.card.difficulty,
-        dueAt: outcome.card.dueAt,
-        dueStudyDay: outcome.card.dueStudyDay,
-        lastReviewAt: outcome.card.lastReviewAt,
-        scheduledDays: outcome.card.scheduledDays,
-        reps: outcome.card.reps,
-        lapses: outcome.card.lapses,
-        leeched: outcome.card.leeched,
-        needsLeechSurgery: nextNeedsLeechSurgery,
-        updatedAt: now,
-      })
-      .where(eq(bcsVocabCards.id, cardRow.id)),
-
     // Sibling burying: bury other cards of the same note until tomorrow
     db
       .update(bcsVocabCards)

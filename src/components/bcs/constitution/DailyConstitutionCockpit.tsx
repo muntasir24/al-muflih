@@ -109,6 +109,7 @@ export function DailyConstitutionCockpit({
 
   // FSRS-6 Flashcard State
   const [revealed, setRevealed] = useState(false);
+  const [hideIntervals, setHideIntervals] = useState(false);
   const [cardShownAt, setCardShownAt] = useState<number>(() => Date.now());
   const [gradingBusy, setGradingBusy] = useState(false);
   const [undoBusy, setUndoBusy] = useState(false);
@@ -271,8 +272,17 @@ export function DailyConstitutionCockpit({
           cardId: topItem.card.id,
           rating,
           durationMs,
+          expectedReps: topItem.card.reps,
+          reviewedAtClient: new Date().toISOString(),
         }),
       });
+      if (res.status === 409) {
+        setRevealed(false);
+        setCardShownAt(Date.now());
+        const wsRes = await fetch("/api/bcs/constitution/workspace");
+        if (wsRes.ok) onReplaceWorkspace(await wsRes.json());
+        return;
+      }
       const json = await res.json();
       if (!res.ok) {
         setFsrsMsg(json.error || "Review failed.");
@@ -807,6 +817,19 @@ export function DailyConstitutionCockpit({
               </div>
 
               {/* 4 Honest FSRS-6 Grade Buttons */}
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#52525B]">
+                <span>
+                  Honest FSRS-6: Grade <strong>1 Again</strong> if forgotten —
+                  never press Hard when wrong.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setHideIntervals((v) => !v)}
+                  className="px-2 py-0.5 border border-[#111111] bg-white text-[#111111] text-[10px] font-bold hover:bg-[#FBFBF8] cursor-pointer"
+                >
+                  {hideIntervals ? "Show Intervals" : "Hide Intervals"}
+                </button>
+              </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 {(
                   [
@@ -818,7 +841,7 @@ export function DailyConstitutionCockpit({
                     {
                       r: Rating.Hard,
                       cls: "bg-[#FFF7ED] border-[#EA580C] text-[#C2410C] hover:bg-[#FFEDD5]",
-                      hint: "2 • কষ্টে পেরেছি / Hard",
+                      hint: "2 • কষ্টে পেরেছি / Hard (Recalled)",
                     },
                     {
                       r: Rating.Good,
@@ -843,7 +866,7 @@ export function DailyConstitutionCockpit({
                     >
                       <div className="text-xs font-extrabold">{pv.label}</div>
                       <div className="text-[11px] font-mono font-bold mt-0.5">
-                        {pv.intervalText}
+                        {hideIntervals ? "—" : pv.intervalText}
                       </div>
                       <div className="text-[9px] font-mono opacity-80">
                         {b.hint}

@@ -332,6 +332,8 @@ export interface UttoronStatsDTO {
   leechCount: number;
   pendingStagingCount: number;
   averagePredictedRecall: number;
+  trueRetentionPct: number | null;
+  trueRetentionSampleSize: number;
   totalReviewsAllTime: number;
   lecturesCompletedCount: number;
   lecturesTotalCount: number;
@@ -418,6 +420,10 @@ export interface UttoronWorkspacePayload {
 
 export interface UttoronHubSummaryDTO {
   campaign: UttoronCampaignInfo;
+  campaignStartDate: string;
+  campaignMonthsTarget: number;
+  dayMode: UttoronDayMode;
+  effectiveRamadanMode: boolean;
   stepsDone: number;
   stepsTotal: number;
   dueCardsCount: number;
@@ -427,6 +433,7 @@ export interface UttoronHubSummaryDTO {
   pendingStagingCount: number;
   lecturesCompletedCount: number;
   lecturesTotalCount: number;
+  totalFoundationVideosCleared: number;
   activeLectureCode: string;
   averagePredictedRecall: number;
   backlogRecoveryActive: boolean;

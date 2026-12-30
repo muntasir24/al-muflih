@@ -12,9 +12,11 @@ import { getApiOwner } from "@/lib/auth/owner";
 import { getLogicalDateString } from "@/lib/utils";
 import {
   CardState,
+  clampClientReviewTimestamp,
   getStudyDayNumber,
   type RatingValue,
 } from "@/lib/bcs/fsrs6";
+import { computeNeedsLeechRepair } from "@/lib/bcs/synergy-governor";
 import {
   buildUttoronSchedulers,
   createUttoronExamAwareLoadBalancer,
@@ -31,6 +33,8 @@ const reviewSchema = z.object({
   cardId: z.string().uuid(),
   rating: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4)]),
   durationMs: z.number().int().min(0).max(120000).optional(),
+  expectedReps: z.number().int().min(0).optional(),
+  reviewedAtClient: z.string().optional(),
 });
 
 export async function POST(request: NextRequest) {
@@ -54,7 +58,8 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  const { cardId, rating, durationMs } = parsed.data;
+  const { cardId, rating, durationMs, expectedReps, reviewedAtClient } =
+    parsed.data;
 
   const [cardRows, settingsRows, preset] = await Promise.all([
     db
@@ -83,9 +88,28 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "Card not found" }, { status: 404 });
   }
 
+  const serverNow = new Date();
+  if (
+    (expectedReps !== undefined && cardRow.reps !== expectedReps) ||
+    (cardRow.lastReviewAt !== null &&
+      serverNow.getTime() - cardRow.lastReviewAt.getTime() < 1000)
+  ) {
+    return NextResponse.json(
+      {
+        error: "Card already reviewed; refreshing queue.",
+        alreadyReviewed: true,
+      },
+      { status: 409 }
+    );
+  }
+
   const tz = settingsRows[0]?.timezone ?? "Asia/Dhaka";
   const cutoff = settingsRows[0]?.dayCutoffHour ?? 4;
-  const now = new Date();
+  const now = clampClientReviewTimestamp(
+    reviewedAtClient,
+    serverNow,
+    cardRow.lastReviewAt
+  );
   const todayLogical = getLogicalDateString(tz, cutoff, now);
   const todayStudyDay = getStudyDayNumber(now, tz, cutoff);
 
@@ -100,7 +124,8 @@ export async function POST(request: NextRequest) {
     dueHistogram,
     dayWeightMap,
     todayStudyDay,
-    preset.easyDayWeights?.fri ?? 0.5
+    preset.easyDayWeights?.fri ?? 0.5,
+    preset.easyDayWeights?.sat ?? 1.0
   );
 
   const schedulers = buildUttoronSchedulers(preset, tz, cutoff, loadBalancer);
@@ -119,57 +144,75 @@ export async function POST(request: NextRequest) {
     cardRow.presetTier === "confusion_90"
       ? preset.leechThresholdConfusion
       : preset.leechThresholdCore;
-  const needsLeechRepair =
-    cardRow.needsLeechRepair ||
-    (nextCard.lapses >= leechThreshold && nextCard.lapses > cardRow.lapses);
+  const needsLeechRepair = computeNeedsLeechRepair({
+    currentNeedsRepair: cardRow.needsLeechRepair,
+    prevLapses: cardRow.lapses,
+    nextLapses: nextCard.lapses,
+    leechThreshold,
+  });
 
-  await Promise.all([
-    db
-      .update(bcsUttoronCards)
-      .set({
-        state: nextCard.state,
-        step: nextCard.step,
-        stability: nextCard.stability,
-        difficulty: nextCard.difficulty,
-        dueAt: nextCard.dueAt,
-        dueStudyDay: nextCard.dueStudyDay,
-        lastReviewAt: nextCard.lastReviewAt,
-        scheduledDays: nextCard.scheduledDays,
-        reps: nextCard.reps,
-        lapses: nextCard.lapses,
-        leeched: nextCard.leeched,
-        needsLeechRepair,
-        updatedAt: now,
-      })
-      .where(eq(bcsUttoronCards.id, cardRow.id)),
-    db.insert(bcsUttoronRevlogs).values({
-      userId: owner.userId,
-      cardId: cardRow.id,
-      lectureCode: cardRow.lectureCode,
-      presetTier: cardRow.presetTier,
-      reviewedAt: now,
-      logDate: todayLogical,
-      rating,
-      stateBefore: cardRow.state,
-      stepBefore: cardRow.step,
-      dueAtBefore: cardRow.dueAt,
-      dueStudyDayBefore: cardRow.dueStudyDay,
-      lastReviewAtBefore: cardRow.lastReviewAt,
-      scheduledDaysBefore: cardRow.scheduledDays,
-      repsBefore: cardRow.reps,
-      lapsesBefore: cardRow.lapses,
-      leechedBefore: cardRow.leeched,
-      needsLeechRepairBefore: cardRow.needsLeechRepair,
-      elapsedDays: outcome.revlog.elapsedDays,
-      scheduledDays: outcome.revlog.scheduledDays,
-      scheduledSecs: outcome.revlog.scheduledSecs,
-      stabilityBefore: outcome.revlog.stabilityBefore,
-      difficultyBefore: outcome.revlog.difficultyBefore,
-      stabilityAfter: outcome.revlog.stabilityAfter,
-      difficultyAfter: outcome.revlog.difficultyAfter,
-      reviewDurationMs: durationMs ?? null,
-    }),
-  ]);
+  const updatedCard = await db
+    .update(bcsUttoronCards)
+    .set({
+      state: nextCard.state,
+      step: nextCard.step,
+      stability: nextCard.stability,
+      difficulty: nextCard.difficulty,
+      dueAt: nextCard.dueAt,
+      dueStudyDay: nextCard.dueStudyDay,
+      lastReviewAt: nextCard.lastReviewAt,
+      scheduledDays: nextCard.scheduledDays,
+      reps: nextCard.reps,
+      lapses: nextCard.lapses,
+      leeched: nextCard.leeched,
+      needsLeechRepair,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(bcsUttoronCards.id, cardRow.id),
+        eq(bcsUttoronCards.reps, cardRow.reps)
+      )
+    )
+    .returning({ id: bcsUttoronCards.id });
+
+  if (!updatedCard[0]) {
+    return NextResponse.json(
+      {
+        error: "Card already reviewed; refreshing queue.",
+        alreadyReviewed: true,
+      },
+      { status: 409 }
+    );
+  }
+
+  await db.insert(bcsUttoronRevlogs).values({
+    userId: owner.userId,
+    cardId: cardRow.id,
+    lectureCode: cardRow.lectureCode,
+    presetTier: cardRow.presetTier,
+    reviewedAt: now,
+    logDate: todayLogical,
+    rating,
+    stateBefore: cardRow.state,
+    stepBefore: cardRow.step,
+    dueAtBefore: cardRow.dueAt,
+    dueStudyDayBefore: cardRow.dueStudyDay,
+    lastReviewAtBefore: cardRow.lastReviewAt,
+    scheduledDaysBefore: cardRow.scheduledDays,
+    repsBefore: cardRow.reps,
+    lapsesBefore: cardRow.lapses,
+    leechedBefore: cardRow.leeched,
+    needsLeechRepairBefore: cardRow.needsLeechRepair,
+    elapsedDays: outcome.revlog.elapsedDays,
+    scheduledDays: outcome.revlog.scheduledDays,
+    scheduledSecs: outcome.revlog.scheduledSecs,
+    stabilityBefore: outcome.revlog.stabilityBefore,
+    difficultyBefore: outcome.revlog.difficultyBefore,
+    stabilityAfter: outcome.revlog.stabilityAfter,
+    difficultyAfter: outcome.revlog.difficultyAfter,
+    reviewDurationMs: durationMs ?? null,
+  });
 
   const existingDaily = await db
     .select()

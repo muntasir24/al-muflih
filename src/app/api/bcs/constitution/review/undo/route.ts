@@ -9,7 +9,7 @@ import {
 } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
 import { getLogicalDateString } from "@/lib/utils";
-import { CardState } from "@/lib/bcs/fsrs6";
+import { CardState, getStudyDayNumber } from "@/lib/bcs/fsrs6";
 import { loadBcsConstitutionWorkspaceData } from "@/lib/bcs/constitution-server";
 
 export async function POST() {
@@ -31,6 +31,7 @@ export async function POST() {
   const cutoff = settingsRows[0]?.dayCutoffHour ?? 4;
   const now = new Date();
   const todayLogical = getLogicalDateString(tz, cutoff, now);
+  const todayStudyDay = getStudyDayNumber(now, tz, cutoff);
 
   const revlogRows = await db
     .select()
@@ -52,6 +53,34 @@ export async function POST() {
     );
   }
 
+  const [dailyRows, otherArticleRevlogsToday] = await Promise.all([
+    db
+      .select()
+      .from(bcsConstitutionDailyLogs)
+      .where(
+        and(
+          eq(bcsConstitutionDailyLogs.userId, owner.userId),
+          eq(bcsConstitutionDailyLogs.logDate, todayLogical)
+        )
+      )
+      .limit(1),
+    db
+      .select({ id: bcsConstitutionRevlogs.id })
+      .from(bcsConstitutionRevlogs)
+      .where(
+        and(
+          eq(bcsConstitutionRevlogs.userId, owner.userId),
+          eq(bcsConstitutionRevlogs.articleKey, latest.articleKey),
+          eq(bcsConstitutionRevlogs.logDate, todayLogical),
+          ne(bcsConstitutionRevlogs.id, latest.id)
+        )
+      )
+      .limit(1),
+  ]);
+
+  const shouldUnburySibling = otherArticleRevlogsToday.length === 0;
+  const undoneSecs = Math.round((latest.reviewDurationMs ?? 12000) / 1000);
+
   await Promise.all([
     db
       .update(bcsConstitutionCards)
@@ -71,31 +100,23 @@ export async function POST() {
         updatedAt: now,
       })
       .where(eq(bcsConstitutionCards.id, latest.cardId)),
-    db
-      .update(bcsConstitutionCards)
-      .set({ buriedUntilStudyDay: null, updatedAt: now })
-      .where(
-        and(
-          eq(bcsConstitutionCards.userId, owner.userId),
-          eq(bcsConstitutionCards.articleKey, latest.articleKey),
-          ne(bcsConstitutionCards.id, latest.cardId)
-        )
-      ),
+    shouldUnburySibling
+      ? db
+          .update(bcsConstitutionCards)
+          .set({ buriedUntilStudyDay: null, updatedAt: now })
+          .where(
+            and(
+              eq(bcsConstitutionCards.userId, owner.userId),
+              eq(bcsConstitutionCards.articleKey, latest.articleKey),
+              ne(bcsConstitutionCards.id, latest.cardId),
+              eq(bcsConstitutionCards.buriedUntilStudyDay, todayStudyDay + 1)
+            )
+          )
+      : Promise.resolve(),
     db
       .delete(bcsConstitutionRevlogs)
       .where(eq(bcsConstitutionRevlogs.id, latest.id)),
   ]);
-
-  const dailyRows = await db
-    .select()
-    .from(bcsConstitutionDailyLogs)
-    .where(
-      and(
-        eq(bcsConstitutionDailyLogs.userId, owner.userId),
-        eq(bcsConstitutionDailyLogs.logDate, todayLogical)
-      )
-    )
-    .limit(1);
 
   if (dailyRows[0]) {
     const wasNew = latest.stateBefore === CardState.New;
@@ -107,6 +128,7 @@ export async function POST() {
           0,
           dailyRows[0].newCardsLearned - (wasNew ? 1 : 0)
         ),
+        srsDurationSecs: Math.max(0, dailyRows[0].srsDurationSecs - undoneSecs),
         block1Done: false,
         updatedAt: now,
       })

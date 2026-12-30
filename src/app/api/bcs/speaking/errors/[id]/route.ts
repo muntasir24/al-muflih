@@ -5,8 +5,10 @@ import { db } from "@/db";
 import { bcsSpeakingErrorItems, userSettings } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
 import { getLogicalDateString } from "@/lib/utils";
-import { addDaysToIsoDate } from "@/lib/bcs/speaking-server";
-import { SPACED_INTERVAL_DAYS } from "@/lib/bcs/speaking-types";
+import {
+  addDaysToIsoDate,
+  resolveSpeakingErrorSpoke3x,
+} from "@/lib/bcs/speaking-server";
 
 const patchZ = z.object({
   action: z.enum(["spoke_3x", "reset_1d", "edit"]),
@@ -79,20 +81,20 @@ export async function PATCH(
   const d = parsed.data;
 
   if (d.action === "spoke_3x") {
-    const nextStage = Math.min(SPACED_INTERVAL_DAYS.length, item.intervalStage + 1);
-    const isMastered = nextStage >= SPACED_INTERVAL_DAYS.length;
-    const daysOut = isMastered
-      ? 90
-      : SPACED_INTERVAL_DAYS[nextStage] ?? 60;
-    const nextDueLogDate = addDaysToIsoDate(todayLogical, daysOut);
+    const resolved = resolveSpeakingErrorSpoke3x({
+      intervalStage: item.intervalStage,
+      timesSpoken3x: item.timesSpoken3x,
+      lastPracticedDate: item.lastPracticedDate ?? null,
+      todayLogical,
+    });
 
     const [updated] = await db
       .update(bcsSpeakingErrorItems)
       .set({
-        intervalStage: nextStage,
-        isMastered,
-        nextDueLogDate,
-        timesSpoken3x: item.timesSpoken3x + 1,
+        intervalStage: resolved.nextStage,
+        isMastered: resolved.isMastered,
+        nextDueLogDate: resolved.nextDueLogDate,
+        timesSpoken3x: resolved.nextTimesSpoken,
         lastPracticedDate: todayLogical,
         updatedAt: now,
       })

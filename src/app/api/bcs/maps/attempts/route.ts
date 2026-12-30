@@ -4,7 +4,10 @@ import { z } from "zod";
 import { db } from "@/db";
 import { bcsMapAttempts, bcsMapCards, bcsMapDailyLogs } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
-import { computeNextCepedaState, getPhaseSpec } from "@/lib/bcs/maps-catalog";
+import {
+  getPhaseSpec,
+  resolveMapCardAttemptTransition,
+} from "@/lib/bcs/maps-catalog";
 
 const createAttemptZ = z.object({
   logDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -155,22 +158,15 @@ export async function POST(request: NextRequest) {
         ? d.durationSecs
         : Math.min(card.bestTimeSecs, d.durationSecs);
 
-    let slotPatch: Partial<typeof bcsMapCards.$inferInsert> = {};
-    if (d.updateCardSlot) {
-      const { nextSlot, nextDueLogDate } = computeNextCepedaState({
-        currentSlot: card.leitnerSlot,
-        passed: overallPassed,
-        todayLogical: d.logDate,
-      });
-      slotPatch = {
-        leitnerSlot: nextSlot,
-        nextDueLogDate,
-        acquisitionDaysDone:
-          overallPassed && card.acquisitionDaysDone < 4
-            ? card.acquisitionDaysDone + 1
-            : card.acquisitionDaysDone,
-      };
-    }
+    const transition = resolveMapCardAttemptTransition({
+      currentSlot: card.leitnerSlot,
+      acquisitionDaysDone: card.acquisitionDaysDone,
+      lastPracticedDate: card.lastPracticedDate ?? null,
+      currentNextDueLogDate: card.nextDueLogDate,
+      logDate: d.logDate,
+      passed: overallPassed,
+      updateCardSlot: d.updateCardSlot,
+    });
 
     await db
       .update(bcsMapCards)
@@ -184,7 +180,9 @@ export async function POST(request: NextRequest) {
         lastPracticedDate: d.logDate,
         lastDriftNote:
           d.oneLineErrorLog?.trim() || card.lastDriftNote || null,
-        ...slotPatch,
+        leitnerSlot: transition.nextSlot,
+        nextDueLogDate: transition.nextDueLogDate,
+        acquisitionDaysDone: transition.nextAcquisitionDaysDone,
         updatedAt: now,
       })
       .where(eq(bcsMapCards.id, card.id));

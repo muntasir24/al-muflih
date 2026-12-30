@@ -16,6 +16,7 @@ import {
   DEFAULT_VIVA_PROFILE,
   mapNewsThemeTabToVivaDomain,
   OFFICER_RESCUE_FRAMES,
+  SPACED_INTERVAL_DAYS,
   VIVA_SCRIPT_TEMPLATES,
   WEEKLY_SPEAKING_ROTATION,
   type CompetencyCategory,
@@ -37,6 +38,43 @@ export function addDaysToIsoDate(isoDate: string, daysToAdd: number): string {
   const [y, m, d] = isoDate.split("-").map(Number);
   const dt = new Date(Date.UTC(y, m - 1, d + daysToAdd));
   return dt.toISOString().slice(0, 10);
+}
+
+/**
+ * Same-day guard for Speaking 1->3->7->21->60d error spiral so double-clicks
+ * on "Spoke 3x" within the same logical day do not skip intermediate stages.
+ */
+export function resolveSpeakingErrorSpoke3x(params: {
+  intervalStage: number;
+  timesSpoken3x: number;
+  lastPracticedDate: string | null;
+  todayLogical: string;
+}): {
+  nextStage: number;
+  nextTimesSpoken: number;
+  isMastered: boolean;
+  nextDueLogDate: string;
+} {
+  const alreadyPracticedToday = params.lastPracticedDate === params.todayLogical;
+  const nextStage = alreadyPracticedToday
+    ? params.intervalStage
+    : Math.min(SPACED_INTERVAL_DAYS.length, params.intervalStage + 1);
+  const nextTimesSpoken = alreadyPracticedToday
+    ? params.timesSpoken3x
+    : params.timesSpoken3x + 1;
+  const isMastered = nextStage >= SPACED_INTERVAL_DAYS.length;
+  const daysOut = isMastered
+    ? 90
+    : SPACED_INTERVAL_DAYS[
+        Math.min(Math.max(0, nextStage), SPACED_INTERVAL_DAYS.length - 1)
+      ] ?? 60;
+
+  return {
+    nextStage,
+    nextTimesSpoken,
+    isMastered,
+    nextDueLogDate: addDaysToIsoDate(params.todayLogical, daysOut),
+  };
 }
 
 function normalizeSessionMode(raw: string): SpeakingSessionMode {
@@ -580,6 +618,7 @@ export async function loadBcsSpeakingHubSummary(
   return {
     todayLogical,
     campaign,
+    sessionMode: (t?.sessionMode as SpeakingSessionMode) ?? "weekday_30m",
     blocksDone,
     blocksTotal,
     dueErrorsCount: dueErrorRows.length,

@@ -17,7 +17,7 @@ const lectureProgressPatchSchema = z.object({
   step6ConfusionKhataDone: z.boolean().optional(),
   step7FsrsApproved: z.boolean().optional(),
   trafficLight: z.enum(["unstarted", "red", "yellow", "green"]).optional(),
-  foundationVideosUsed: z.number().int().min(0).max(50).optional(),
+  foundationVideosUsed: z.number().int().min(0).max(200).optional(),
   practiceMcqSolved: z.number().int().min(0).max(1000).optional(),
   researchLinksNote: z.string().max(4000).nullable().optional(),
   feynmanOutlineMd: z.string().max(12000).nullable().optional(),
@@ -81,10 +81,11 @@ export async function PATCH(request: NextRequest) {
 
   const cur = existing[0];
   const nextTraffic = d.trafficLight ?? cur?.trafficLight ?? "unstarted";
+  const prevFoundationUsed = cur?.foundationVideosUsed ?? 0;
   const nextFoundationUsed =
     d.foundationVideosUsed !== undefined
       ? Math.max(0, d.foundationVideosUsed)
-      : cur?.foundationVideosUsed ?? 0;
+      : prevFoundationUsed;
 
   const nextS1 = d.step1VideoWatched ?? cur?.step1VideoWatched ?? false;
   const nextS2 = d.step2ResearchDone ?? cur?.step2ResearchDone ?? false;

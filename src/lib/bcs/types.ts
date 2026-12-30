@@ -425,6 +425,8 @@ export interface VocabStatsDTO {
   matureCardsCount: number;
   leechCount: number;
   averagePredictedRecall: number;
+  trueRetentionPct: number | null;
+  trueRetentionSampleSize: number;
   totalReviewsAllTime: number;
   totalWordsRead: number;
   khataSessionsCompleted: number;

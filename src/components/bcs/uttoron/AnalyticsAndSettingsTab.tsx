@@ -5,6 +5,7 @@ import {
   Download,
   RotateCcw,
   SlidersHorizontal,
+  Sparkles,
   TrendingUp,
 } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
@@ -38,7 +39,15 @@ export function AnalyticsAndSettingsTab({
   const [holidaysText, setHolidaysText] = useState(
     preset.holidayDates.join(", ")
   );
-  const [weightsText, setWeightsText] = useState(preset.weights.join(", "));
+  const baseWeightsText = preset.weights.join(", ");
+  const [weightsOverride, setWeightsOverride] = useState<{
+    base: string;
+    draft: string;
+  } | null>(null);
+  const weightsText =
+    weightsOverride?.base === baseWeightsText
+      ? weightsOverride.draft
+      : baseWeightsText;
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -53,9 +62,19 @@ export function AnalyticsAndSettingsTab({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const json = (await res.json().catch(() => ({}))) as { error?: string };
+      const json = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        optimization?: { adopted: boolean; message: string };
+      };
       if (!res.ok) throw new Error(json.error ?? "Failed to update preset.");
-      setMsg({ ok: true, text: "Saved Uttoron FSRS-6 settings to Neon!" });
+      if (json.optimization) {
+        setMsg({
+          ok: json.optimization.adopted,
+          text: json.optimization.message,
+        });
+      } else {
+        setMsg({ ok: true, text: "Saved Uttoron FSRS-6 settings to Neon!" });
+      }
       await onRefresh();
     } catch (err) {
       setMsg({
@@ -112,13 +131,17 @@ export function AnalyticsAndSettingsTab({
 
         <div className="card-crisp bg-white p-4">
           <div className="text-[10px] font-mono uppercase text-[#52525B]">
-            PREDICTED RECALL
+            PREDICTED &amp; TRUE RETENTION
           </div>
           <div className="text-2xl font-extrabold font-mono text-[#16A34A] mt-1">
             {stats.averagePredictedRecall}%
           </div>
           <div className="text-[11px] font-mono text-[#52525B] mt-1">
-            Mature (S &ge; 21d): {stats.matureCardsCount}
+            True:{" "}
+            {stats.trueRetentionPct !== null
+              ? `${stats.trueRetentionPct}% (${stats.trueRetentionSampleSize} rev)`
+              : "Collecting cross-day reviews"}{" "}
+            · {stats.matureCardsCount} mature
           </div>
         </div>
 
@@ -363,16 +386,68 @@ export function AnalyticsAndSettingsTab({
           />
         </div>
 
-        <div>
-          <label className="block text-[10px] font-mono uppercase text-[#52525B] mb-1">
-            21 FSRS-6 Weights (Validated &amp; Log-Loss Gated if &ge; 200 revlogs)
-          </label>
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <label className="block text-[10px] font-mono uppercase text-[#52525B]">
+              21 FSRS-6 Weights (Rust fsrs-rs Optimizer &amp; Log-Loss Safety Gate)
+            </label>
+            {preset.lastOptimizedAt && (
+              <span className="text-[10px] font-mono text-[#15803D] font-bold">
+                Last Optimized: {preset.lastOptimizedAt.slice(0, 10)} (
+                {preset.optimizedRevlogCount} revlogs)
+              </span>
+            )}
+          </div>
+          <p className="text-[11px] text-[#52525B]">
+            Click Optimize monthly once 16+ multi-day reviews exist; Anki&apos;s
+            log-loss safety gate retains your current weights if candidate
+            weights do not improve fit. Never copy another user&apos;s weights.
+          </p>
           <textarea
             rows={2}
             value={weightsText}
-            onChange={(e) => setWeightsText(e.target.value)}
+            onChange={(e) =>
+              setWeightsOverride({
+                base: baseWeightsText,
+                draft: e.target.value,
+              })
+            }
             className="input-minimal font-mono text-[11px]"
           />
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void savePreset({ optimizeWeights: true })}
+              className="btn-primary px-4 py-1.5 text-xs"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Optimize FSRS-6 Parameters</span>
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                const parsedWeights = weightsText
+                  .split(/[,\s]+/)
+                  .map((s) => Number(s.trim()))
+                  .filter((n) => Number.isFinite(n));
+                void savePreset({ weights: parsedWeights });
+              }}
+              className="btn-outline-ink px-3 py-1.5 text-xs"
+            >
+              Apply Custom 21 Weights
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void savePreset({ resetDefaultWeights: true })}
+              className="btn-outline-ink px-3 py-1.5 text-xs"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Reset Default Weights</span>
+            </button>
+          </div>
         </div>
 
         {msg && (
@@ -391,10 +466,6 @@ export function AnalyticsAndSettingsTab({
               type="button"
               disabled={saving}
               onClick={() => {
-                const parsedWeights = weightsText
-                  .split(/[,\s]+/)
-                  .map((s) => Number(s.trim()))
-                  .filter((n) => Number.isFinite(n));
                 const holidays = holidaysText
                   .split(/[,\s]+/)
                   .map((s) => s.trim())
@@ -409,32 +480,30 @@ export function AnalyticsAndSettingsTab({
                   ramadanMode,
                   backlogRecoveryMode: backlogMode,
                   holidayDates: holidays,
-                  weights: parsedWeights.length > 0 ? parsedWeights : undefined,
                 });
               }}
               className="btn-primary px-5 py-2 text-xs"
             >
               {saving ? <AlMuflihSpinner size="xs" invert /> : "Save FSRS-6 Settings"}
             </button>
-
-            <button
-              type="button"
-              disabled={saving}
-              onClick={() => void savePreset({ resetDefaultWeights: true })}
-              className="btn-outline-ink px-3 py-2 text-xs"
-            >
-              <RotateCcw className="w-3.5 h-3.5" />
-              <span>Reset Default Weights</span>
-            </button>
           </div>
 
-          <a
-            href="/api/bcs/uttoron/export"
-            className="btn-secondary px-4 py-2 text-xs"
-          >
-            <Download className="w-3.5 h-3.5 text-[#16A34A]" />
-            <span>Export Full JSON Backup</span>
-          </a>
+          <div className="flex flex-wrap gap-2">
+            <a
+              href="/api/bcs/uttoron/export?format=revlogs_csv"
+              className="btn-outline-ink px-3 py-2 text-xs"
+            >
+              <Download className="w-3.5 h-3.5 text-[#16A34A]" />
+              <span>Export revlogs.csv</span>
+            </a>
+            <a
+              href="/api/bcs/uttoron/export"
+              className="btn-secondary px-4 py-2 text-xs"
+            >
+              <Download className="w-3.5 h-3.5 text-[#16A34A]" />
+              <span>Export Full JSON Backup</span>
+            </a>
+          </div>
         </div>
       </section>
     </div>

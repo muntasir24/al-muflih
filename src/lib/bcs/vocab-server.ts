@@ -11,6 +11,7 @@ import { getLogicalDateString } from "@/lib/utils";
 import {
   AnkiFSRS6Scheduler,
   CardState,
+  computeTrueRetentionFromRevlogs,
   formatIntervalHuman,
   FSRS6_DEFAULT_PARAMETERS,
   getStudyDayNumber,
@@ -226,6 +227,12 @@ function buildPreviews(
   };
 }
 
+function addDaysIso(isoDate: string, offset: number): string {
+  const [y, m, d] = isoDate.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + offset));
+  return dt.toISOString().slice(0, 10);
+}
+
 export async function loadBcsVocabWorkspaceData(
   userId: string,
   timezone = "Asia/Dhaka",
@@ -238,7 +245,7 @@ export async function loadBcsVocabWorkspaceData(
   const preset = await ensureUserVocabPreset(userId);
   const campaign = computeCampaignPhase(preset.campaignStartDate, todayLogical);
 
-  const [noteRows, cardRows, allDailyRows, todayRevlogs] = await Promise.all([
+  const [noteRows, cardRows, allDailyRows, allRevlogs] = await Promise.all([
     db
       .select()
       .from(bcsVocabNotes)
@@ -253,15 +260,16 @@ export async function loadBcsVocabWorkspaceData(
       .from(bcsVocabDailyLogs)
       .where(eq(bcsVocabDailyLogs.userId, userId)),
     db
-      .select({ id: bcsVocabRevlogs.id })
+      .select({
+        id: bcsVocabRevlogs.id,
+        cardId: bcsVocabRevlogs.cardId,
+        logDate: bcsVocabRevlogs.logDate,
+        rating: bcsVocabRevlogs.rating,
+        elapsedDays: bcsVocabRevlogs.elapsedDays,
+      })
       .from(bcsVocabRevlogs)
-      .where(
-        and(
-          eq(bcsVocabRevlogs.userId, userId),
-          eq(bcsVocabRevlogs.logDate, todayLogical)
-        )
-      )
-      .limit(1),
+      .where(eq(bcsVocabRevlogs.userId, userId))
+      .orderBy(bcsVocabRevlogs.reviewedAt),
   ]);
 
   const activeCards = cardRows.filter((c) => !c.suspended);
@@ -446,9 +454,13 @@ export async function loadBcsVocabWorkspaceData(
       )
     : reviewDue;
 
-  const phaseNewCap = preset.backlogRecoveryMode
-    ? 0
-    : campaign.phase.dailyNewCards;
+  const phaseNewCap =
+    preset.backlogRecoveryMode ||
+    dailyLog.neverMissZeroMode ||
+    noteRows.length >= 2100 ||
+    activeCards.length >= 3060
+      ? 0
+      : campaign.phase.dailyNewCards;
   const remainingNewAllowance = Math.max(
     0,
     phaseNewCap - dailyLog.newCardsLearned
@@ -482,7 +494,9 @@ export async function loadBcsVocabWorkspaceData(
     ...pickedNew.map((x) => ({ ...x, r: 0 })),
   ];
 
-  if (orderedRaw.length === 0 && learningAhead.length > 0) {
+  const usingLearnAhead =
+    orderedRaw.length === 0 && learningAhead.length > 0;
+  if (usingLearnAhead) {
     orderedRaw.push(...learningAhead.map((x) => ({ ...x, r: 1 })));
   }
 
@@ -568,15 +582,40 @@ export async function loadBcsVocabWorkspaceData(
   ).length;
   const todayAddedCards = todayAddedActive * 2 + todayAddedReceptive;
 
+  let todayForecastDueCount = 0;
+  for (const c of activeCards) {
+    if (c.state === CardState.Review) {
+      if (
+        (c.dueStudyDay !== null && c.dueStudyDay <= todayStudyDay) ||
+        (c.dueStudyDay === null && c.dueAt.getTime() <= now.getTime())
+      ) {
+        todayForecastDueCount += 1;
+      }
+    } else if (
+      c.state === CardState.Learning ||
+      c.state === CardState.Relearning
+    ) {
+      if (getStudyDayNumber(c.dueAt, timezone, rolloverHour) <= todayStudyDay) {
+        todayForecastDueCount += 1;
+      }
+    }
+  }
+
   const forecast14Days = Array.from({ length: 14 }, (_, offset) => {
-    const dt = new Date(now.getTime() + offset * 86_400_000);
-    const label = offset === 0 ? "Today" : dt.toISOString().slice(5, 10);
+    const label =
+      offset === 0 ? "Today" : addDaysIso(todayLogical, offset).slice(5, 10);
     return {
       dayOffset: offset,
       label,
-      dueCount: dueHistogram.get(todayStudyDay + offset) ?? 0,
+      dueCount:
+        offset === 0
+          ? todayForecastDueCount
+          : dueHistogram.get(todayStudyDay + offset) ?? 0,
     };
   });
+
+  const trueRetention = computeTrueRetentionFromRevlogs(allRevlogs);
+  const canUndoToday = allRevlogs.some((r) => r.logDate === todayLogical);
 
   const toSentenceTarget = (n: VocabNoteDTO): SentenceTargetNoteDTO => ({
     id: n.id,
@@ -612,6 +651,8 @@ export async function loadBcsVocabWorkspaceData(
     leechCount,
     averagePredictedRecall:
       recallCount > 0 ? Math.round((recallSum / recallCount) * 1000) / 10 : 0,
+    trueRetentionPct: trueRetention.trueRetentionPct,
+    trueRetentionSampleSize: trueRetention.totalCount,
     totalReviewsAllTime,
     totalWordsRead,
     khataSessionsCompleted,
@@ -624,7 +665,9 @@ export async function loadBcsVocabWorkspaceData(
     todayAddedReceptive,
     todayAddedCards,
     queueCounts: {
-      learningDue: learningDueNow.length,
+      learningDue: usingLearnAhead
+        ? learningAhead.length
+        : learningDueNow.length,
       reviewDue: effectiveReviews.length,
       newAvailable: pickedNew.length,
       totalOverdueReviews,
@@ -653,7 +696,7 @@ export async function loadBcsVocabWorkspaceData(
     },
     dailyLog,
     queue,
-    canUndoToday: todayRevlogs.length > 0,
+    canUndoToday,
     notes,
     todayUploadedNotes,
     todayActiveNotes,
@@ -671,27 +714,33 @@ export async function loadBcsHubSummary(
 ) {
   const data = await loadBcsVocabWorkspaceData(userId, timezone, rolloverHour);
   const log = data.dailyLog;
-  const strandsDone =
-    (data.queue.length === 0 &&
-    (log.reviewsCompleted > 0 || data.stats.totalCards > 0)
+  const strandsTotal = log.neverMissZeroMode ? 1 : 3;
+  const strandsDone = log.neverMissZeroMode
+    ? data.queue.length === 0 &&
+      (log.reviewsCompleted > 0 || data.stats.totalCards > 0)
       ? 1
-      : 0) +
-    (log.mfiDone ? 1 : 0) +
-    (log.mfoSentences.filter((s) => s.draftSentence.trim().length > 0).length >=
-      1 || log.weekendWrittenDrillDone
-      ? 1
-      : 0);
+      : 0
+    : (data.queue.length === 0 &&
+      (log.reviewsCompleted > 0 || data.stats.totalCards > 0)
+        ? 1
+        : 0) +
+      (log.mfiDone ? 1 : 0) +
+      (log.mfoSentences.filter((s) => s.draftSentence.trim().length > 0).length >=
+        1 || log.weekendWrittenDrillDone
+        ? 1
+        : 0);
 
   return {
     todayLogical: data.todayLogical,
     campaign: data.campaign,
+    neverMissZeroMode: log.neverMissZeroMode,
     dueCardsCount: data.queue.length,
     totalNotes: data.stats.totalNotes,
     todayAddedWords:
       data.stats.todayAddedActive + data.stats.todayAddedReceptive,
     dailyWordTarget: data.campaign.phase.dailyNewWords,
     strandsDone,
-    strandsTotal: 3,
+    strandsTotal,
     matureCardsCount: data.stats.matureCardsCount,
     reviewsCompletedToday: log.reviewsCompleted,
     totalWordsRead: data.stats.totalWordsRead,

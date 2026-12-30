@@ -89,6 +89,7 @@ export async function POST() {
 
   if (dailyRows[0]) {
     const wasNew = latest.stateBefore === CardState.New;
+    const undoneSecs = Math.round((latest.reviewDurationMs ?? 9000) / 1000);
     await db
       .update(bcsUttoronDailyLogs)
       .set({
@@ -97,6 +98,7 @@ export async function POST() {
           0,
           dailyRows[0].newCardsLearned - (wasNew ? 1 : 0)
         ),
+        srsDurationSecs: Math.max(0, dailyRows[0].srsDurationSecs - undoneSecs),
         stepFsrsDone: false,
         updatedAt: now,
       })

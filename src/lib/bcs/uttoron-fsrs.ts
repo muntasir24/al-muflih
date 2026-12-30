@@ -50,7 +50,8 @@ export function createUttoronExamAwareLoadBalancer(
   dueHistogram: ReadonlyMap<number, number>,
   dayWeightMap: ReadonlyMap<number, number>,
   todayStudyDay: number,
-  fallbackFridayWeight = 0.5
+  fallbackFridayWeight = 0.5,
+  fallbackSaturdayWeight = 1.0
 ): (
   minDays: number,
   maxDays: number,
@@ -66,9 +67,10 @@ export function createUttoronExamAwareLoadBalancer(
     const getWeight = (studyDayOrdinal: number): number => {
       const explicit = dayWeightMap.get(studyDayOrdinal);
       if (explicit !== undefined && explicit > 0) return explicit;
-      // 1970-01-01 was Thursday (dow=4); Friday => (ordinal + 4) % 7 === 5
+      // 1970-01-01 was Thursday (dow=4); Friday => 5, Saturday => 6
       const dow = (((studyDayOrdinal + 4) % 7) + 7) % 7;
       if (dow === 5) return Math.max(0.05, fallbackFridayWeight);
+      if (dow === 6) return Math.max(0.05, fallbackSaturdayWeight);
       return 1.0;
     };
 
@@ -171,21 +173,32 @@ function diffDaysIso(fromIso: string, toIso: string): number {
 export function computeUttoronCampaignState(
   campaignStartDate: string,
   todayLogical: string,
-  ramadanMode: boolean
+  ramadanMode: boolean,
+  campaignMonthsTarget = 12
 ): UttoronCampaignInfo {
   const diff = diffDaysIso(campaignStartDate, todayLogical);
   const isPreCampaign = diff < 0;
   const daysUntilStart = isPreCampaign ? Math.abs(diff) : 0;
   const campaignDay = isPreCampaign ? 0 : diff + 1;
+  const maxMonths = Math.max(6, Math.min(18, campaignMonthsTarget || 12));
   const campaignMonth = isPreCampaign
     ? 1
-    : Math.min(12, Math.max(1, Math.ceil(campaignDay / 30)));
+    : Math.min(maxMonths, Math.max(1, Math.ceil(campaignDay / 30)));
 
-  const phase = isPreCampaign
-    ? UTTORON_PHASES[0]
-    : UTTORON_PHASES.find(
-        (p) => campaignDay >= p.dayStart && campaignDay <= p.dayEnd
-      ) ?? UTTORON_PHASES[UTTORON_PHASES.length - 1];
+  let phase = UTTORON_PHASES[0];
+  if (!isPreCampaign) {
+    if (maxMonths <= 10) {
+      if (campaignDay <= 60) phase = UTTORON_PHASES[0];
+      else if (campaignDay <= 180) phase = UTTORON_PHASES[1];
+      else if (campaignDay <= 240) phase = UTTORON_PHASES[2];
+      else phase = UTTORON_PHASES[3];
+    } else {
+      phase =
+        UTTORON_PHASES.find(
+          (p) => campaignDay >= p.dayStart && campaignDay <= p.dayEnd
+        ) ?? UTTORON_PHASES[UTTORON_PHASES.length - 1];
+    }
+  }
 
   const [y, m, d] = todayLogical.split("-").map(Number);
   const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
@@ -214,6 +227,7 @@ export function resolveUttoronDailyNewCap(params: {
   dayMode: UttoronDayMode;
   ramadanMode: boolean;
   campaignMonth: number;
+  campaignMonthsTarget?: number;
   totalActiveCards: number;
   newCardsLearnedToday: number;
 }): number {
@@ -224,6 +238,7 @@ export function resolveUttoronDailyNewCap(params: {
     dayMode,
     ramadanMode,
     campaignMonth,
+    campaignMonthsTarget = 12,
     totalActiveCards,
     newCardsLearnedToday,
   } = params;
@@ -231,8 +246,11 @@ export function resolveUttoronDailyNewCap(params: {
   if (backlogRecoveryActive || dayMode === "emergency_due_only") return 0;
   if (totalActiveCards >= hardDeckCeiling) return 0;
 
+  const taperStartMonth =
+    campaignMonthsTarget <= 10 ? 9 : Math.max(9, campaignMonthsTarget - 2);
+
   let baseCap = Math.max(0, dailyNewCardsCap);
-  if (campaignMonth >= 10) {
+  if (campaignMonth >= taperStartMonth) {
     baseCap = Math.min(baseCap, 5);
   } else if (campaignMonth === 1) {
     baseCap = Math.min(baseCap, 20);
@@ -259,13 +277,14 @@ export function buildNonDestructivePreExamQueue<
 >(
   cards: readonly T[],
   scopeLectureCodes: readonly string[],
-  maxRetrievability = 0.92
+  maxRetrievability = 0.92,
+  includeNew = false
 ): T[] {
   const scopeSet = new Set(scopeLectureCodes);
   const filtered = cards.filter((c) => {
     if (c.suspended) return false;
     if (scopeSet.size > 0 && !scopeSet.has(c.lectureCode)) return false;
-    if (c.state === CardState.New) return true;
+    if (c.state === CardState.New) return includeNew;
     return c.retrievability <= maxRetrievability;
   });
 

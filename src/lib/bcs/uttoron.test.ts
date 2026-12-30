@@ -34,6 +34,14 @@ import {
   UTTORON_STARTER_SEED_CARDS,
   UTTORON_SUBJECT_TRACKS,
 } from "./uttoron-syllabus";
+import {
+  computeBcsHeatmapStats,
+  computeCampaignCountdown,
+  computeDailySynergyPlan,
+  computeNeedsLeechRepair,
+  computeOverallSyllabusBottle,
+  getBcsHeatmapLevel,
+} from "./synergy-governor";
 
 function runUttoronTests() {
   // 1. Complete 135 Live + 20 Recorded Written = 155 Lectures & 7,269 Corpus Budget
@@ -196,6 +204,13 @@ function runUttoronTests() {
       suspended: false,
       retrievability: 0.5, // wrong scope -> excluded
     },
+    {
+      id: "c5",
+      lectureCode: "BLIT-01",
+      state: CardState.New,
+      suspended: false,
+      retrievability: 0, // untouched New -> excluded by default
+    },
   ];
   const preExam = buildNonDestructivePreExamQueue(
     sampleCards,
@@ -205,7 +220,37 @@ function runUttoronTests() {
   assert.deepEqual(
     preExam.map((c) => c.id),
     ["c2", "c3"],
-    "Pre-Exam Refresh must filter by scope & R <= 0.92 sorted Ascending R (weakest first)"
+    "Pre-Exam Refresh must exclude untouched New cards by default and sort Ascending R (weakest first)"
+  );
+  const preExamWithNew = buildNonDestructivePreExamQueue(
+    sampleCards,
+    ["BLIT-01"],
+    0.92,
+    true
+  );
+  assert.deepEqual(
+    preExamWithNew.map((c) => c.id),
+    ["c2", "c3", "c5"],
+    "Pre-Exam Refresh with includeNew=true appends scoped New cards after weak Review cards"
+  );
+
+  // Saturday weight fallback in Exam-Aware Load Balancer (2027-01-02 is Saturday)
+  const satOrd = 20820; // (20820 + 4) % 7 === 6 (Saturday)
+  const satHist = new Map<number, number>([
+    [satOrd, 4],     // Saturday with weight 0.25 -> cost 16
+    [satOrd + 1, 8], // Sunday with weight 1.0 -> cost 8 -> WINNER
+  ]);
+  const satLb = createUttoronExamAwareLoadBalancer(
+    satHist,
+    new Map(),
+    satOrd,
+    0.5,
+    0.25
+  );
+  assert.equal(
+    satLb(0, 1, new Date(), 0),
+    1,
+    "Load balancer must respect fallbackSaturdayWeight when scheduling across Saturdays"
   );
 
   // 7. Descending-Retrievability Backlog Recovery Sort
@@ -364,6 +409,235 @@ function runUttoronTests() {
   assert.equal(liveEvt.lectureCode, "BLIT-04");
   assert.equal(monthlyEvt.loadWeightOverride, 0.35);
   assert.deepEqual(monthlyEvt.scopeLectureCodes, ["BLIT-02", "ELNG-02"]);
+
+  // 10. 10-Month Horizon Taper, Leech Half-Threshold Cadence & Whole-App Synergy Plan
+  assert.equal(
+    resolveUttoronDailyNewCap({
+      dailyNewCardsCap: 30,
+      hardDeckCeiling: 7500,
+      backlogRecoveryActive: false,
+      dayMode: "recorded_pipeline",
+      ramadanMode: false,
+      campaignMonth: 9,
+      campaignMonthsTarget: 10,
+      totalActiveCards: 6500,
+      newCardsLearnedToday: 0,
+    }),
+    5,
+    "10-month horizon must start tapering to 5/day in Month 9"
+  );
+  assert.equal(
+    resolveUttoronDailyNewCap({
+      dailyNewCardsCap: 30,
+      hardDeckCeiling: 7500,
+      backlogRecoveryActive: false,
+      dayMode: "recorded_pipeline",
+      ramadanMode: false,
+      campaignMonth: 9,
+      campaignMonthsTarget: 12,
+      totalActiveCards: 6500,
+      newCardsLearnedToday: 0,
+    }),
+    30,
+    "12-month horizon keeps 30/day in Month 9 and tapers at Month 10+"
+  );
+
+  // Leech half-threshold cadence (threshold=3 -> fires at 3, skips 4, fires at 5)
+  assert.equal(
+    computeNeedsLeechRepair({
+      currentNeedsRepair: false,
+      prevLapses: 2,
+      nextLapses: 3,
+      leechThreshold: 3,
+    }),
+    true
+  );
+  assert.equal(
+    computeNeedsLeechRepair({
+      currentNeedsRepair: false,
+      prevLapses: 3,
+      nextLapses: 4,
+      leechThreshold: 3,
+    }),
+    false,
+    "After clearing leech repair at lapse 3, lapse 4 must NOT re-trigger immediately"
+  );
+  assert.equal(
+    computeNeedsLeechRepair({
+      currentNeedsRepair: false,
+      prevLapses: 4,
+      nextLapses: 5,
+      leechThreshold: 3,
+    }),
+    true
+  );
+
+  const mathDayPlan = computeDailySynergyPlan({
+    todayLogical: "2027-01-04", // Monday
+    ramadanMode: true,
+    activeLectureCode: "MATH-02",
+    dueCounts: {
+      uttoron: 25,
+      vocab: 12,
+      constitution: 10,
+      math: 4,
+      speaking: 2,
+      maps: 1,
+    },
+    moduleModes: {
+      vocabNeverMissZero: false,
+      newspaperMode: "weekday_3x30",
+      speakingMode: "weekday_30m",
+      mathMode: "weekday_60m",
+      constitutionMode: "regular_45m",
+      mapsMode: "daily_15m",
+      uttoronMode: "recorded_pipeline",
+    },
+  });
+  assert.ok(mathDayPlan.trackASustainableMins < mathDayPlan.naiveTotalMins);
+  assert.ok(
+    mathDayPlan.activeSynergyRules.some((r) => r.id === "math_ma_overlap")
+  );
+  assert.ok(
+    mathDayPlan.activeSynergyRules.some(
+      (r) => r.id === "ramadan_circadian_split"
+    )
+  );
+  assert.equal(mathDayPlan.isGlobalMvdActive, false);
+
+  const mvdPlan = computeDailySynergyPlan({
+    todayLogical: "2027-01-04",
+    ramadanMode: false,
+    activeLectureCode: "BLIT-01",
+    dueCounts: {
+      uttoron: 10,
+      vocab: 5,
+      constitution: 5,
+      math: 2,
+      speaking: 1,
+      maps: 1,
+    },
+    moduleModes: {
+      vocabNeverMissZero: true,
+      newspaperMode: "zero_day_10m",
+      speakingMode: "mvd_5m",
+      mathMode: "emergency_15m",
+      constitutionMode: "mvd_12m",
+      mapsMode: "emergency_5m",
+      uttoronMode: "emergency_due_only",
+    },
+  });
+  assert.equal(mvdPlan.isGlobalMvdActive, true);
+  assert.equal(mvdPlan.mvdActiveModulesCount, 7);
+
+  // 11. Unrestricted Foundation Videos, Smart Routine Slots, Countdown, Bottle & Heatmap Stats
+  assert.ok(
+    !mathDayPlan.activeSynergyRules.some((r) =>
+      `${r.titleEn} ${r.detailEn}`.includes("<=2/week") ||
+      `${r.titleEn} ${r.detailEn}`.includes("≤2/wk")
+    ),
+    "Foundation videos must have zero <=2/week cap rules"
+  );
+  const mathSlot = mathDayPlan.scheduleSlots.find((s) => s.id === "slot_math");
+  assert.ok(mathSlot && mathSlot.durationMins === 30, "Math-class day cuts standalone Math slot to 30m");
+  assert.equal(
+    mvdPlan.scheduleSlots.reduce((sum, s) => sum + s.durationMins, 0),
+    67,
+    "Easy Mode schedule slots must total 67 minutes across 5 mini-tasks"
+  );
+
+  const friPlan = computeDailySynergyPlan({
+    todayLogical: "2027-01-08", // Friday
+    ramadanMode: false,
+    activeLectureCode: "BLIT-01",
+    dueCounts: {
+      uttoron: 0,
+      vocab: 0,
+      constitution: 0,
+      math: 0,
+      speaking: 0,
+      maps: 0,
+    },
+    moduleModes: {
+      vocabNeverMissZero: false,
+      newspaperMode: "friday_simulation",
+      speakingMode: "day6_audio_lab",
+      mathMode: "friday_3h",
+      constitutionMode: "day6_synthesis_45m",
+      mapsMode: "daily_15m",
+      uttoronMode: "exam_confusion_autopsy",
+    },
+  });
+  assert.equal(friPlan.isFriday, true);
+  assert.ok(friPlan.scheduleSlots.some((s) => s.id === "fri_math_mock"));
+
+  const preCd = computeCampaignCountdown("2027-01-01", "2026-12-30", 10);
+  assert.equal(preCd.isPreCampaign, true);
+  assert.equal(preCd.daysUntilStart, 2);
+  assert.equal(preCd.totalDaysLeft, 302);
+
+  const midCd = computeCampaignCountdown("2027-01-01", "2027-04-15", 10);
+  assert.equal(midCd.isPreCampaign, false);
+  assert.equal(midCd.currentMonth, 4);
+
+  const endCd = computeCampaignCountdown("2027-01-01", "2027-10-27", 10);
+  assert.equal(endCd.campaignDay, 300);
+  assert.equal(endCd.totalDaysLeft, 0);
+  assert.equal(endCd.currentMonth, 10);
+
+  const bottle = computeOverallSyllabusBottle({
+    uttoron: {
+      stepsDone: 1,
+      stepsTotal: 3,
+      lecturesCompleted: 31,
+      lecturesTotal: 155,
+      foundationCleared: 35,
+      totalCards: 727,
+    },
+    vocab: { done: 1, total: 3, totalNotes: 210 },
+    newspaper: { done: 1, total: 3, editorialsRead: 25 },
+    speaking: { done: 1, total: 4, starStories: 3, comfortRung: 2 },
+    math: { done: 1, total: 4, weeksCompleted: 4 },
+    constitution: { done: 1, total: 3, unitsDecoded: 15 },
+    maps: { done: 1, total: 4, sub30Maps: 1, totalDraws: 246 },
+  });
+  assert.equal(bottle.layers.length, 7);
+  assert.equal(
+    bottle.layers.reduce((sum, l) => sum + l.weightPct, 0),
+    100
+  );
+  assert.equal(
+    Math.round((bottle.completedPct + bottle.remainingPct) * 10) / 10,
+    100
+  );
+
+  assert.equal(getBcsHeatmapLevel(0), 0);
+  assert.equal(getBcsHeatmapLevel(1), 1);
+  assert.equal(getBcsHeatmapLevel(3), 2);
+  assert.equal(getBcsHeatmapLevel(5), 3);
+  assert.equal(getBcsHeatmapLevel(7), 4);
+
+  const heatmapStatsYesterday = computeBcsHeatmapStats(
+    {
+      "2027-01-01": { logDate: "2027-01-01", activeModules: ["Vocab"], moduleCount: 1, reviewsCount: 5 },
+      "2027-01-02": { logDate: "2027-01-02", activeModules: ["Vocab", "Math"], moduleCount: 2, reviewsCount: 10 },
+      "2027-01-04": { logDate: "2027-01-04", activeModules: ["Uttoron", "Math", "Vocab"], moduleCount: 3, reviewsCount: 20 },
+    },
+    "2027-01-05"
+  );
+  assert.equal(heatmapStatsYesterday.currentStreak, 1, "Yesterday active preserves currentStreak=1 before today finishes");
+  assert.equal(heatmapStatsYesterday.maxStreak, 2);
+  assert.equal(heatmapStatsYesterday.totalActiveDays, 3);
+
+  const heatmapBroken = computeBcsHeatmapStats(
+    {
+      "2027-01-01": { logDate: "2027-01-01", activeModules: ["Vocab"], moduleCount: 1, reviewsCount: 5 },
+      "2027-01-02": { logDate: "2027-01-02", activeModules: ["Vocab", "Math"], moduleCount: 2, reviewsCount: 10 },
+    },
+    "2027-01-05"
+  );
+  assert.equal(heatmapBroken.currentStreak, 0);
+  assert.equal(heatmapBroken.maxStreak, 2);
 
   console.log(
     "PASS: All Uttoron 53rd BCS syllabus (135+20), Part-01 routine (62), Bangla normalizer, Load Balancer, Pre-Exam Refresh, Backlog Recovery, Neon Pro Parsers & -0.50 EV tests passed!"

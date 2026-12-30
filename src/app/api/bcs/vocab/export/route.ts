@@ -3,6 +3,7 @@ import { asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { bcsVocabNotes, bcsVocabRevlogs } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
+import { buildFsrsRevlogCsv } from "@/lib/bcs/fsrs6-optimizer";
 
 export async function GET(request: NextRequest) {
   const owner = await getApiOwner();
@@ -33,17 +34,7 @@ export async function GET(request: NextRequest) {
     .where(eq(bcsVocabRevlogs.userId, owner.userId))
     .orderBy(asc(bcsVocabRevlogs.reviewedAt));
 
-  const lines = [
-    "card_id,review_time,review_rating,review_state,review_duration",
-    ...revlogs.map(
-      (r) =>
-        `${r.cardId},${r.reviewedAt.getTime()},${r.rating},${r.stateBefore},${
-          r.reviewDurationMs ?? 0
-        }`
-    ),
-  ];
-
-  return new NextResponse(lines.join("\n"), {
+  return new NextResponse(buildFsrsRevlogCsv(revlogs), {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": 'attachment; filename="53rd-bcs-fsrs6-revlogs.csv"',

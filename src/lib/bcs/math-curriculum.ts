@@ -1,9 +1,12 @@
 import {
   MATH_PHASES,
+  MATH_SPIRAL_DAYS,
   WEEKLY_ROLE_SCHEDULE,
   type FluencyDeckKey,
   type FluencyFlashPrompt,
   type MathCampaignInfo,
+  type MathMockKind,
+  type MathMockLogDTO,
   type MathSyllabusClusterKey,
   type MathWeekSpec,
 } from "./math-types";
@@ -1039,4 +1042,142 @@ export function buildFluencyFlashDeck(deck: FluencyDeckKey): FluencyFlashPrompt[
   }
 
   return STATIC_FLUENCY_CARDS.filter((c) => c.deck === deck);
+}
+
+/**
+ * Resolves a Math/MA 4-code error cold solve step without allowing same-day
+ * multi-click jumps across D+1 -> D+4 -> D+12 -> D+28 -> +30d.
+ */
+export function resolveMathErrorColdSolve(params: {
+  intervalStage: number;
+  cleanSolveCount: number;
+  lastPracticedDate: string | null;
+  todayLogical: string;
+}): {
+  nextStage: number;
+  nextCleanCount: number;
+  isMastered: boolean;
+  nextDueLogDate: string;
+} {
+  const alreadyPracticedToday = params.lastPracticedDate === params.todayLogical;
+  const nextStage = alreadyPracticedToday
+    ? params.intervalStage
+    : Math.min(MATH_SPIRAL_DAYS.length, params.intervalStage + 1);
+  const nextCleanCount = alreadyPracticedToday
+    ? params.cleanSolveCount
+    : params.cleanSolveCount + 1;
+  const isMastered =
+    nextStage >= MATH_SPIRAL_DAYS.length - 1 && nextCleanCount >= 3;
+  const daysOut =
+    MATH_SPIRAL_DAYS[
+      Math.min(Math.max(0, nextStage), MATH_SPIRAL_DAYS.length - 1)
+    ] ?? 30;
+
+  return {
+    nextStage,
+    nextCleanCount,
+    isMastered,
+    nextDueLogDate: addDaysToIso(params.todayLogical, daysOut),
+  };
+}
+
+export interface MathExitGateEvaluation {
+  status: "passed" | "attempted_below_target" | "pending";
+  bestAttempt: MathMockLogDTO | null;
+  reasonEn: string;
+  reasonBn: string;
+}
+
+/**
+ * Evaluates whether a Math & Mental Ability Milestone Exit Gate actually meets
+ * the scientific threshold from `53rd BCS Math Mastery Strategy.docx`.
+ */
+export function evaluateMathExitGate(
+  gateId: MathMockKind,
+  mocks: readonly MathMockLogDTO[]
+): MathExitGateEvaluation {
+  const attempts = mocks.filter((m) => m.mockKind === gateId);
+  if (attempts.length === 0) {
+    return {
+      status: "pending",
+      bestAttempt: null,
+      reasonEn: "Not logged yet",
+      reasonBn: "এখনো পরীক্ষা লগ করা হয়নি",
+    };
+  }
+
+  const meetsGate = (m: MathMockLogDTO): boolean => {
+    if (gateId === "day1_diagnostic") {
+      return m.preliNetScore35 !== null;
+    }
+    if (!m.calculatorRuleHonored) return false;
+    if (gateId === "phase1_gate") {
+      if (m.preliMathCorrect !== null && m.preliMaCorrect !== null) {
+        return m.preliMathCorrect >= 17 && m.preliMaCorrect >= 11;
+      }
+      return (m.preliNetScore35 ?? 0) >= 26;
+    }
+    if (gateId === "month3_checkpoint") {
+      return (m.preliNetScore35 ?? 0) >= 20;
+    }
+    if (gateId === "phase2_gate") {
+      return (
+        (m.preliMathCorrect ?? 0) >= 13 &&
+        (m.preliMaCorrect ?? 0) >= 11 &&
+        (m.writtenMathScore50 ?? 0) >= 32
+      );
+    }
+    if (gateId === "phase3_gate") {
+      return (
+        (m.writtenMathScore50 ?? 0) >= 40 &&
+        (m.writtenMaNet50 ?? 0) >= 40
+      );
+    }
+    return false;
+  };
+
+  const passing = attempts.find(meetsGate);
+  if (passing) {
+    return {
+      status: "passed",
+      bestAttempt: passing,
+      reasonEn: "Target threshold verified",
+      reasonBn: "লক্ষ্যমাত্রা উত্তীর্ণ ✓",
+    };
+  }
+
+  const gapByGate: Record<string, { en: string; bn: string }> = {
+    day1_diagnostic: {
+      en: "Record Preli Math+MA baseline score",
+      bn: "প্রিলি গণিত+মানসিক বেসলাইন স্কোর দিন",
+    },
+    phase1_gate: {
+      en: "Below target: needs >=17/20 Math & >=11/15 MA (no calculator)",
+      bn: "লক্ষ্যের নিচে: গণিত >=১৭/২০ ও MA >=১১/১৫ লাগবে (ক্যালকুলেটর ছাড়া)",
+    },
+    month3_checkpoint: {
+      en: "Below target: needs >=20/35 Preli net after -0.50 (no calculator)",
+      bn: "লক্ষ্যের নিচে: -০.৫০ সহ >=২০/৩৫ নেট লাগবে",
+    },
+    phase2_gate: {
+      en: "Below target: needs >=13/20 Math, >=11/15 MA & >=32/50 Half Written",
+      bn: "লক্ষ্যের নিচে: প্রিলি ১৩+১১ ও হাফ রিটেনে >=৩২/৫০ লাগবে",
+    },
+    phase3_gate: {
+      en: "Below target: needs >=40/50 Written Math & >=40/50 Written MA",
+      bn: "লক্ষ্যের নিচে: রিটেন গণিত >=৪০/৫০ ও MA >=৪০/৫০ লাগবে",
+    },
+  };
+
+  const gap = gapByGate[gateId] ?? {
+    en: "Attempt logged — review K/C/S/T gaps and retest",
+    bn: "চেষ্টা লগ হয়েছে — K/C/S/T ভুল ঝালাই করে আবার দিন",
+  };
+
+  return {
+    status: "attempted_below_target",
+    bestAttempt: attempts[0],
+    reasonEn: gap.en,
+    reasonBn: gap.bn,
+  };
 }

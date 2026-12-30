@@ -5,8 +5,10 @@ import { db } from "@/db";
 import { bcsMathErrorItems, userSettings } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
 import { getLogicalDateString } from "@/lib/utils";
-import { addDaysToIso } from "@/lib/bcs/math-curriculum";
-import { MATH_SPIRAL_DAYS } from "@/lib/bcs/math-types";
+import {
+  addDaysToIso,
+  resolveMathErrorColdSolve,
+} from "@/lib/bcs/math-curriculum";
 
 const patchZ = z.object({
   action: z.enum([
@@ -86,23 +88,20 @@ export async function PATCH(
 
   // 300-Day Spaced Spiral: Stage 0 (+1d) -> Stage 1 (+4d) -> Stage 2 (+12d) -> Stage 3 (+28d) -> Stage 4 (+30d Mastered)
   if (d.action === "solved_cold") {
-    const nextStage = Math.min(MATH_SPIRAL_DAYS.length, item.intervalStage + 1);
-    const nextCleanCount =
-      item.lastPracticedDate === todayLogical
-        ? item.cleanSolveCount
-        : item.cleanSolveCount + 1;
-    const isMastered =
-      nextStage >= MATH_SPIRAL_DAYS.length - 1 && nextCleanCount >= 3;
-    const daysOut = MATH_SPIRAL_DAYS[Math.min(nextStage, MATH_SPIRAL_DAYS.length - 1)] ?? 30;
-    const nextDueLogDate = addDaysToIso(todayLogical, daysOut);
+    const resolved = resolveMathErrorColdSolve({
+      intervalStage: item.intervalStage,
+      cleanSolveCount: item.cleanSolveCount,
+      lastPracticedDate: item.lastPracticedDate ?? null,
+      todayLogical,
+    });
 
     const [updated] = await db
       .update(bcsMathErrorItems)
       .set({
-        intervalStage: nextStage,
-        cleanSolveCount: nextCleanCount,
-        isMastered,
-        nextDueLogDate,
+        intervalStage: resolved.nextStage,
+        cleanSolveCount: resolved.nextCleanCount,
+        isMastered: resolved.isMastered,
+        nextDueLogDate: resolved.nextDueLogDate,
         lastPracticedDate: todayLogical,
         updatedAt: now,
       })

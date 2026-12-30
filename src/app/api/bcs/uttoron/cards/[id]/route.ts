@@ -2,13 +2,32 @@ import { NextRequest, NextResponse } from "next/server";
 import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { bcsUttoronCards, userSettings } from "@/db/schema";
+import {
+  bcsUttoronCards,
+  bcsUttoronDailyLogs,
+  bcsUttoronRevlogs,
+  userSettings,
+} from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
-import { getStudyDayNumber } from "@/lib/bcs/fsrs6";
+import { getLogicalDateString } from "@/lib/utils";
+import {
+  CardState,
+  Rating,
+  getStudyDayNumber,
+} from "@/lib/bcs/fsrs6";
 import {
   buildBanglaSearchKey,
   normalizeBanglaText,
 } from "@/lib/bcs/uttoron-bangla";
+import {
+  buildUttoronSchedulers,
+  createUttoronExamAwareLoadBalancer,
+  uttoronCardRowToFsrsCard,
+} from "@/lib/bcs/uttoron-fsrs";
+import {
+  buildUttoronLoadBalancerMaps,
+  ensureUserUttoronPreset,
+} from "@/lib/bcs/uttoron-server";
 
 const patchCardSchema = z.object({
   frontPrompt: z.string().trim().min(2).max(600).optional(),
@@ -99,21 +118,141 @@ export async function PATCH(
   if (d.clearLeechRepair) updateSet.needsLeechRepair = false;
 
   if (d.demoteLapseToToday) {
-    const settingsRows = await db
-      .select({
-        timezone: userSettings.timezone,
-        dayCutoffHour: userSettings.dayCutoffHour,
-      })
-      .from(userSettings)
-      .where(eq(userSettings.userId, owner.userId))
-      .limit(1);
-    const tz = settingsRows[0]?.timezone ?? "Asia/Dhaka";
-    const cutoff = settingsRows[0]?.dayCutoffHour ?? 4;
-    const todayStudyDay = getStudyDayNumber(now, tz, cutoff);
-    updateSet.dueAt = now;
-    updateSet.dueStudyDay = cur.state === 2 ? todayStudyDay : null;
-    updateSet.buriedUntilStudyDay = null;
     updateSet.presetTier = "confusion_90";
+    updateSet.buriedUntilStudyDay = null;
+
+    if (cur.state === CardState.New) {
+      updateSet.dueAt = now;
+      updateSet.dueStudyDay = null;
+    } else {
+      const [settingsRows, preset] = await Promise.all([
+        db
+          .select({
+            timezone: userSettings.timezone,
+            dayCutoffHour: userSettings.dayCutoffHour,
+          })
+          .from(userSettings)
+          .where(eq(userSettings.userId, owner.userId))
+          .limit(1),
+        ensureUserUttoronPreset(owner.userId),
+      ]);
+      const tz = settingsRows[0]?.timezone ?? "Asia/Dhaka";
+      const cutoff = settingsRows[0]?.dayCutoffHour ?? 4;
+      const todayLogical = getLogicalDateString(tz, cutoff, now);
+      const todayStudyDay = getStudyDayNumber(now, tz, cutoff);
+      const { dueHistogram, dayWeightMap } = await buildUttoronLoadBalancerMaps(
+        owner.userId,
+        preset,
+        tz,
+        cutoff,
+        todayStudyDay
+      );
+      const lb = createUttoronExamAwareLoadBalancer(
+        dueHistogram,
+        dayWeightMap,
+        todayStudyDay,
+        preset.easyDayWeights?.fri ?? 0.5,
+        preset.easyDayWeights?.sat ?? 1.0
+      );
+      const { confusionScheduler } = buildUttoronSchedulers(
+        preset,
+        tz,
+        cutoff,
+        lb
+      );
+      const beforeCard = uttoronCardRowToFsrsCard(cur);
+      const outcome = confusionScheduler.review(beforeCard, Rating.Again, now);
+      const nextCard = outcome.card;
+      const nextNeedsLeechRepair =
+        cur.needsLeechRepair ||
+        (nextCard.lapses >= preset.leechThresholdConfusion &&
+          nextCard.lapses > cur.lapses);
+
+      updateSet.state = nextCard.state;
+      updateSet.step = nextCard.step;
+      updateSet.stability = nextCard.stability;
+      updateSet.difficulty = nextCard.difficulty;
+      updateSet.dueAt = nextCard.dueAt;
+      updateSet.dueStudyDay = nextCard.dueStudyDay;
+      updateSet.lastReviewAt = nextCard.lastReviewAt;
+      updateSet.scheduledDays = nextCard.scheduledDays;
+      updateSet.reps = nextCard.reps;
+      updateSet.lapses = nextCard.lapses;
+      updateSet.leeched = nextCard.leeched;
+      updateSet.needsLeechRepair = nextNeedsLeechRepair;
+
+      const [updated] = await db
+        .update(bcsUttoronCards)
+        .set(updateSet)
+        .where(
+          and(eq(bcsUttoronCards.id, cur.id), eq(bcsUttoronCards.reps, cur.reps))
+        )
+        .returning();
+
+      if (!updated) {
+        return NextResponse.json(
+          { error: "Card was concurrently updated; please refresh." },
+          { status: 409 }
+        );
+      }
+
+      const existingDaily = await db
+        .select()
+        .from(bcsUttoronDailyLogs)
+        .where(
+          and(
+            eq(bcsUttoronDailyLogs.userId, owner.userId),
+            eq(bcsUttoronDailyLogs.logDate, todayLogical)
+          )
+        )
+        .limit(1);
+
+      await Promise.all([
+        db.insert(bcsUttoronRevlogs).values({
+          userId: owner.userId,
+          cardId: cur.id,
+          lectureCode: cur.lectureCode,
+          presetTier: "confusion_90",
+          reviewedAt: now,
+          logDate: todayLogical,
+          rating: Rating.Again,
+          stateBefore: cur.state,
+          stepBefore: cur.step,
+          dueAtBefore: cur.dueAt,
+          dueStudyDayBefore: cur.dueStudyDay,
+          lastReviewAtBefore: cur.lastReviewAt,
+          scheduledDaysBefore: cur.scheduledDays,
+          repsBefore: cur.reps,
+          lapsesBefore: cur.lapses,
+          leechedBefore: cur.leeched,
+          needsLeechRepairBefore: cur.needsLeechRepair,
+          elapsedDays: outcome.revlog.elapsedDays,
+          scheduledDays: outcome.revlog.scheduledDays,
+          scheduledSecs: outcome.revlog.scheduledSecs,
+          stabilityBefore: outcome.revlog.stabilityBefore,
+          difficultyBefore: outcome.revlog.difficultyBefore,
+          stabilityAfter: outcome.revlog.stabilityAfter,
+          difficultyAfter: outcome.revlog.difficultyAfter,
+          reviewDurationMs: null,
+        }),
+        existingDaily[0]
+          ? db
+              .update(bcsUttoronDailyLogs)
+              .set({
+                reviewsCompleted: existingDaily[0].reviewsCompleted + 1,
+                updatedAt: now,
+              })
+              .where(eq(bcsUttoronDailyLogs.id, existingDaily[0].id))
+          : db.insert(bcsUttoronDailyLogs).values({
+              userId: owner.userId,
+              logDate: todayLogical,
+              reviewsCompleted: 1,
+              updatedAt: now,
+            }),
+      ]);
+
+      return NextResponse.json({ card: updated });
+    }
   }
 
   const [updated] = await db

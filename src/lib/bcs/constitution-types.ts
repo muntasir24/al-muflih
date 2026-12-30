@@ -431,6 +431,8 @@ export interface ConstitutionStatsDTO {
   unlockedCardsCount: number;
   matureCardsCount: number;
   averagePredictedRecall: number;
+  trueRetentionPct: number | null;
+  trueRetentionSampleSize: number;
   activeLeechesCount: number;
   historicalSupersededCount: number;
   unitsDecodedCount: number;

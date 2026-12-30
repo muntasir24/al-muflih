@@ -73,6 +73,7 @@ export function DailyUttoronCockpit({
     data;
 
   const [revealed, setRevealed] = useState(false);
+  const [hideIntervals, setHideIntervals] = useState(false);
   const [grading, setGrading] = useState(false);
   const [undoing, setUndoing] = useState(false);
   const [seedingStarter, setSeedingStarter] = useState(false);
@@ -193,8 +194,16 @@ export function DailyUttoronCockpit({
             cardId: topFsrsCard.id,
             rating,
             durationMs,
+            expectedReps: topFsrsCard.reps,
+            reviewedAtClient: new Date().toISOString(),
           }),
         });
+        if (res.status === 409) {
+          setRevealed(false);
+          setRepairOpen(false);
+          await onRefresh();
+          return;
+        }
         const json = (await res.json().catch(() => ({}))) as {
           error?: string;
           workspace?: UttoronWorkspacePayload;
@@ -826,6 +835,19 @@ export function DailyUttoronCockpit({
                   </div>
 
                   {/* 4 Anki-Parity FSRS-6 Grading Buttons */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-mono text-[#52525B]">
+                    <span>
+                      Honest FSRS-6: Press <strong>1 Again</strong> if
+                      forgotten — never press Hard when wrong!
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setHideIntervals((v) => !v)}
+                      className="px-2 py-0.5 border border-[#111111] bg-white text-[#111111] text-[10px] font-bold hover:bg-[#FBFBF8] cursor-pointer"
+                    >
+                      {hideIntervals ? "Show Intervals" : "Hide Intervals"}
+                    </button>
+                  </div>
                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
                     {(
                       [
@@ -838,7 +860,7 @@ export function DailyUttoronCockpit({
                         {
                           r: 2 as RatingValue,
                           titleBn: "2 • কষ্টে / Hard",
-                          sub: "Correct with hesitation",
+                          sub: "Recalled (effortful)",
                           cls: "bg-[#FFFBEB] border-[#D97706] text-[#92400E] hover:bg-[#FEF3C7]",
                         },
                         {
@@ -867,7 +889,9 @@ export function DailyUttoronCockpit({
                             {btn.titleBn}
                           </span>
                           <span className="font-mono text-xs font-extrabold">
-                            {topFsrsCard.previews[btn.r].intervalText}
+                            {hideIntervals
+                              ? "—"
+                              : topFsrsCard.previews[btn.r].intervalText}
                           </span>
                         </div>
                         <div className="text-[10px] opacity-80 mt-0.5">
@@ -991,7 +1015,7 @@ export function DailyUttoronCockpit({
           </div>
         </div>
 
-        {/* Traffic Light + Anti-Binge Foundation Video Guard */}
+        {/* Traffic Light + Unrestricted 347 Foundation Video Tracker */}
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
           <div className="p-3.5 bg-[#FBFBF8] border border-[#111111] space-y-2">
             <div className="text-[11px] font-mono font-bold text-[#111111]">
@@ -1002,7 +1026,7 @@ export function DailyUttoronCockpit({
                 [
                   {
                     val: "red" as UttoronTrafficLight,
-                    label: "🔴 লাল (কঠিন / Foundation দরকার)",
+                    label: "🔴 লাল (কঠিন / ঘন ঘন রিভিশন)",
                     cls: "bg-[#FEF2F2] border-[#DC2626] text-[#B91C1C]",
                   },
                   {
@@ -1052,6 +1076,11 @@ export function DailyUttoronCockpit({
                   {stats.totalFoundationVideosCleared}/347
                 </strong>{" "}
                 (ইনশাআল্লাহ সব ক্লিয়ার!)
+              </p>
+              <p className="text-[11px] text-[#15803D]">
+                যেকোনো টপিকে প্রয়োজনমতো ফাউন্ডেশন ক্লাস দেখুন — কোনো সাপ্তাহিক
+                সীমা নেই (Watch anytime you need concept clarity — no weekly
+                limit).
               </p>
             </div>
 

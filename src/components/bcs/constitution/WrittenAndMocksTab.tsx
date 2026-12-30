@@ -19,7 +19,10 @@ import {
 } from "lucide-react";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
-import { computeBpscMcqNet } from "@/lib/bcs/constitution-fsrs";
+import {
+  computeBpscMcqNet,
+  evaluateConstitutionExitGates,
+} from "@/lib/bcs/constitution-fsrs";
 import { parseNeonConstitutionAuditPaste } from "@/lib/bcs/constitution-parser";
 import { buildConstitutionWrittenAuditPrompt } from "@/lib/bcs/constitution-prompts";
 import { FSRS6_DEFAULT_PARAMETERS } from "@/lib/bcs/fsrs6";
@@ -145,9 +148,17 @@ export function WrittenAndMocksTab({
     preset.backlogRecoveryMode
   );
   const [showAdvancedWeights, setShowAdvancedWeights] = useState(false);
-  const [weightsDraft, setWeightsDraft] = useState(
-    (preset.weights ?? [...FSRS6_DEFAULT_PARAMETERS]).join(", ")
-  );
+  const baseWeightsText = (
+    preset.weights ?? [...FSRS6_DEFAULT_PARAMETERS]
+  ).join(", ");
+  const [weightsOverride, setWeightsOverride] = useState<{
+    base: string;
+    draft: string;
+  } | null>(null);
+  const weightsDraft =
+    weightsOverride?.base === baseWeightsText
+      ? weightsOverride.draft
+      : baseWeightsText;
   const [savingPreset, setSavingPreset] = useState(false);
   const [presetMsg, setPresetMsg] = useState<string | null>(null);
 
@@ -326,6 +337,33 @@ export function WrittenAndMocksTab({
     }
   }
 
+  async function handleOptimizeWeights() {
+    setSavingPreset(true);
+    setPresetMsg(null);
+    try {
+      const res = await fetch("/api/bcs/constitution/preset", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ optimizeWeights: true }),
+      });
+      const d = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        optimization?: { adopted: boolean; message: string };
+      };
+      if (!res.ok) throw new Error(d.error ?? "FSRS-6 optimization failed.");
+      setPresetMsg(
+        d.optimization?.message ?? "FSRS-6 optimization completed."
+      );
+      await onRefreshWorkspace();
+    } catch (err) {
+      setPresetMsg(
+        err instanceof Error ? err.message : "FSRS-6 optimization failed."
+      );
+    } finally {
+      setSavingPreset(false);
+    }
+  }
+
   async function handleResetDefaultWeights() {
     setSavingPreset(true);
     setPresetMsg(null);
@@ -336,7 +374,7 @@ export function WrittenAndMocksTab({
         body: JSON.stringify({ resetDefaultWeights: true }),
       });
       if (!res.ok) throw new Error("Failed to reset FSRS-6 weights.");
-      setWeightsDraft(FSRS6_DEFAULT_PARAMETERS.join(", "));
+      setWeightsOverride(null);
       setPresetMsg("Restored official 21 FSRS-6 default parameters.");
       await onRefreshWorkspace();
     } catch (err) {
@@ -370,7 +408,11 @@ export function WrittenAndMocksTab({
             {stats.averagePredictedRecall}%
           </p>
           <p className="text-[11px] text-[#52525B] mt-0.5">
-            {stats.matureCardsCount} mature / {stats.unlockedCardsCount} unlocked
+            True:{" "}
+            {stats.trueRetentionPct !== null
+              ? `${stats.trueRetentionPct}% (${stats.trueRetentionSampleSize} rev)`
+              : "Collecting cross-day reviews"}{" "}
+            · {stats.matureCardsCount} mature
           </p>
         </div>
 
@@ -453,29 +495,61 @@ export function WrittenAndMocksTab({
 
         <section className="card-crisp p-5 bg-[#FBFBF8] space-y-2.5">
           <h3 className="font-serif text-base font-bold text-[#111111]">
-            4 Hard BCS Exit Gates (Months 2, 5, 8 & 10)
+            4 Hard BCS Exit Gates (Months 2, 5, 8 &amp; 10)
           </h3>
-          {CONSTITUTION_EXIT_GATES.map((gate, idx) => {
-            const reached = campaign.phase.phaseNumber > idx + 1;
-            return (
-              <div
-                key={gate.id}
-                className="p-2.5 bg-white border border-[#D4D4CE] flex items-start gap-2 text-xs"
-              >
-                <CheckCircle2
-                  className={`w-4 h-4 mt-0.5 shrink-0 ${
-                    reached ? "text-[#16A34A]" : "text-[#A1A1AA]"
+          {(() => {
+            const evals = evaluateConstitutionExitGates({
+              writtenLogs,
+              unitsDecodedCount: stats.unitsDecodedCount,
+              writtenEssaysCompleted: stats.writtenEssaysCompleted,
+            });
+            return CONSTITUTION_EXIT_GATES.map((gate, idx) => {
+              const ev = evals[idx];
+              const isPassed = ev?.status === "passed";
+              const isInProgress = ev?.status === "in_progress";
+              return (
+                <div
+                  key={gate.id}
+                  className={`p-2.5 border flex items-start gap-2 text-xs ${
+                    isPassed
+                      ? "bg-[#ECFDF3] border-[#16A34A]"
+                      : isInProgress
+                      ? "bg-[#FFFBEB] border-[#D97706]"
+                      : "bg-white border-[#D4D4CE]"
                   }`}
-                />
-                <div>
-                  <p className="font-mono font-bold text-[#111111]">
-                    {gate.label}
-                  </p>
-                  <p className="text-[#52525B]">{gate.target}</p>
+                >
+                  <CheckCircle2
+                    className={`w-4 h-4 mt-0.5 shrink-0 ${
+                      isPassed
+                        ? "text-[#16A34A]"
+                        : isInProgress
+                        ? "text-[#D97706]"
+                        : "text-[#A1A1AA]"
+                    }`}
+                  />
+                  <div className="flex-1">
+                    <div className="flex flex-wrap items-center justify-between gap-1">
+                      <p className="font-mono font-bold text-[#111111]">
+                        {gate.label}
+                      </p>
+                      <span
+                        className={`text-[10px] font-mono font-bold ${
+                          isPassed
+                            ? "text-[#15803D]"
+                            : isInProgress
+                            ? "text-[#B45309]"
+                            : "text-[#71717A]"
+                        }`}
+                      >
+                        {ev?.progressLabel}
+                      </span>
+                    </div>
+                    <p className="text-[#52525B] mt-0.5">{gate.target}</p>
+                  </div>
                 </div>
-              </div>
-            );
-          })}
+              );
+            });
+          })()}
         </section>
       </div>
 
@@ -1034,34 +1108,52 @@ export function WrittenAndMocksTab({
               >
                 {showAdvancedWeights
                   ? "Hide 21 FSRS-6 Weights"
-                  : "Advanced: 21 FSRS-6 Weights & Log-Loss Gate"}
+                  : "Advanced: 21 FSRS-6 Optimizer & Weights"}
               </button>
               <span className="text-[#52525B]">
-                Revlogs: {stats.totalReviewsAllTime}/200 gate
+                Revlogs: {stats.totalReviewsAllTime}
+                {preset.lastOptimizedAt
+                  ? ` · Opt ${preset.lastOptimizedAt.slice(0, 10)}`
+                  : ""}
               </span>
             </div>
 
             {showAdvancedWeights && (
               <div className="p-3 bg-[#FBFBF8] border border-[#111111] space-y-2 text-xs">
                 <p className="text-[11px] text-[#52525B]">
-                  FSRS-6 uses 21 parameters (w[0]–w[20]). Keep defaults until
-                  you pass 200 revlogs; submissions are dynamically clipped and
-                  rejected if binary cross-entropy log-loss worsens.
+                  FSRS-6 uses 21 parameters (w[0]–w[20]). Click Optimize monthly
+                  once 16+ multi-day reviews exist; Anki&apos;s log-loss safety
+                  gate retains current weights if the candidate fit does not
+                  improve. Never paste another user&apos;s weights manually.
                 </p>
                 <textarea
                   rows={2}
                   value={weightsDraft}
-                  onChange={(e) => setWeightsDraft(e.target.value)}
+                  onChange={(e) =>
+                    setWeightsOverride({
+                      base: baseWeightsText,
+                      draft: e.target.value,
+                    })
+                  }
                   className="input-minimal text-[11px] font-mono"
                 />
                 <div className="flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={savingPreset}
+                    onClick={() => void handleOptimizeWeights()}
+                    className="btn-primary px-3 py-1.5 text-[11px]"
+                  >
+                    <Sparkles className="w-3 h-3" />
+                    <span>Optimize FSRS-6 Parameters</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={savingPreset}
                     onClick={() => void handleSaveCustomWeights()}
                     className="btn-outline-ink px-3 py-1.5 text-[11px]"
                   >
-                    Apply &amp; Verify 21 Weights
+                    Apply Custom 21 Weights
                   </button>
                   <button
                     type="button"

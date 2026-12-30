@@ -4,7 +4,6 @@ import {
   BookOpen,
   Calculator,
   GraduationCap,
-  Layers,
   Map as MapIcon,
   Mic,
   Newspaper,
@@ -12,6 +11,7 @@ import {
   Sparkles,
 } from "lucide-react";
 import { getOwnerWithSettings } from "@/lib/auth/owner";
+import { getLogicalDateString } from "@/lib/utils";
 import { loadBcsHubSummary } from "@/lib/bcs/vocab-server";
 import { loadBcsNewspaperHubSummary } from "@/lib/bcs/newspaper-server";
 import { loadBcsSpeakingHubSummary } from "@/lib/bcs/speaking-server";
@@ -19,19 +19,18 @@ import { loadBcsMathHubSummary } from "@/lib/bcs/math-server";
 import { loadBcsConstitutionHubSummary } from "@/lib/bcs/constitution-server";
 import { loadBcsMapHubSummary } from "@/lib/bcs/maps-server";
 import { loadBcsUttoronHubSummary } from "@/lib/bcs/uttoron-server";
+import { computeDailySynergyPlan } from "@/lib/bcs/synergy-governor";
+import { loadBcsActivityHeatmap } from "@/lib/bcs/synergy-server";
+import { BcsSynergyGovernorCard } from "@/components/bcs/BcsSynergyGovernorCard";
 
 export const dynamic = "force-dynamic";
 
-const UPCOMING_MODULES = [
-  {
-    code: "08",
-    title: "Cross-Module Synergy Map",
-    subtitle: "Vocab (M01) · News (M02) · Viva (M03) · Math (M04) · Const (M05) · Maps (M06) all sync into Module 07!",
-  },
-] as const;
-
 export default async function BcsHubPage() {
   const { owner, settings } = await getOwnerWithSettings();
+  const todayLogical = getLogicalDateString(
+    settings.timezone,
+    settings.dayCutoffHour
+  );
   const [
     summary,
     newsSummary,
@@ -40,6 +39,7 @@ export default async function BcsHubPage() {
     constSummary,
     mapSummary,
     uttoronSummary,
+    heatmap,
   ] = await Promise.all([
     loadBcsHubSummary(
       owner.userId,
@@ -76,9 +76,76 @@ export default async function BcsHubPage() {
       settings.timezone,
       settings.dayCutoffHour
     ),
+    loadBcsActivityHeatmap(owner.userId, todayLogical),
   ]);
 
   const { campaign } = summary;
+  const synergyPlan = computeDailySynergyPlan({
+    todayLogical: summary.todayLogical,
+    ramadanMode: uttoronSummary.effectiveRamadanMode || settings.ramadanMode,
+    activeLectureCode: uttoronSummary.activeLectureCode,
+    campaignStartDate: uttoronSummary.campaignStartDate,
+    campaignMonthsTarget: uttoronSummary.campaignMonthsTarget,
+    dueCounts: {
+      uttoron: uttoronSummary.dueCardsCount,
+      vocab: summary.dueCardsCount,
+      constitution: constSummary.dueCardsCount,
+      math: mathSummary.dueVaultCount,
+      speaking: speakingSummary.dueErrorsCount,
+      maps: mapSummary.dueCardsCount,
+    },
+    moduleModes: {
+      vocabNeverMissZero: summary.neverMissZeroMode,
+      newspaperMode: newsSummary.sessionMode,
+      speakingMode: speakingSummary.sessionMode,
+      mathMode: mathSummary.sessionMode,
+      constitutionMode: constSummary.sessionMode,
+      mapsMode: mapSummary.sessionMode,
+      uttoronMode: uttoronSummary.dayMode,
+    },
+    moduleProgress: {
+      uttoron: {
+        stepsDone: uttoronSummary.stepsDone,
+        stepsTotal: uttoronSummary.stepsTotal,
+        lecturesCompleted: uttoronSummary.lecturesCompletedCount,
+        lecturesTotal: uttoronSummary.lecturesTotalCount,
+        foundationCleared: uttoronSummary.totalFoundationVideosCleared,
+        totalCards: uttoronSummary.totalCards,
+      },
+      vocab: {
+        done: summary.strandsDone,
+        total: summary.strandsTotal,
+        totalNotes: summary.totalNotes,
+      },
+      newspaper: {
+        done: newsSummary.blocksDone,
+        total: newsSummary.blocksTotal,
+        editorialsRead: newsSummary.totalEditorialsRead,
+      },
+      speaking: {
+        done: speakingSummary.blocksDone,
+        total: speakingSummary.blocksTotal,
+        starStories: speakingSummary.starStoriesCompleted,
+        comfortRung: speakingSummary.comfortRung,
+      },
+      math: {
+        done: mathSummary.blocksDone,
+        total: mathSummary.blocksTotal,
+        weeksCompleted: mathSummary.weeksCompletedCount,
+      },
+      constitution: {
+        done: constSummary.blocksDone,
+        total: constSummary.blocksTotal,
+        unitsDecoded: constSummary.unitsDecodedCount,
+      },
+      maps: {
+        done: mapSummary.blocksDone,
+        total: mapSummary.blocksTotal,
+        sub30Maps: mapSummary.sub30MapsCount,
+        totalDraws: mapSummary.totalDraws,
+      },
+    },
+  });
 
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 py-8 sm:py-10 space-y-8">
@@ -107,6 +174,9 @@ export default async function BcsHubPage() {
           <span>Simple Rulebook</span>
         </Link>
       </section>
+
+      {/* Active Module 08: Smart Daily Routine, Bottles & Codeforces Activity Graph */}
+      <BcsSynergyGovernorCard plan={synergyPlan} heatmap={heatmap} />
 
       {/* Active Module 01: Scientific Vocabulary */}
       <section className="card-featured bg-white overflow-hidden">
@@ -669,33 +739,6 @@ export default async function BcsHubPage() {
               </div>
             </div>
           </div>
-        </div>
-      </section>
-
-      {/* Upcoming Syllabus Modules Ready for Future Strategy Integration */}
-      <section className="space-y-3">
-        <div className="flex items-center gap-2 text-xs font-mono font-bold uppercase text-[#52525B]">
-          <Layers className="w-4 h-4 text-[#111111]" />
-          <span>Upcoming 53rd BCS Syllabus Sections (Ready for Strategy/)</span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {UPCOMING_MODULES.map((m) => (
-            <div
-              key={m.code}
-              className="card-minimal bg-white p-4 flex flex-col justify-between gap-2 opacity-85"
-            >
-              <div>
-                <span className="font-mono text-[10px] font-bold text-[#52525B]">
-                  MODULE {m.code} • READY FOR STRATEGY
-                </span>
-                <h3 className="text-sm font-extrabold text-[#111111] mt-1">
-                  {m.title}
-                </h3>
-                <p className="text-xs text-[#52525B] mt-0.5">{m.subtitle}</p>
-              </div>
-            </div>
-          ))}
         </div>
       </section>
     </main>

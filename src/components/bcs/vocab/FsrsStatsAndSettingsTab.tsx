@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   AlertTriangle,
   RotateCcw,
+  Sparkles,
 } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
 import type {
@@ -28,9 +29,15 @@ export function FsrsStatsAndSettingsTab({
   const [retention, setRetention] = useState(preset.desiredRetention);
   const [startDate, setStartDate] = useState(preset.campaignStartDate);
   const [backlogMode, setBacklogMode] = useState(preset.backlogRecoveryMode);
-  const [customWeightsText, setCustomWeightsText] = useState(
-    preset.weights.join(", ")
-  );
+  const baseWeightsText = preset.weights.join(", ");
+  const [weightsOverride, setWeightsOverride] = useState<{
+    base: string;
+    draft: string;
+  } | null>(null);
+  const customWeightsText =
+    weightsOverride?.base === baseWeightsText
+      ? weightsOverride.draft
+      : baseWeightsText;
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -48,11 +55,21 @@ export function FsrsStatsAndSettingsTab({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload),
       });
-      const data = (await res.json().catch(() => ({}))) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        optimization?: { adopted: boolean; message: string };
+      };
       if (!res.ok) {
         throw new Error(data.error ?? "Failed to update FSRS-6 preset.");
       }
-      setMsg({ ok: true, text: "Saved FSRS-6 preset to Neon PostgreSQL 18!" });
+      if (data.optimization) {
+        setMsg({
+          ok: data.optimization.adopted,
+          text: data.optimization.message,
+        });
+      } else {
+        setMsg({ ok: true, text: "Saved FSRS-6 preset to Neon PostgreSQL 18!" });
+      }
       await onRefresh();
     } catch (err) {
       setMsg({
@@ -77,8 +94,10 @@ export function FsrsStatsAndSettingsTab({
             <span className="text-xs text-[#52525B]">/2,100</span>
           </div>
           <div className="text-[11px] font-mono text-[#16A34A] mt-1">
-            Avg Recall: {stats.averagePredictedRecall}% · {stats.totalCards}{" "}
-            cards
+            Avg R: {stats.averagePredictedRecall}% · True:{" "}
+            {stats.trueRetentionPct !== null
+              ? `${stats.trueRetentionPct}% (${stats.trueRetentionSampleSize} rev)`
+              : "Collecting cross-day reviews"}
           </div>
         </div>
 
@@ -256,25 +275,23 @@ export function FsrsStatsAndSettingsTab({
           </a>
         </div>
 
-        {/* Optional Personalized 21-Weight Updater */}
+        {/* Personalized 21-Weight FSRS-6 Optimizer & Manual Override */}
         <div className="pt-4 border-t border-[#E4E4DF] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-2">
               <span className="text-[11px] font-mono font-bold text-[#111111]">
-                21 FSRS-6 Weights (Validated &amp; Log-Loss Safety Gated)
+                21 FSRS-6 Weights (Rust fsrs-rs Optimizer &amp; Log-Loss Safety Gate)
               </span>
-              <span
-                className={`px-2 py-0.5 text-[10px] font-mono font-bold border ${
-                  stats.totalReviewsAllTime >= 1000
-                    ? "bg-[#ECFDF3] border-[#16A34A] text-[#15803D]"
-                    : "bg-[#FFFDF0] border-[#111111] text-[#111111]"
-                }`}
-              >
-                {stats.totalReviewsAllTime.toLocaleString()} / 1,000 REVIEWS
+              <span className="px-2 py-0.5 text-[10px] font-mono font-bold border bg-[#ECFDF3] border-[#16A34A] text-[#15803D]">
+                {stats.totalReviewsAllTime.toLocaleString()} REVIEWS
+                {preset.lastOptimizedAt
+                  ? ` · OPT ${preset.lastOptimizedAt.slice(0, 10)}`
+                  : ""}
               </span>
             </div>
             <button
               type="button"
+              disabled={saving}
               onClick={() => void savePreset({ resetDefaultWeights: true })}
               className="inline-flex items-center gap-1 text-[11px] font-mono font-bold text-[#52525B] hover:text-[#111111] cursor-pointer"
             >
@@ -283,30 +300,47 @@ export function FsrsStatsAndSettingsTab({
             </button>
           </div>
           <p className="text-[11px] text-[#52525B]">
-            {stats.totalReviewsAllTime < 1000
-              ? "Strategy Rule: Keep the default 21 FSRS-6 weights above until you pass 1,000+ logged reviews in Month 2+ (optimizing too early overfits noisy beginner data)."
-              : "1,000+ reviews reached! You may optimize once per month using revlogs.csv — our binary cross-entropy log-loss safety gate rejects any weights that perform worse than your current set."}
+            Run the official FSRS-6 optimizer once a month (available once 16+
+            multi-day reviews exist; Anki&apos;s log-loss safety gate retains
+            your current weights whenever candidate parameters do not improve
+            fit). Never copy another user&apos;s 21 parameters manually.
           </p>
           <textarea
             rows={2}
             value={customWeightsText}
-            onChange={(e) => setCustomWeightsText(e.target.value)}
+            onChange={(e) =>
+              setWeightsOverride({
+                base: baseWeightsText,
+                draft: e.target.value,
+              })
+            }
             className="input-minimal font-mono text-[11px]"
           />
-          <button
-            type="button"
-            disabled={saving}
-            onClick={() => {
-              const arr = customWeightsText
-                .split(/[\s,]+/)
-                .map((x) => Number(x.trim()))
-                .filter((x) => !Number.isNaN(x));
-              void savePreset({ weights: arr });
-            }}
-            className="btn-outline-ink px-4 py-1.5 text-xs"
-          >
-            Validate &amp; Apply 21 Weights
-          </button>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => void savePreset({ optimizeWeights: true })}
+              className="btn-primary px-4 py-1.5 text-xs"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              <span>Optimize FSRS-6 Parameters</span>
+            </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => {
+                const arr = customWeightsText
+                  .split(/[\s,]+/)
+                  .map((x) => Number(x.trim()))
+                  .filter((x) => !Number.isNaN(x));
+                void savePreset({ weights: arr });
+              }}
+              className="btn-outline-ink px-4 py-1.5 text-xs"
+            >
+              Validate &amp; Apply Custom 21 Weights
+            </button>
+          </div>
         </div>
 
         {msg && (

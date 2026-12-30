@@ -1693,6 +1693,98 @@ export function computeNextCepedaState(params: {
 }
 
 /**
+ * Resolves a single logged map attempt against the 4-day acquisition window
+ * (Days 1–4 stay at Slot 1 with +1d spacing; max +1 acquisition day per distinct
+ * logDate) AND enforces a 1-slot-per-day ceiling once in the Cepeda Leitner loop
+ * so Step 1 + 3 Gauntlet rounds + Neon audit on the same day cannot catapult a
+ * map from Slot 1 straight to Slot 5 (+21d).
+ */
+export function resolveMapCardAttemptTransition(params: {
+  currentSlot: number;
+  acquisitionDaysDone: number;
+  lastPracticedDate: string | null;
+  currentNextDueLogDate: string;
+  logDate: string;
+  passed: boolean;
+  updateCardSlot: boolean;
+}): {
+  nextSlot: number;
+  nextDueLogDate: string;
+  nextAcquisitionDaysDone: number;
+} {
+  const isNewPracticeDay = params.lastPracticedDate !== params.logDate;
+  const nextAcquisitionDaysDone =
+    params.passed && isNewPracticeDay && params.acquisitionDaysDone < 4
+      ? params.acquisitionDaysDone + 1
+      : params.acquisitionDaysDone;
+
+  if (!params.passed && params.updateCardSlot) {
+    return {
+      nextSlot: 1,
+      nextDueLogDate:
+        nextAcquisitionDaysDone < 4
+          ? addDaysToIso(params.logDate, 1)
+          : addDaysToIso(params.logDate, 2),
+      nextAcquisitionDaysDone,
+    };
+  }
+
+  if (nextAcquisitionDaysDone < 4) {
+    const needsNextDayDue =
+      isNewPracticeDay || params.currentNextDueLogDate <= params.logDate;
+    return {
+      nextSlot: 1,
+      nextDueLogDate: needsNextDayDue
+        ? addDaysToIso(params.logDate, 1)
+        : params.currentNextDueLogDate,
+      nextAcquisitionDaysDone,
+    };
+  }
+
+  // Just completed Day 4 of acquisition today -> enter Cepeda Slot 1 (+2d)
+  if (params.acquisitionDaysDone < 4 && nextAcquisitionDaysDone === 4) {
+    return {
+      nextSlot: 1,
+      nextDueLogDate: addDaysToIso(params.logDate, 2),
+      nextAcquisitionDaysDone,
+    };
+  }
+
+  if (!params.updateCardSlot) {
+    return {
+      nextSlot: params.currentSlot,
+      nextDueLogDate: params.currentNextDueLogDate,
+      nextAcquisitionDaysDone,
+    };
+  }
+
+  // Post-acquisition Cepeda 1-slot-per-day guard
+  const tomorrowIso = addDaysToIso(params.logDate, 1);
+  const alreadyAdvancedToday =
+    !isNewPracticeDay && params.currentNextDueLogDate > tomorrowIso;
+
+  if (alreadyAdvancedToday) {
+    return {
+      nextSlot: params.currentSlot,
+      nextDueLogDate: params.currentNextDueLogDate,
+      nextAcquisitionDaysDone,
+    };
+  }
+
+  const { nextSlot, nextDueLogDate } = computeNextCepedaState({
+    currentSlot: params.currentSlot,
+    passed: true,
+    todayLogical: params.logDate,
+  });
+
+  return {
+    nextSlot,
+    nextDueLogDate,
+    nextAcquisitionDaysDone,
+  };
+}
+
+/**
  * Winstein & Schmidt (1990) Faded KR Schedule:
  * Phase 1: 100%, Phase 2 & 3: 50%, Phase 4: 25%, Phase 5: Bandwidth self-audit only.
  */

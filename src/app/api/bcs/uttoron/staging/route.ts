@@ -19,6 +19,7 @@ import { extractConfusionOrLectureCardsWithGemini } from "@/lib/bcs/gemini-uttor
 import { parseNeonProCardsPaste } from "@/lib/bcs/uttoron-parser";
 import { UTTORON_LECTURE_MAP } from "@/lib/bcs/uttoron-syllabus";
 import {
+  checkUttoronInsertionQuotas,
   ensureUserUttoronPreset,
   loadBcsUttoronWorkspaceData,
 } from "@/lib/bcs/uttoron-server";
@@ -69,6 +70,7 @@ const importNeonPasteSchema = z.object({
     .default("confusion_option"),
   rawText: z.string().trim().min(5).max(40000),
   destination: z.enum(["direct_fsrs", "staging"]).default("direct_fsrs"),
+  bypassQuota: z.boolean().optional(),
 });
 
 const postSchema = z.discriminatedUnion("action", [
@@ -141,6 +143,22 @@ export async function POST(request: NextRequest) {
         );
       } else {
         const preset = await ensureUserUttoronPreset(owner.userId);
+        const quotaCheck = await checkUttoronInsertionQuotas({
+          userId: owner.userId,
+          preset,
+          incoming: drafts.map((item) => ({
+            lectureCode: item.lectureCode,
+            cardCategory: item.cardCategory,
+          })),
+          bypassQuota: d.bypassQuota,
+        });
+        if (!quotaCheck.ok) {
+          return NextResponse.json(
+            { error: quotaCheck.error },
+            { status: 400 }
+          );
+        }
+
         await db.insert(bcsUttoronCards).values(
           drafts.map((item) => ({
             userId: owner.userId,
@@ -373,36 +391,23 @@ export async function POST(request: NextRequest) {
     );
   }
 
-  // Per-lecture quota gate (exempt for Confusion Khata / Unseen Questions which go to Error Vault)
-  const spec = UTTORON_LECTURE_MAP[stg.lectureCode];
+  const preset = await ensureUserUttoronPreset(owner.userId);
   const isErrorOrConfusion =
     stg.cardCategory === "confusion_option" ||
     stg.cardCategory === "unseen_question";
-  if (spec && !isErrorOrConfusion && !d.bypassQuota) {
-    const existingLectureCards = await db
-      .select({ id: bcsUttoronCards.id, cardCategory: bcsUttoronCards.cardCategory })
-      .from(bcsUttoronCards)
-      .where(
-        and(
-          eq(bcsUttoronCards.userId, owner.userId),
-          eq(bcsUttoronCards.lectureCode, stg.lectureCode)
-        )
-      );
-    const coreCount = existingLectureCards.filter(
-      (c) =>
-        c.cardCategory === "lecture_fact" || c.cardCategory === "cloze_fact"
-    ).length;
-    if (coreCount >= spec.maxCardQuota) {
-      return NextResponse.json(
-        {
-          error: `Lecture Quota Reached (${coreCount}/${spec.maxCardQuota} for ${stg.lectureCode}). Reject redundant drafts or save as Confusion Khata / Override.`,
-        },
-        { status: 400 }
-      );
-    }
+  const decideQuotaCheck = await checkUttoronInsertionQuotas({
+    userId: owner.userId,
+    preset,
+    incoming: [{ lectureCode: stg.lectureCode, cardCategory: stg.cardCategory }],
+    bypassQuota: d.bypassQuota,
+  });
+  if (!decideQuotaCheck.ok) {
+    return NextResponse.json(
+      { error: decideQuotaCheck.error },
+      { status: 400 }
+    );
   }
 
-  const preset = await ensureUserUttoronPreset(owner.userId);
   const lint = lintCardAtomicity(
     nextFront,
     nextBack,
