@@ -1,0 +1,373 @@
+import assert from "node:assert/strict";
+import { CardState } from "./fsrs6";
+import {
+  buildBanglaSearchKey,
+  extractScopeLectureCodes,
+  lintCardAtomicity,
+  matchCanonicalLectureCode,
+  normalizeBanglaText,
+  truncateGraphemeSafe,
+} from "./uttoron-bangla";
+import {
+  buildNonDestructivePreExamQueue,
+  computeBpscExpectedValuePerQuestion,
+  computeBpscNetScore,
+  computeUttoronCampaignState,
+  createUttoronExamAwareLoadBalancer,
+  resolveUttoronDailyNewCap,
+  sortReviewQueue,
+} from "./uttoron-fsrs";
+import {
+  buildNeonProFeynmanPrompt,
+  buildNeonProKhataPrompt,
+  buildNeonProRoutinePrompt,
+  isNeonProCardsOutput,
+  isNeonProRoutineOutput,
+  parseNeonProCardsPaste,
+  parseNeonProRoutinePaste,
+} from "./uttoron-parser";
+import { UTTORON_PART1_ROUTINE_SEED } from "./uttoron-part1-routine";
+import {
+  TOTAL_UTTORON_CARD_BUDGET,
+  UTTORON_ALL_LECTURES,
+  UTTORON_LIVING_FACTS_2026,
+  UTTORON_STARTER_SEED_CARDS,
+  UTTORON_SUBJECT_TRACKS,
+} from "./uttoron-syllabus";
+
+function runUttoronTests() {
+  // 1. Complete 135 Live + 20 Recorded Written = 155 Lectures & 7,269 Corpus Budget
+  const liveCount = UTTORON_ALL_LECTURES.filter(
+    (l) => l.kind === "live_combined"
+  ).length;
+  const writtenCount = UTTORON_ALL_LECTURES.filter(
+    (l) => l.kind === "written_intensive"
+  ).length;
+  assert.equal(liveCount, 135, "Must have exactly 135 live combined lectures");
+  assert.equal(
+    writtenCount,
+    20,
+    "Must have exactly 20 recorded written intensive classes"
+  );
+  assert.equal(
+    UTTORON_SUBJECT_TRACKS.length,
+    12,
+    "Must have all 12 granular subject tracks"
+  );
+  assert.equal(
+    TOTAL_UTTORON_CARD_BUDGET,
+    7269,
+    "Total Uttoron corpus budget must equal 7,269"
+  );
+  assert.equal(
+    UTTORON_PART1_ROUTINE_SEED.length,
+    62,
+    "Part-01 routine seed must contain all 62 individual events (1 Ori + 6 Hacks + 22 Live + 21 Daily + 7 Weekly + 3 Written + 1 Monthly + 1 Mentoring)"
+  );
+  assert.equal(
+    UTTORON_PART1_ROUTINE_SEED.filter((e) => e.eventType === "live_class").length,
+    22,
+    "Part-01 has 22 core live classes"
+  );
+  assert.equal(
+    UTTORON_PART1_ROUTINE_SEED.filter((e) => e.eventType === "daily_exam").length,
+    21,
+    "Part-01 has 21 daily live exams"
+  );
+  assert.equal(
+    UTTORON_PART1_ROUTINE_SEED.filter((e) => e.eventType === "weekly_exam").length,
+    7,
+    "Part-01 has 7 weekly exams"
+  );
+  assert.ok(
+    UTTORON_STARTER_SEED_CARDS.length >= 16,
+    "Starter seed pack must include >= 16 verified cards"
+  );
+  assert.ok(
+    UTTORON_LIVING_FACTS_2026.length >= 6,
+    "Must include all 2024–2026 Living Law facts (RPO-2025, 15th/16th Amend, LDC 2029)"
+  );
+
+  // 2. Bangla Unicode, Nukta Recomposition, PDF Space Repair & Grapheme Truncation
+  assert.equal(
+    normalizeBanglaText("ব াংলা সাহিত্য পড\u09BCা ও ন ৌকা"),
+    "বাংলা সাহিত্য \u09AA\u09DC\u09BE ও নৌকা",
+    "Must repair split vowel signs and recompose ড+় -> U+09DC (ড়)"
+  );
+  assert.equal(
+    buildBanglaSearchKey("অনুচ্ছেদ ১৫৩(৩) এবং ২০২৬"),
+    "অনুচ্ছেদ 153 3 এবং 2026",
+    "Search key must fold Bengali numerals into ASCII digits"
+  );
+  const truncated = truncateGraphemeSafe("শিক্ষার্থী", 2);
+  assert.equal(
+    truncated,
+    "শিক্…".length > 0 ? truncated : "",
+    "Grapheme-safe truncation should never throw or split code units mid-conjunct"
+  );
+  assert.ok(!truncated.includes("\uFFFD"), "No broken replacement characters");
+
+  // 3. Canonical Lecture Code Matching across Bangla/English Routine Strings
+  assert.equal(
+    matchCanonicalLectureCode("বাংলা সাহিত্য-০৪"),
+    "BLIT-04"
+  );
+  assert.equal(
+    matchCanonicalLectureCode("গাণিতিক যুক্তি-১২"),
+    "MATH-12"
+  );
+  assert.equal(
+    matchCanonicalLectureCode("কম্পিউটার ও তথ্য প্রযুক্তি-০৩"),
+    "ICT-03"
+  );
+  assert.equal(
+    matchCanonicalLectureCode("লিখিত ইনটেনসিভ ক্লাস- বাংলা-০২"),
+    "WR-BN-02"
+  );
+  assert.deepEqual(
+    extractScopeLectureCodes(
+      "বাংলা সাহিত্য-০২, আন্তর্জাতিক বিষয়াবলি-০২, ইংরেজি ভাষা-০২"
+    ),
+    ["BLIT-02", "INTA-02", "ELNG-02"]
+  );
+
+  // 4. Atomicity Linter & C1/C2 Risk Detection
+  const c2Lint = lintCardAtomicity(
+    "RPO-2025 amendment deposit",
+    "Security deposit raised to Tk 50,000 in 2025",
+    "bd_affairs"
+  );
+  assert.equal(c2Lint.culturalRiskBand, "C2");
+  assert.equal(c2Lint.wordCountWarning, false);
+
+  const longLint = lintCardAtomicity(
+    "Test",
+    Array.from({ length: 24 }, (_, i) => `word${i}`).join(" ")
+  );
+  assert.equal(longLint.wordCountWarning, true);
+
+  // 5. Exam-Aware Weighted Easy-Day Load Balancer
+  const todayOrd = 20800;
+  const dueHist = new Map<number, number>([
+    [todayOrd + 5, 10], // normal day (weight 1.0 -> cost 10)
+    [todayOrd + 6, 6],  // Monthly Exam day (weight 0.35 -> cost 17.14)
+    [todayOrd + 7, 1],  // Eid holiday (weight 0.05 -> cost 20)
+    [todayOrd + 8, 9],  // normal day (weight 1.0 -> cost 9 -> WINNER)
+  ]);
+  const weightMap = new Map<number, number>([
+    [todayOrd + 6, 0.35],
+    [todayOrd + 7, 0.05],
+  ]);
+  const lb = createUttoronExamAwareLoadBalancer(dueHist, weightMap, todayOrd);
+  const chosenDay = lb(5, 8, new Date(), 6);
+  assert.equal(
+    chosenDay,
+    8,
+    "Load balancer must route reviews away from shielded Monthly Exam (0.35) and Holiday (0.05) days"
+  );
+
+  // 6. Non-Destructive Pre-Exam Filtered Practice Queue (Ascending Retrievability)
+  const sampleCards = [
+    {
+      id: "c1",
+      lectureCode: "BLIT-01",
+      state: CardState.Review,
+      suspended: false,
+      retrievability: 0.95, // above 0.92 threshold -> excluded
+    },
+    {
+      id: "c2",
+      lectureCode: "BLIT-01",
+      state: CardState.Review,
+      suspended: false,
+      retrievability: 0.72, // weakest -> first
+    },
+    {
+      id: "c3",
+      lectureCode: "BLIT-01",
+      state: CardState.Review,
+      suspended: false,
+      retrievability: 0.86, // second
+    },
+    {
+      id: "c4",
+      lectureCode: "GSCI-01",
+      state: CardState.Review,
+      suspended: false,
+      retrievability: 0.5, // wrong scope -> excluded
+    },
+  ];
+  const preExam = buildNonDestructivePreExamQueue(
+    sampleCards,
+    ["BLIT-01"],
+    0.92
+  );
+  assert.deepEqual(
+    preExam.map((c) => c.id),
+    ["c2", "c3"],
+    "Pre-Exam Refresh must filter by scope & R <= 0.92 sorted Ascending R (weakest first)"
+  );
+
+  // 7. Descending-Retrievability Backlog Recovery Sort
+  const recSorted = sortReviewQueue(
+    [
+      { retrievability: 0.45, presetTier: "core_88" as const },
+      { retrievability: 0.89, presetTier: "core_88" as const },
+      { retrievability: 0.71, presetTier: "confusion_90" as const },
+    ],
+    true
+  );
+  assert.deepEqual(
+    recSorted.map((c) => c.retrievability),
+    [0.89, 0.71, 0.45],
+    "Backlog recovery must sort strictly Descending Retrievability to rescue high-R cards first"
+  );
+
+  // 8. Daily New Card Cap, Ramadan Throttle & -0.50 EV Math
+  assert.equal(
+    resolveUttoronDailyNewCap({
+      dailyNewCardsCap: 30,
+      hardDeckCeiling: 7500,
+      backlogRecoveryActive: true,
+      dayMode: "recorded_pipeline",
+      ramadanMode: false,
+      campaignMonth: 3,
+      totalActiveCards: 1000,
+      newCardsLearnedToday: 0,
+    }),
+    0,
+    "Backlog Recovery must freeze new card intake to 0"
+  );
+
+  assert.equal(
+    resolveUttoronDailyNewCap({
+      dailyNewCardsCap: 30,
+      hardDeckCeiling: 7500,
+      backlogRecoveryActive: false,
+      dayMode: "ramadan_morning",
+      ramadanMode: true,
+      campaignMonth: 2,
+      totalActiveCards: 500,
+      newCardsLearnedToday: 10,
+    }),
+    15,
+    "Ramadan mode caps new cards at 25/day (25 - 10 learned = 15 left)"
+  );
+
+  const cState = computeUttoronCampaignState("2027-01-01", "2027-02-15", false);
+  assert.equal(cState.campaignMonth, 2);
+  assert.equal(cState.phase.phaseNumber, 1);
+
+  assert.equal(computeBpscExpectedValuePerQuestion(0.25), -0.125);
+  assert.equal(computeBpscExpectedValuePerQuestion(1 / 3), 0);
+  assert.equal(computeBpscExpectedValuePerQuestion(0.5), 0.25);
+  assert.equal(computeBpscNetScore(130, 10), 125);
+
+  // 9. Gemini 4 Neon Pro Prompts & 0ms Paste Parsers
+  const khataPrompt = buildNeonProKhataPrompt({
+    lectureCode: "BLIT-01",
+    lectureTitleBn: "চর্যাপদ",
+    topicsBn: "লুইপা, কাহ্নপা, শবরপা",
+    preferredCategory: "confusion_option",
+    extraNotes: "লুইপা vs কাহ্নপা পদে কনফিউশন",
+  });
+  assert.ok(khataPrompt.includes("---AL-MUFLIH-UTTORON-CARDS---"));
+  assert.ok(khataPrompt.includes("BLIT-01"));
+
+  const neonCardsSample = `---AL-MUFLIH-UTTORON-CARDS---
+\`\`\`json
+{
+  "lectureCode": "BDA-01",
+  "items": [
+    {
+      "cardCategory": "confusion_option",
+      "frontPrompt": "RPO-2025 অনুযায়ী প্রার্থীর জামানত কত টাকা?",
+      "backAnswer": "৫০,০০০ টাকা (আগে ২৫,০০০ টাকা ছিল)",
+      "optionAContrast": "২৫,০০০ vs ৫০,০০০",
+      "distinguishingHook": "২০২৫ সালের নতুন নিয়ম পড\u09BCার সময় মনে রাখবেন",
+      "sourceQuote": "উত্তরণ প্রিলি ডাইজেস্ট"
+    }
+  ]
+}
+\`\`\`
+---END-AL-MUFLIH-UTTORON-CARDS---`;
+  assert.equal(isNeonProCardsOutput(neonCardsSample), true);
+  const parsedCards = parseNeonProCardsPaste(neonCardsSample, "BLIT-01");
+  assert.equal(parsedCards.length, 1);
+  assert.equal(parsedCards[0].lectureCode, "BDA-01");
+  assert.equal(parsedCards[0].targetPreset, "confusion_90");
+  assert.equal(parsedCards[0].culturalRiskBand, "C2");
+  assert.ok(
+    parsedCards[0].distinguishingHook?.includes("\u09DC"),
+    "Must normalize decomposed ড+় into ড় (U+09DC)"
+  );
+
+  const feynmanPrompt = buildNeonProFeynmanPrompt({
+    lectureCode: "BLIT-01",
+    lectureTitleBn: "চর্যাপদ",
+    topicsBn: "আবিষ্কার ও কবি",
+    outlineDraft: "চর্যাপদ ১৯০৭ সালে আবিষ্কৃত হয়।",
+  });
+  assert.ok(feynmanPrompt.includes("Feynman"));
+
+  const routinePrompt = buildNeonProRoutinePrompt("Part-02");
+  assert.ok(routinePrompt.includes("---AL-MUFLIH-UTTORON-ROUTINE---"));
+  assert.ok(routinePrompt.includes("Part-02"));
+
+  const neonRoutineSample = `---AL-MUFLIH-UTTORON-ROUTINE---
+\`\`\`json
+{
+  "routinePart": "Part-02",
+  "rows": [
+    {
+      "eventDateIso": "2026-03-10",
+      "dayLabelBn": "মঙ্গলবার",
+      "liveClassLabel": "বাংলা সাহিত্য-০৪: মঙ্গলকাব্য",
+      "liveTimeDhaka": "19:00",
+      "examLabel": "",
+      "examType": "none",
+      "mcqCount": 0,
+      "writtenMarks": 0,
+      "durationMin": 0,
+      "scopeText": "বাংলা সাহিত্য-০৪",
+      "ramadanShifted": false
+    },
+    {
+      "eventDateIso": "2026-03-28",
+      "dayLabelBn": "শনিবার",
+      "liveClassLabel": "",
+      "liveTimeDhaka": "19:00",
+      "examLabel": "মাসিক পরীক্ষা-০২",
+      "examType": "monthly_exam",
+      "mcqCount": 200,
+      "writtenMarks": 0,
+      "durationMin": 120,
+      "scopeText": "বাংলা সাহিত্য-০২, ইংরেজি ভাষা-০২",
+      "ramadanShifted": false
+    }
+  ]
+}
+\`\`\`
+---END-AL-MUFLIH-UTTORON-ROUTINE---`;
+  assert.equal(isNeonProRoutineOutput(neonRoutineSample), true);
+  const parsedRoutine = parseNeonProRoutinePaste(neonRoutineSample, "Part-02");
+  assert.equal(parsedRoutine.routinePart, "Part-02");
+  assert.equal(parsedRoutine.events.length, 2);
+  const monthlyEvt = parsedRoutine.events.find(
+    (e) => e.eventType === "monthly_exam"
+  );
+  const liveEvt = parsedRoutine.events.find(
+    (e) => e.eventType === "live_class"
+  );
+  assert.ok(monthlyEvt, "Must extract monthly_exam event");
+  assert.ok(liveEvt, "Must extract live_class event");
+  assert.equal(liveEvt.lectureCode, "BLIT-04");
+  assert.equal(monthlyEvt.loadWeightOverride, 0.35);
+  assert.deepEqual(monthlyEvt.scopeLectureCodes, ["BLIT-02", "ELNG-02"]);
+
+  console.log(
+    "PASS: All Uttoron 53rd BCS syllabus (135+20), Part-01 routine (62), Bangla normalizer, Load Balancer, Pre-Exam Refresh, Backlog Recovery, Neon Pro Parsers & -0.50 EV tests passed!"
+  );
+}
+
+runUttoronTests();

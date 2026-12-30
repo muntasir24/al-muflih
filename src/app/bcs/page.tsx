@@ -18,29 +18,15 @@ import { loadBcsSpeakingHubSummary } from "@/lib/bcs/speaking-server";
 import { loadBcsMathHubSummary } from "@/lib/bcs/math-server";
 import { loadBcsConstitutionHubSummary } from "@/lib/bcs/constitution-server";
 import { loadBcsMapHubSummary } from "@/lib/bcs/maps-server";
+import { loadBcsUttoronHubSummary } from "@/lib/bcs/uttoron-server";
 
 export const dynamic = "force-dynamic";
 
 const UPCOMING_MODULES = [
   {
-    code: "07",
-    title: "English Grammar & Literature",
-    subtitle: "30 Preli + 30 Written Grammar + Literature",
-  },
-  {
     code: "08",
-    title: "Bangla Language & Literature",
-    subtitle: "35 Preli + 200 Written",
-  },
-  {
-    code: "09",
-    title: "Bangladesh & International Affairs",
-    subtitle: "50 Preli + 300 Written",
-  },
-  {
-    code: "10",
-    title: "General Science, ICT & Ethics",
-    subtitle: "40 Preli + 100 Written",
+    title: "Cross-Module Synergy Map",
+    subtitle: "Vocab (M01) · News (M02) · Viva (M03) · Math (M04) · Const (M05) · Maps (M06) all sync into Module 07!",
   },
 ] as const;
 
@@ -53,6 +39,7 @@ export default async function BcsHubPage() {
     mathSummary,
     constSummary,
     mapSummary,
+    uttoronSummary,
   ] = await Promise.all([
     loadBcsHubSummary(
       owner.userId,
@@ -80,6 +67,11 @@ export default async function BcsHubPage() {
       settings.dayCutoffHour
     ),
     loadBcsMapHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsUttoronHubSummary(
       owner.userId,
       settings.timezone,
       settings.dayCutoffHour
@@ -591,6 +583,89 @@ export default async function BcsHubPage() {
               <div className="text-[10px] text-[#52525B]">SUB-30S MAPS</div>
               <div className="text-xl font-extrabold text-[#111111] mt-0.5">
                 {mapSummary.sub30MapsCount}/7
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Active Module 07: Uttoron 53rd BCS Pioneer FSRS-6 & Confusion Khata OS */}
+      <section className="card-featured bg-white overflow-hidden">
+        <div className="bg-[#111111] text-white px-5 py-3 flex flex-wrap items-center justify-between gap-2 text-xs font-mono font-bold">
+          <span className="inline-flex items-center gap-1.5">
+            <GraduationCap className="w-4 h-4 text-[#4ADE80]" />
+            MODULE 07 • ACTIVE (UTTORON 53RD PIONEER • FSRS-6 + CONFUSION KHATA + PART-02+ AUTO-ADJUST)
+          </span>
+          <span className="text-[#FACC15]">
+            ACTIVE: {uttoronSummary.activeLectureCode}
+          </span>
+        </div>
+
+        <div className="p-6 space-y-5">
+          <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+            <div>
+              <h2 className="text-xl font-extrabold text-[#111111] font-bangla">
+                Uttoron 53rd BCS Pioneer Master OS (135+20 Classes · Confusion Khata · Part-02+ Upload)
+              </h2>
+              <p className="text-xs sm:text-sm text-[#52525B] mt-1 max-w-2xl font-bangla">
+                Zero-Anki native FSRS-6 (88% Core + 90% Confusion Khata), your exact 7-step Recorded Pipeline (Video → Search → Practice Book → Notes → Exam → Confusion Khata), Exam-Shielded Load Balancer, Non-Destructive Pre-Exam Refresh &amp; Gemini Part-02+ Routine Auto-Adjuster.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap gap-2.5 shrink-0">
+              <Link
+                href="/bcs/uttoron"
+                className="btn-primary px-6 py-2.5 text-xs sm:text-sm"
+              >
+                <span>Open Uttoron FSRS-6 OS</span>
+                <ArrowRight className="w-4 h-4" />
+              </Link>
+              <Link
+                href="/bcs/uttoron?tab=confusion"
+                className="btn-secondary px-4 py-2.5 text-xs"
+              >
+                Confusion Khata
+              </Link>
+              <Link
+                href="/bcs/uttoron?tab=rulebook"
+                className="btn-outline-ink px-4 py-2.5 text-xs"
+              >
+                Rulebook &amp; Flowcharts
+              </Link>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs font-mono">
+            <div className="p-3 bg-[#ECFDF3] border border-[#16A34A]">
+              <div className="text-[10px] text-[#15803D]">DUE FSRS-6 CARDS</div>
+              <div className="text-xl font-extrabold text-[#16A34A] mt-0.5">
+                {uttoronSummary.dueCardsCount}
+                <span className="text-xs text-[#15803D]">
+                  {" "}
+                  ({uttoronSummary.confusionDueCount} conf)
+                </span>
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">155-CLASS PROGRESS</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {uttoronSummary.lecturesCompletedCount}
+                <span className="text-xs text-[#52525B]">
+                  /{uttoronSummary.lecturesTotalCount}
+                </span>
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">CORPUS / KHATA</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {uttoronSummary.totalCards}
+                <span className="text-xs text-[#52525B]">/7,269</span>
+              </div>
+            </div>
+            <div className="p-3 bg-[#FBFBF8] border border-[#111111]">
+              <div className="text-[10px] text-[#52525B]">TODAY&apos;S PILLARS</div>
+              <div className="text-xl font-extrabold text-[#111111] mt-0.5">
+                {uttoronSummary.stepsDone}/{uttoronSummary.stepsTotal}
               </div>
             </div>
           </div>

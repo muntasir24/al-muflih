@@ -20,6 +20,7 @@
     "test:math": "tsx src/lib/bcs/math.test.ts",
     "test:constitution": "tsx src/lib/bcs/constitution.test.ts",
     "test:maps": "tsx src/lib/bcs/maps.test.ts",
+    "test:uttoron": "tsx src/lib/bcs/uttoron.test.ts",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "db:studio": "drizzle-kit studio"

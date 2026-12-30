@@ -1670,3 +1670,436 @@ export const bcsMapAttempts = pgTable(
     ),
   ]
 );
+
+// ============================================================================
+// 9. 53RD BCS UTTORON PIONEER FSRS-6 & CONFUSION KHATA OS (10-12 MONTHS)
+// ============================================================================
+
+export const bcsUttoronPresets = pgTable(
+  "bcs_uttoron_presets",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull().default("53rd_BCS_Uttoron_Pioneer"),
+    fsrsVersion: text("fsrs_version").notNull().default("fsrs-6"),
+    weights: jsonb("weights")
+      .$type<number[]>()
+      .notNull()
+      .default([
+        0.212, 1.2931, 2.3065, 8.2956, 6.4133, 0.8334, 3.0194, 0.001, 1.8722,
+        0.1666, 0.796, 1.4835, 0.0614, 0.2629, 1.6483, 0.6014, 1.8729, 0.5425,
+        0.0912, 0.0658, 0.1542,
+      ]),
+    desiredRetentionCore: doublePrecision("desired_retention_core")
+      .notNull()
+      .default(0.88),
+    desiredRetentionConfusion: doublePrecision("desired_retention_confusion")
+      .notNull()
+      .default(0.9),
+    maximumInterval: integer("maximum_interval").notNull().default(180),
+    learningStepsSecs: jsonb("learning_steps_secs")
+      .$type<number[]>()
+      .notNull()
+      .default([600]),
+    relearningStepsSecs: jsonb("relearning_steps_secs")
+      .$type<number[]>()
+      .notNull()
+      .default([900]),
+    leechThresholdCore: integer("leech_threshold_core").notNull().default(6),
+    leechThresholdConfusion: integer("leech_threshold_confusion")
+      .notNull()
+      .default(4),
+    dailyNewCardsCap: integer("daily_new_cards_cap").notNull().default(30),
+    hardDeckCeiling: integer("hard_deck_ceiling").notNull().default(7500),
+    enableFuzz: boolean("enable_fuzz").notNull().default(true),
+    campaignStartDate: text("campaign_start_date")
+      .notNull()
+      .default("2027-01-01"),
+    campaignMonthsTarget: integer("campaign_months_target")
+      .notNull()
+      .default(12),
+    ramadanMode: boolean("ramadan_mode").notNull().default(false),
+    backlogRecoveryMode: boolean("backlog_recovery_mode")
+      .notNull()
+      .default(false),
+    easyDayWeights: jsonb("easy_day_weights")
+      .$type<{
+        fri?: number;
+        sat?: number;
+        weeklyExam?: number;
+        monthlyExam?: number;
+        holiday?: number;
+      }>()
+      .notNull()
+      .default({
+        fri: 0.5,
+        sat: 1.0,
+        weeklyExam: 0.5,
+        monthlyExam: 0.35,
+        holiday: 0.05,
+      }),
+    holidayDates: jsonb("holiday_dates")
+      .$type<string[]>()
+      .notNull()
+      .default([
+        "2027-03-10",
+        "2027-03-11",
+        "2027-03-12",
+        "2027-03-13",
+        "2027-03-14",
+      ]),
+    lastOptimizedAt: timestamp("last_optimized_at", { withTimezone: true }),
+    optimizedRevlogCount: integer("optimized_revlog_count").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [uniqueIndex("bcs_uttoron_presets_user_uidx").on(table.userId)]
+);
+
+export const bcsUttoronLectureProgress = pgTable(
+  "bcs_uttoron_lecture_progress",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    lectureCode: text("lecture_code").notNull(),
+    subjectTrack: text("subject_track").notNull(),
+    step1VideoWatched: boolean("step1_video_watched").notNull().default(false),
+    step2ResearchDone: boolean("step2_research_done").notNull().default(false),
+    step3BookPracticeDone: boolean("step3_book_practice_done")
+      .notNull()
+      .default(false),
+    step4NotesAndHwDone: boolean("step4_notes_and_hw_done")
+      .notNull()
+      .default(false),
+    step5UttoronExamDone: boolean("step5_uttoron_exam_done")
+      .notNull()
+      .default(false),
+    step6ConfusionKhataDone: boolean("step6_confusion_khata_done")
+      .notNull()
+      .default(false),
+    step7FsrsApproved: boolean("step7_fsrs_approved").notNull().default(false),
+    trafficLight: text("traffic_light").notNull().default("unstarted"),
+    foundationVideosUsed: integer("foundation_videos_used")
+      .notNull()
+      .default(0),
+    practiceMcqSolved: integer("practice_mcq_solved").notNull().default(0),
+    researchLinksNote: text("research_links_note"),
+    feynmanOutlineMd: text("feynman_outline_md"),
+    lastStudiedLogDate: text("last_studied_log_date"),
+    completedLogDate: text("completed_log_date"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_uttoron_lec_prog_user_code_uidx").on(
+      table.userId,
+      table.lectureCode
+    ),
+    index("bcs_uttoron_lec_prog_user_track_idx").on(
+      table.userId,
+      table.subjectTrack
+    ),
+  ]
+);
+
+export const bcsUttoronRoutineEvents = pgTable(
+  "bcs_uttoron_routine_events",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    seedKey: text("seed_key").notNull(),
+    routinePart: text("routine_part").notNull().default("Part-01"),
+    eventDate: text("event_date").notNull(),
+    dayLabelBn: text("day_label_bn"),
+    eventType: text("event_type").notNull(),
+    titleBn: text("title_bn").notNull(),
+    titleEn: text("title_en").notNull(),
+    lectureCode: text("lecture_code"),
+    scopeLectureCodes: jsonb("scope_lecture_codes")
+      .$type<string[]>()
+      .notNull()
+      .default([]),
+    startTimeDhaka: text("start_time_dhaka").notNull().default("19:00"),
+    windowHours: integer("window_hours"),
+    ramadanShifted: boolean("ramadan_shifted").notNull().default(false),
+    mcqCount: integer("mcq_count"),
+    writtenMarks: integer("written_marks"),
+    durationMin: integer("duration_min"),
+    loadWeightOverride: doublePrecision("load_weight_override"),
+    isCompleted: boolean("is_completed").notNull().default(false),
+    completedLogDate: text("completed_log_date"),
+    personalNote: text("personal_note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_uttoron_routine_user_seed_uidx").on(
+      table.userId,
+      table.seedKey
+    ),
+    index("bcs_uttoron_routine_user_date_idx").on(
+      table.userId,
+      table.eventDate
+    ),
+  ]
+);
+
+export const bcsUttoronStagingCards = pgTable(
+  "bcs_uttoron_staging_cards",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    subjectTrack: text("subject_track").notNull(),
+    lectureCode: text("lecture_code").notNull(),
+    cardCategory: text("card_category")
+      .notNull()
+      .default("confusion_option"),
+    targetPreset: text("target_preset").notNull().default("confusion_90"),
+    frontPrompt: text("front_prompt").notNull(),
+    backAnswer: text("back_answer").notNull(),
+    optionAContrast: text("option_a_contrast"),
+    distinguishingHook: text("distinguishing_hook"),
+    sourceQuote: text("source_quote"),
+    culturalRiskBand: text("cultural_risk_band").notNull().default("C0"),
+    humanVerified: boolean("human_verified").notNull().default(false),
+    status: text("status").notNull().default("pending"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("bcs_uttoron_staging_user_status_idx").on(
+      table.userId,
+      table.status,
+      table.createdAt
+    ),
+  ]
+);
+
+export const bcsUttoronCards = pgTable(
+  "bcs_uttoron_cards",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    presetId: uuid("preset_id")
+      .notNull()
+      .references(() => bcsUttoronPresets.id, { onDelete: "cascade" }),
+    seedCode: text("seed_code"),
+    presetTier: text("preset_tier").notNull().default("core_88"),
+    cardCategory: text("card_category").notNull().default("lecture_fact"),
+    subjectTrack: text("subject_track").notNull(),
+    lectureCode: text("lecture_code").notNull(),
+    frontPrompt: text("front_prompt").notNull(),
+    backAnswer: text("back_answer").notNull(),
+    optionAContrast: text("option_a_contrast"),
+    distinguishingHook: text("distinguishing_hook"),
+    sourceRef: text("source_ref"),
+    searchKey: text("search_key").notNull().default(""),
+    culturalRiskBand: text("cultural_risk_band").notNull().default("C0"),
+    tags: jsonb("tags").$type<string[]>().notNull().default([]),
+    state: integer("state").notNull().default(0),
+    step: integer("step"),
+    stability: doublePrecision("stability"),
+    difficulty: doublePrecision("difficulty"),
+    dueAt: timestamp("due_at", { withTimezone: true }).defaultNow().notNull(),
+    dueStudyDay: integer("due_study_day"),
+    buriedUntilStudyDay: integer("buried_until_study_day"),
+    lastReviewAt: timestamp("last_review_at", { withTimezone: true }),
+    scheduledDays: integer("scheduled_days").notNull().default(0),
+    reps: integer("reps").notNull().default(0),
+    lapses: integer("lapses").notNull().default(0),
+    leeched: boolean("leeched").notNull().default(false),
+    needsLeechRepair: boolean("needs_leech_repair").notNull().default(false),
+    suspended: boolean("suspended").notNull().default(false),
+    createdLogDate: text("created_log_date").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_uttoron_cards_user_seed_uidx").on(
+      table.userId,
+      table.seedCode
+    ),
+    index("bcs_uttoron_cards_queue_idx").on(
+      table.userId,
+      table.suspended,
+      table.state,
+      table.dueStudyDay,
+      table.dueAt
+    ),
+    index("bcs_uttoron_cards_lecture_idx").on(
+      table.userId,
+      table.lectureCode
+    ),
+  ]
+);
+
+export const bcsUttoronRevlogs = pgTable(
+  "bcs_uttoron_revlogs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    cardId: uuid("card_id")
+      .notNull()
+      .references(() => bcsUttoronCards.id, { onDelete: "cascade" }),
+    lectureCode: text("lecture_code").notNull(),
+    presetTier: text("preset_tier").notNull().default("core_88"),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    logDate: text("log_date").notNull(),
+    rating: integer("rating").notNull(),
+    stateBefore: integer("state_before").notNull(),
+    stepBefore: integer("step_before"),
+    dueAtBefore: timestamp("due_at_before", { withTimezone: true }).notNull(),
+    dueStudyDayBefore: integer("due_study_day_before"),
+    lastReviewAtBefore: timestamp("last_review_at_before", {
+      withTimezone: true,
+    }),
+    scheduledDaysBefore: integer("scheduled_days_before").notNull().default(0),
+    repsBefore: integer("reps_before").notNull().default(0),
+    lapsesBefore: integer("lapses_before").notNull().default(0),
+    leechedBefore: boolean("leeched_before").notNull().default(false),
+    needsLeechRepairBefore: boolean("needs_leech_repair_before")
+      .notNull()
+      .default(false),
+    elapsedDays: integer("elapsed_days").notNull().default(0),
+    scheduledDays: integer("scheduled_days").notNull().default(0),
+    scheduledSecs: integer("scheduled_secs").notNull().default(0),
+    stabilityBefore: doublePrecision("stability_before"),
+    difficultyBefore: doublePrecision("difficulty_before"),
+    stabilityAfter: doublePrecision("stability_after").notNull(),
+    difficultyAfter: doublePrecision("difficulty_after").notNull(),
+    reviewDurationMs: integer("review_duration_ms"),
+  },
+  (table) => [
+    index("bcs_uttoron_revlogs_user_time_idx").on(
+      table.userId,
+      table.reviewedAt
+    ),
+    index("bcs_uttoron_revlogs_card_time_idx").on(
+      table.cardId,
+      table.reviewedAt
+    ),
+  ]
+);
+
+export const bcsUttoronExamLogs = pgTable(
+  "bcs_uttoron_exam_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    routineEventId: uuid("routine_event_id").references(
+      () => bcsUttoronRoutineEvents.id,
+      { onDelete: "set null" }
+    ),
+    examDate: text("exam_date").notNull(),
+    examTitle: text("exam_title").notNull(),
+    examKind: text("exam_kind").notNull().default("daily_live_exam"),
+    totalQuestions: integer("total_questions").notNull().default(30),
+    sureAttempted: integer("sure_attempted").notNull().default(0),
+    sureCorrect: integer("sure_correct").notNull().default(0),
+    fiftyFiftyAttempted: integer("fifty_fifty_attempted").notNull().default(0),
+    fiftyFiftyCorrect: integer("fifty_fifty_correct").notNull().default(0),
+    oneElimAttempted: integer("one_elim_attempted").notNull().default(0),
+    oneElimCorrect: integer("one_elim_correct").notNull().default(0),
+    blindGuessAttempted: integer("blind_guess_attempted").notNull().default(0),
+    blindGuessCorrect: integer("blind_guess_correct").notNull().default(0),
+    optionConfusionCount: integer("option_confusion_count")
+      .notNull()
+      .default(0),
+    unseenQuestionCount: integer("unseen_question_count").notNull().default(0),
+    sillyMisreadCount: integer("silly_misread_count").notNull().default(0),
+    confusionCardsCreated: integer("confusion_cards_created")
+      .notNull()
+      .default(0),
+    netScore: doublePrecision("net_score").notNull().default(0),
+    reflectionNote: text("reflection_note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    index("bcs_uttoron_exams_user_date_idx").on(table.userId, table.examDate),
+  ]
+);
+
+export const bcsUttoronDailyLogs = pgTable(
+  "bcs_uttoron_daily_logs",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    logDate: text("log_date").notNull(),
+    dayMode: text("day_mode").notNull().default("recorded_pipeline"),
+    activeLectureCode: text("active_lecture_code")
+      .notNull()
+      .default("BLIT-01"),
+    reviewsCompleted: integer("reviews_completed").notNull().default(0),
+    newCardsLearned: integer("new_cards_learned").notNull().default(0),
+    srsDurationSecs: integer("srs_duration_secs").notNull().default(0),
+    preExamPracticeCount: integer("pre_exam_practice_count")
+      .notNull()
+      .default(0),
+    confusionKhataAddedCount: integer("confusion_khata_added_count")
+      .notNull()
+      .default(0),
+    stagingApprovedCount: integer("staging_approved_count")
+      .notNull()
+      .default(0),
+    stepFsrsDone: boolean("step_fsrs_done").notNull().default(false),
+    stepLecturePipelineDone: boolean("step_lecture_pipeline_done")
+      .notNull()
+      .default(false),
+    stepConfusionHarvestDone: boolean("step_confusion_harvest_done")
+      .notNull()
+      .default(false),
+    dailyNote: text("daily_note"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => [
+    uniqueIndex("bcs_uttoron_daily_user_date_uidx").on(
+      table.userId,
+      table.logDate
+    ),
+  ]
+);

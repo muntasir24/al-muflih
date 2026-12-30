@@ -31,6 +31,7 @@ import { loadBcsSpeakingHubSummary } from "@/lib/bcs/speaking-server";
 import { loadBcsMathHubSummary } from "@/lib/bcs/math-server";
 import { loadBcsConstitutionHubSummary } from "@/lib/bcs/constitution-server";
 import { loadBcsMapHubSummary } from "@/lib/bcs/maps-server";
+import { loadBcsUttoronHubSummary } from "@/lib/bcs/uttoron-server";
 import { db } from "@/db";
 import { dailyActivityScores, dailyIbadahLogs } from "@/db/schema";
 
@@ -61,6 +62,7 @@ export default async function DashboardPage() {
     mathSummary,
     constSummary,
     mapSummary,
+    uttoronSummary,
   ] = await Promise.all([
     db
       .select()
@@ -108,6 +110,11 @@ export default async function DashboardPage() {
       settings.dayCutoffHour
     ),
     loadBcsMapHubSummary(
+      owner.userId,
+      settings.timezone,
+      settings.dayCutoffHour
+    ),
+    loadBcsUttoronHubSummary(
       owner.userId,
       settings.timezone,
       settings.dayCutoffHour
@@ -285,7 +292,15 @@ export default async function DashboardPage() {
             </div>
 
             <div className="p-5 space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5 text-center font-mono">
+              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 text-center font-mono">
+                <div className="p-2.5 bg-[#ECFDF3] border-2 border-[#16A34A]">
+                  <div className="text-lg font-extrabold text-[#16A34A]">
+                    {uttoronSummary.stepsDone}/{uttoronSummary.stepsTotal}
+                  </div>
+                  <div className="text-[10px] text-[#15803D]">
+                    UTTORON ({uttoronSummary.dueCardsCount} DUE)
+                  </div>
+                </div>
                 <div className="p-2.5 bg-[#ECFDF3] border border-[#16A34A]">
                   <div className="text-lg font-extrabold text-[#16A34A]">
                     {bcsSummary.strandsDone}/{bcsSummary.strandsTotal}
@@ -337,7 +352,12 @@ export default async function DashboardPage() {
               </div>
 
               <p className="text-xs text-[#52525B]">
-                {bcsSummary.campaign.phase.title} · Math Wk{" "}
+                Uttoron:{" "}
+                <strong className="text-[#111111]">
+                  {uttoronSummary.activeLectureCode}
+                </strong>{" "}
+                ({uttoronSummary.lecturesCompletedCount}/
+                {uttoronSummary.lecturesTotalCount}) · {bcsSummary.campaign.phase.title} · Math Wk{" "}
                 <strong className="text-[#111111]">
                   {mathSummary.campaign.currentWeekNumber}/43
                 </strong>{" "}
@@ -362,6 +382,13 @@ export default async function DashboardPage() {
           </div>
 
           <div className="p-5 pt-0 flex flex-wrap gap-2">
+            <Link
+              href="/bcs/uttoron"
+              className="btn-primary flex-1 py-2.5 text-xs"
+            >
+              <span>Uttoron FSRS</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </Link>
             <Link
               href="/bcs/vocab"
               className="btn-emerald-flat flex-1 py-2.5 text-xs"
