@@ -7,7 +7,7 @@ import {
   dailyIbadahLogs,
   userSettings,
 } from "@/db/schema";
-import { getApiOwner } from "@/lib/auth/owner";
+import { getApiOwner, invalidateOwnerSettingsCache } from "@/lib/auth/owner";
 
 const resetSchema = z.discriminatedUnion("scope", [
   z.object({
@@ -86,5 +86,6 @@ export async function POST(request: NextRequest) {
       .where(eq(userSettings.userId, owner.userId)),
   ]);
 
+  invalidateOwnerSettingsCache(owner.userId);
   return NextResponse.json({ reset: true, scope: "all" });
 }

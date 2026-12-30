@@ -12,6 +12,7 @@ import {
 } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
 import { FSRS6_DEFAULT_PARAMETERS } from "@/lib/bcs/fsrs6";
+import { invalidateConstitutionWarmCache } from "@/lib/bcs/warm-cache";
 
 const resetSchema = z.discriminatedUnion("scope", [
   z.object({
@@ -87,5 +88,6 @@ export async function POST(request: NextRequest) {
     })
     .where(eq(bcsConstitutionPresets.userId, owner.userId));
 
+  invalidateConstitutionWarmCache(owner.userId);
   return NextResponse.json({ reset: true, scope: "all" });
 }

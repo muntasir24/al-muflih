@@ -1,4 +1,6 @@
+import { cache } from "react";
 import { and, asc, desc, eq } from "drizzle-orm";
+import { seededConstitutionUsers } from "./warm-cache";
 import { db } from "@/db";
 import {
   bcsConstitutionCards,
@@ -78,7 +80,7 @@ function buildPreviews(
   };
 }
 
-export async function ensureUserConstitutionPreset(
+async function ensureUserConstitutionPresetUncached(
   userId: string
 ): Promise<typeof bcsConstitutionPresets.$inferSelect> {
   const existing = await db
@@ -121,10 +123,15 @@ export async function ensureUserConstitutionPreset(
   return retry[0];
 }
 
+export const ensureUserConstitutionPreset = cache(
+  ensureUserConstitutionPresetUncached
+);
+
 export async function ensureConstitutionSeedCards(
   userId: string,
   presetId: string
 ): Promise<void> {
+  if (seededConstitutionUsers.has(userId)) return;
   const existing = await db
     .select({ seedCode: bcsConstitutionCards.seedCode })
     .from(bcsConstitutionCards)
@@ -136,7 +143,10 @@ export async function ensureConstitutionSeedCards(
   const missing = CONSTITUTION_SEED_CARDS.filter(
     (s) => !existingSeeds.has(s.seedCode)
   );
-  if (missing.length === 0) return;
+  if (missing.length === 0) {
+    seededConstitutionUsers.add(userId);
+    return;
+  }
 
   const CHUNK = 100;
   for (let i = 0; i < missing.length; i += CHUNK) {
@@ -168,6 +178,7 @@ export async function ensureConstitutionSeedCards(
         target: [bcsConstitutionCards.userId, bcsConstitutionCards.seedCode],
       });
   }
+  seededConstitutionUsers.add(userId);
 }
 
 function normalizeSessionMode(raw: string): ConstSessionMode {
@@ -742,7 +753,7 @@ export async function loadBcsConstitutionWorkspaceData(
   };
 }
 
-export async function loadBcsConstitutionHubSummary(
+export async function loadBcsConstitutionHubSummaryLegacy(
   userId: string,
   timezone = "Asia/Dhaka",
   rolloverHour = 4
@@ -841,4 +852,246 @@ export async function getConstitutionCardDueHistogram(
     }
   }
   return hist;
+}
+
+
+/**
+ * Lean hub summary: column-only queries (no bare-act text, revlogs, or written logs).
+ * Returns the exact same shape/values as the full workspace-derived summary.
+ */
+export async function loadBcsConstitutionHubSummary(
+  userId: string,
+  timezone = "Asia/Dhaka",
+  rolloverHour = 4
+) {
+  const now = new Date();
+  const todayLogical = getLogicalDateString(timezone, rolloverHour, now);
+  const todayStudyDay = getStudyDayNumber(now, timezone, rolloverHour);
+
+  const preset = await ensureUserConstitutionPreset(userId);
+  await ensureConstitutionSeedCards(userId, preset.id);
+
+  const [todayRows, unitRows, cardRows] = await Promise.all([
+    db
+      .select({
+        sessionMode: bcsConstitutionDailyLogs.sessionMode,
+        activeUnitNumber: bcsConstitutionDailyLogs.activeUnitNumber,
+        reviewsCompleted: bcsConstitutionDailyLogs.reviewsCompleted,
+        newCardsLearned: bcsConstitutionDailyLogs.newCardsLearned,
+        block1Done: bcsConstitutionDailyLogs.block1Done,
+        block2Done: bcsConstitutionDailyLogs.block2Done,
+        block3Done: bcsConstitutionDailyLogs.block3Done,
+        mvd10mFsrsDone: bcsConstitutionDailyLogs.mvd10mFsrsDone,
+        mvd2mOralArticleReciteDone:
+          bcsConstitutionDailyLogs.mvd2mOralArticleReciteDone,
+      })
+      .from(bcsConstitutionDailyLogs)
+      .where(
+        and(
+          eq(bcsConstitutionDailyLogs.userId, userId),
+          eq(bcsConstitutionDailyLogs.logDate, todayLogical)
+        )
+      )
+      .limit(1),
+    db
+      .select({
+        unitNumber: bcsConstitutionUnitProgress.unitNumber,
+        cardsUnlocked: bcsConstitutionUnitProgress.cardsUnlocked,
+        readParallelDone: bcsConstitutionUnitProgress.readParallelDone,
+      })
+      .from(bcsConstitutionUnitProgress)
+      .where(eq(bcsConstitutionUnitProgress.userId, userId)),
+    db
+      .select({
+        id: bcsConstitutionCards.id,
+        unitNumber: bcsConstitutionCards.unitNumber,
+        articleKey: bcsConstitutionCards.articleKey,
+        cardTag: bcsConstitutionCards.cardTag,
+        state: bcsConstitutionCards.state,
+        step: bcsConstitutionCards.step,
+        stability: bcsConstitutionCards.stability,
+        difficulty: bcsConstitutionCards.difficulty,
+        dueAt: bcsConstitutionCards.dueAt,
+        dueStudyDay: bcsConstitutionCards.dueStudyDay,
+        buriedUntilStudyDay: bcsConstitutionCards.buriedUntilStudyDay,
+        lastReviewAt: bcsConstitutionCards.lastReviewAt,
+        scheduledDays: bcsConstitutionCards.scheduledDays,
+        reps: bcsConstitutionCards.reps,
+        lapses: bcsConstitutionCards.lapses,
+        leeched: bcsConstitutionCards.leeched,
+        needsLeechRepair: bcsConstitutionCards.needsLeechRepair,
+        unlocked: bcsConstitutionCards.unlocked,
+        suspended: bcsConstitutionCards.suspended,
+        isHistoricalPre2027: bcsConstitutionCards.isHistoricalPre2027,
+      })
+      .from(bcsConstitutionCards)
+      .where(eq(bcsConstitutionCards.userId, userId)),
+  ]);
+
+  const unlockedSet = new Set<number>();
+  let unitsDecodedCount = 0;
+  for (const u of unitRows) {
+    if (u.cardsUnlocked || u.readParallelDone) unitsDecodedCount += 1;
+    if (u.cardsUnlocked) unlockedSet.add(u.unitNumber);
+  }
+
+  let recommendedUnitNumber = 1;
+  for (let u = 1; u <= 150; u++) {
+    if (!unlockedSet.has(u)) {
+      recommendedUnitNumber = u;
+      break;
+    }
+    if (u === 150) recommendedUnitNumber = 150;
+  }
+
+  const campaign = computeConstitutionCampaignState(
+    preset.campaignStartDate,
+    todayLogical,
+    unitsDecodedCount
+  );
+
+  const todayRow = todayRows[0];
+  const sessionMode = todayRow
+    ? normalizeSessionMode(todayRow.sessionMode)
+    : campaign.recommendedMode;
+  const activeUnitNumber = todayRow?.activeUnitNumber ?? recommendedUnitNumber;
+  const activeUnitSpec = getUnitSpec(activeUnitNumber);
+  const reviewsCompleted = todayRow?.reviewsCompleted ?? 0;
+  const newCardsLearned = todayRow?.newCardsLearned ?? 0;
+
+  const scheduler = toConstitutionScheduler(preset, timezone, rolloverHour);
+  const activeUnlockedCards = cardRows.filter(
+    (c) => c.unlocked && !c.suspended && !c.isHistoricalPre2027
+  );
+
+  let recallSum = 0;
+  let recallCount = 0;
+  let activeLeechesCount = 0;
+  let learningDueNowCount = 0;
+  let learningAheadCount = 0;
+  let reviewDueCount = 0;
+  const newCardsPool: typeof activeUnlockedCards = [];
+
+  for (const row of activeUnlockedCards) {
+    const fsrsCard: Card = {
+      id: row.id,
+      state: row.state as Card["state"],
+      step: row.step,
+      stability: row.stability,
+      difficulty: row.difficulty,
+      dueAt: row.dueAt,
+      dueStudyDay: row.dueStudyDay,
+      lastReviewAt: row.lastReviewAt,
+      scheduledDays: row.scheduledDays,
+      reps: row.reps,
+      lapses: row.lapses,
+      leeched: row.leeched,
+    };
+
+    if (row.state !== CardState.New && row.stability !== null) {
+      recallSum += scheduler.getCardRetrievability(fsrsCard, now);
+      recallCount += 1;
+    }
+    if (row.needsLeechRepair) activeLeechesCount += 1;
+
+    const notBuried =
+      row.buriedUntilStudyDay === null ||
+      row.buriedUntilStudyDay <= todayStudyDay;
+
+    if (
+      row.state === CardState.Learning ||
+      row.state === CardState.Relearning
+    ) {
+      if (row.dueAt.getTime() <= now.getTime()) {
+        learningDueNowCount += 1;
+      } else if (
+        row.dueAt.getTime() <=
+        now.getTime() + LEARN_AHEAD_SECS * 1000
+      ) {
+        learningAheadCount += 1;
+      }
+      continue;
+    }
+
+    if (row.state === CardState.Review) {
+      if (
+        notBuried &&
+        ((row.dueStudyDay !== null && row.dueStudyDay <= todayStudyDay) ||
+          (row.dueStudyDay === null && row.dueAt.getTime() <= now.getTime()))
+      ) {
+        reviewDueCount += 1;
+      }
+      continue;
+    }
+
+    if (row.state === CardState.New && notBuried) {
+      newCardsPool.push(row);
+    }
+  }
+
+  const effectiveReviewsCount = preset.backlogRecoveryMode
+    ? Math.min(
+        reviewDueCount,
+        Math.max(0, CONSTITUTION_BACKLOG_REVIEW_CAP - reviewsCompleted)
+      )
+    : reviewDueCount;
+
+  const dailyNewCapEffective = resolveConstitutionDailyNewCap({
+    dailyNewCardsCap: preset.dailyNewCardsCap,
+    hardDeckCeiling: preset.hardDeckCeiling,
+    backlogRecoveryMode: preset.backlogRecoveryMode,
+    sessionMode,
+    campaignMonth: campaign.campaignMonth,
+    totalUnlockedActiveCards: activeUnlockedCards.length,
+    newCardsLearnedToday: newCardsLearned,
+  });
+
+  let pickedNewCount = 0;
+  if (dailyNewCapEffective > 0 && newCardsPool.length > 0) {
+    newCardsPool.sort(
+      (a, b) =>
+        a.unitNumber - b.unitNumber || a.cardTag.localeCompare(b.cardTag)
+    );
+    const seenNewArticles = new Set<string>();
+    for (const item of newCardsPool) {
+      if (pickedNewCount >= dailyNewCapEffective) break;
+      if (seenNewArticles.has(item.articleKey)) continue;
+      seenNewArticles.add(item.articleKey);
+      pickedNewCount += 1;
+    }
+  }
+
+  const baseQueueCount =
+    learningDueNowCount + effectiveReviewsCount + pickedNewCount;
+  const dueCardsCount =
+    baseQueueCount === 0 && learningAheadCount > 0
+      ? learningAheadCount
+      : baseQueueCount;
+
+  const blocksTotal = sessionMode === "mvd_12m" ? 2 : 3;
+  const blocksDone = todayRow
+    ? sessionMode === "mvd_12m"
+      ? (todayRow.mvd10mFsrsDone ? 1 : 0) +
+        (todayRow.mvd2mOralArticleReciteDone ? 1 : 0)
+      : (todayRow.block1Done ? 1 : 0) +
+        (todayRow.block2Done ? 1 : 0) +
+        (todayRow.block3Done ? 1 : 0)
+    : 0;
+
+  return {
+    todayLogical,
+    campaign,
+    sessionMode,
+    blocksDone,
+    blocksTotal,
+    dueCardsCount,
+    unitsDecodedCount,
+    totalUnits: 150,
+    activeUnitNumber,
+    activeUnitTitle: activeUnitSpec.titleEn,
+    averagePredictedRecall:
+      recallCount > 0 ? Math.round((recallSum / recallCount) * 1000) / 10 : 0,
+    activeLeechesCount,
+    unlockedCardsCount: activeUnlockedCards.length,
+  };
 }

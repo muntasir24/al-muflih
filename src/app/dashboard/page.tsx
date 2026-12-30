@@ -351,12 +351,12 @@ export default async function DashboardPage() {
         {/* MISSION 02: 53rd BCS Daily Study */}
         <div className="card-crisp bg-white flex flex-col justify-between">
           <div>
-            <div className="bg-[#111111] text-white px-5 py-2.5 flex items-center justify-between text-xs font-mono font-bold">
-              <span className="inline-flex items-center gap-1.5">
-                <GraduationCap className="w-3.5 h-3.5 text-[#4ADE80]" />
-                02 • 53RD BCS (VOCAB + NEWS + VIVA + MATH + CONST + 15M MAPS)
+            <div className="bg-[#111111] text-white px-5 py-2.5 flex items-center justify-between gap-2 text-xs font-mono font-bold">
+              <span className="inline-flex items-center gap-1.5 truncate">
+                <GraduationCap className="w-3.5 h-3.5 text-[#4ADE80] shrink-0" />
+                <span className="truncate">02 • 53RD BCS MASTER HUB</span>
               </span>
-              <span className="text-[#FACC15]">
+              <span className="text-[#FACC15] whitespace-nowrap shrink-0">
                 {bcsSummary.campaign.isPreCampaign
                   ? `STARTS IN ${bcsSummary.campaign.daysUntilStart}D`
                   : `DAY ${bcsSummary.campaign.campaignDay}/300`}
@@ -364,66 +364,109 @@ export default async function DashboardPage() {
             </div>
 
             <div className="p-5 space-y-4">
-              <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2.5 text-center font-mono">
-                <div className="p-2.5 bg-[#ECFDF3] border-2 border-[#16A34A]">
-                  <div className="text-lg font-extrabold text-[#16A34A]">
-                    {uttoronSummary.stepsDone}/{uttoronSummary.stepsTotal}
-                  </div>
-                  <div className="text-[10px] text-[#15803D]">
-                    UTTORON ({uttoronSummary.dueCardsCount} DUE)
-                  </div>
-                </div>
-                <div className="p-2.5 bg-[#ECFDF3] border border-[#16A34A]">
-                  <div className="text-lg font-extrabold text-[#16A34A]">
-                    {bcsSummary.strandsDone}/{bcsSummary.strandsTotal}
-                  </div>
-                  <div className="text-[10px] text-[#15803D]">
-                    45M VOCAB ({bcsSummary.dueCardsCount} DUE)
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-center font-mono">
+                <div className="bg-white border-2 border-[#111111] overflow-hidden">
+                  <div className="h-1 bg-[#10B981]" />
+                  <div className="p-2.5">
+                    <div className="text-lg font-extrabold text-[#111111]">
+                      {uttoronSummary.stepsDone}/{uttoronSummary.stepsTotal}
+                    </div>
+                    <div className="text-[10px] font-bold text-[#15803D] mt-0.5">
+                      UTTORON ({uttoronSummary.dueCardsCount} DUE)
+                    </div>
                   </div>
                 </div>
-                <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
-                  <div className="text-lg font-extrabold text-[#111111]">
-                    {newsSummary.blocksDone}/{newsSummary.blocksTotal}
-                  </div>
-                  <div className="text-[10px] text-[#52525B]">90M NEWS</div>
-                </div>
-                <div className="p-2.5 bg-[#FBFBF8] border border-[#E4E4DF]">
-                  <div className="text-lg font-extrabold text-[#111111]">
-                    {speakingSummary.blocksDone}/{speakingSummary.blocksTotal}
-                  </div>
-                  <div className="text-[10px] text-[#52525B]">30M VIVA</div>
-                </div>
-                <div className="p-2.5 bg-[#FFFDF0] border border-[#111111]">
-                  <div className="text-lg font-extrabold text-[#111111]">
-                    {mathSummary.blocksDone}/{mathSummary.blocksTotal}
-                  </div>
-                  <div className="text-[10px] text-[#111111]">
-                    {mathSummary.sessionMode === "friday_3h"
-                      ? "3H FRI MATH"
-                      : "60M MATH + MA"}
+
+                <div className="bg-white border-2 border-[#111111] overflow-hidden">
+                  <div className="h-1 bg-[#06B6D4]" />
+                  <div className="p-2.5">
+                    <div className="text-lg font-extrabold text-[#111111]">
+                      {bcsSummary.strandsDone}/{bcsSummary.strandsTotal}
+                    </div>
+                    <div className="text-[10px] font-bold text-[#0E7490] mt-0.5">
+                      45M VOCAB ({bcsSummary.dueCardsCount} DUE)
+                    </div>
                   </div>
                 </div>
-                <div className="p-2.5 bg-[#ECFDF3] border border-[#111111]">
-                  <div className="text-lg font-extrabold text-[#15803D]">
-                    {constSummary.blocksDone}/{constSummary.blocksTotal}
-                  </div>
-                  <div className="text-[10px] text-[#111111]">
-                    {constSummary.sessionMode === "mvd_12m"
-                      ? "12M CONST"
-                      : "45M CONST"}
+
+                <div className="bg-white border-2 border-[#111111] overflow-hidden">
+                  <div className="h-1 bg-[#EC4899]" />
+                  <div className="p-2.5">
+                    <div className="text-lg font-extrabold text-[#111111]">
+                      {newsSummary.blocksDone}/{newsSummary.blocksTotal}
+                    </div>
+                    <div className="text-[10px] font-bold text-[#BE185D] mt-0.5">
+                      90M NEWS
+                    </div>
                   </div>
                 </div>
-                <div className="p-2.5 bg-[#EFF6FF] border border-[#2563EB]">
-                  <div className="text-lg font-extrabold text-[#1D4ED8]">
-                    {mapSummary.blocksDone}/{mapSummary.blocksTotal}
+
+                <div className="bg-white border-2 border-[#111111] overflow-hidden">
+                  <div className="h-1 bg-[#F97316]" />
+                  <div className="p-2.5">
+                    <div className="text-lg font-extrabold text-[#111111]">
+                      {speakingSummary.blocksDone}/{speakingSummary.blocksTotal}
+                    </div>
+                    <div className="text-[10px] font-bold text-[#C2410C] mt-0.5">
+                      30M VIVA • R{speakingSummary.comfortRung}
+                    </div>
                   </div>
-                  <div className="text-[10px] text-[#1D4ED8]">
-                    15M MAPS ({mapSummary.dueCardsCount} DUE)
+                </div>
+
+                <div className="bg-white border-2 border-[#111111] overflow-hidden">
+                  <div className="h-1 bg-[#F59E0B]" />
+                  <div className="p-2.5">
+                    <div className="text-lg font-extrabold text-[#111111]">
+                      {mathSummary.blocksDone}/{mathSummary.blocksTotal}
+                    </div>
+                    <div className="text-[10px] font-bold text-[#B45309] mt-0.5">
+                      {mathSummary.sessionMode === "friday_3h"
+                        ? "3H FRI MATH"
+                        : "60M MATH + MA"}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white border-2 border-[#111111] overflow-hidden">
+                  <div className="h-1 bg-[#8B5CF6]" />
+                  <div className="p-2.5">
+                    <div className="text-lg font-extrabold text-[#111111]">
+                      {constSummary.blocksDone}/{constSummary.blocksTotal}
+                    </div>
+                    <div className="text-[10px] font-bold text-[#6D28D9] mt-0.5">
+                      {constSummary.sessionMode === "mvd_12m"
+                        ? "12M CONST"
+                        : `45M CONST (${constSummary.dueCardsCount})`}
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-white border-2 border-[#111111] overflow-hidden">
+                  <div className="h-1 bg-[#3B82F6]" />
+                  <div className="p-2.5">
+                    <div className="text-lg font-extrabold text-[#111111]">
+                      {mapSummary.blocksDone}/{mapSummary.blocksTotal}
+                    </div>
+                    <div className="text-[10px] font-bold text-[#1D4ED8] mt-0.5">
+                      15M MAPS ({mapSummary.dueCardsCount} DUE)
+                    </div>
+                  </div>
+                </div>
+
+                <div className="bg-[#ECFDF3] border-2 border-[#111111] overflow-hidden">
+                  <div className="h-1 bg-[#16A34A]" />
+                  <div className="p-2.5">
+                    <div className="text-lg font-extrabold text-[#15803D]">
+                      {synergyPlan.overallBottle.completedPct}%
+                    </div>
+                    <div className="text-[10px] font-bold text-[#15803D] mt-0.5">
+                      FULL BCS
+                    </div>
                   </div>
                 </div>
               </div>
 
-              <p className="text-xs text-[#52525B]">
+              <p className="text-xs text-[#52525B] leading-relaxed">
                 Uttoron:{" "}
                 <strong className="text-[#111111]">
                   {uttoronSummary.activeLectureCode}
@@ -453,10 +496,10 @@ export default async function DashboardPage() {
 
               <Link
                 href="/bcs#synergy-governor"
-                className={`block p-2.5 border text-xs font-mono ${
+                className={`block p-3 border-2 border-[#111111] text-xs font-mono transition-colors ${
                   synergyPlan.isGlobalMvdActive
-                    ? "bg-[#FEF9C3] border-[#111111]"
-                    : "bg-[#FBFBF8] border-[#111111] hover:bg-[#ECFDF3]"
+                    ? "bg-[#FEF9C3]"
+                    : "bg-[#FBFBF8] hover:bg-[#ECFDF3]"
                 }`}
               >
                 <div className="flex flex-wrap items-center justify-between gap-2 font-bold text-[#111111]">
@@ -473,62 +516,44 @@ export default async function DashboardPage() {
             </div>
           </div>
 
-          <div className="p-5 pt-0 flex flex-wrap gap-2">
+          <div className="p-5 pt-0 grid grid-cols-2 sm:grid-cols-4 gap-2">
+            {[
+              { href: "/bcs/uttoron", label: "Uttoron FSRS", color: "#10B981" },
+              { href: "/bcs/vocab", label: "45m Vocab", color: "#06B6D4" },
+              { href: "/bcs/newspaper", label: "90m News", color: "#EC4899" },
+              { href: "/bcs/speaking", label: "30m Viva", color: "#F97316" },
+              {
+                href: "/bcs/math",
+                label:
+                  mathSummary.sessionMode === "friday_3h"
+                    ? "3h Math"
+                    : "60m Math",
+                color: "#F59E0B",
+              },
+              { href: "/bcs/constitution", label: "45m Const", color: "#8B5CF6" },
+              { href: "/bcs/maps", label: "15m Maps", color: "#3B82F6" },
+            ].map((mod) => (
+              <Link
+                key={mod.href}
+                href={mod.href}
+                className="inline-flex items-center justify-between gap-1.5 px-3 py-2 text-xs font-bold bg-white text-[#111111] border-2 border-[#111111] shadow-[2px_2px_0px_#111111] hover:bg-[#FBFBF8] transition-colors"
+              >
+                <span className="inline-flex items-center gap-1.5 truncate">
+                  <span
+                    className="w-2 h-2 border border-[#111111] shrink-0"
+                    style={{ backgroundColor: mod.color }}
+                  />
+                  <span className="truncate">{mod.label}</span>
+                </span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" />
+              </Link>
+            ))}
             <Link
-              href="/bcs/uttoron"
-              className="btn-primary flex-1 py-2.5 text-xs"
+              href="/bcs"
+              className="btn-primary px-3 py-2 text-xs justify-between"
             >
-              <span>Uttoron FSRS</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-            <Link
-              href="/bcs/vocab"
-              className="btn-emerald-flat flex-1 py-2.5 text-xs"
-            >
-              <span>45m Vocab</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-            <Link
-              href="/bcs/newspaper"
-              className="btn-primary flex-1 py-2.5 text-xs"
-            >
-              <span>90m News</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-            <Link
-              href="/bcs/speaking"
-              className="btn-secondary flex-1 py-2.5 text-xs"
-            >
-              <span>30m Viva</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-            <Link
-              href="/bcs/math"
-              className="btn-secondary flex-1 py-2.5 text-xs border-2 border-[#16A34A]"
-            >
-              <span>
-                {mathSummary.sessionMode === "friday_3h"
-                  ? "3h Math"
-                  : "60m Math"}
-              </span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#16A34A]" />
-            </Link>
-            <Link
-              href="/bcs/constitution"
-              className="btn-secondary flex-1 py-2.5 text-xs border-2 border-[#111111]"
-            >
-              <span>45m Const</span>
-              <ArrowRight className="w-3.5 h-3.5" />
-            </Link>
-            <Link
-              href="/bcs/maps"
-              className="btn-secondary flex-1 py-2.5 text-xs border-2 border-[#2563EB]"
-            >
-              <span>15m Maps</span>
-              <ArrowRight className="w-3.5 h-3.5 text-[#1D4ED8]" />
-            </Link>
-            <Link href="/bcs" className="btn-outline-ink px-3.5 py-2.5 text-xs">
-              Hub
+              <span>BCS Hub</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" />
             </Link>
           </div>
         </div>

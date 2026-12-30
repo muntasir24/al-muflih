@@ -9,6 +9,7 @@ import {
   bcsMapUserProgress,
 } from "@/db/schema";
 import { getApiOwner } from "@/lib/auth/owner";
+import { invalidateMapsWarmCache } from "@/lib/bcs/warm-cache";
 
 const resetSchema = z.discriminatedUnion("scope", [
   z.object({
@@ -74,5 +75,6 @@ export async function POST(request: NextRequest) {
       .where(eq(bcsMapUserProgress.userId, owner.userId)),
   ]);
 
+  invalidateMapsWarmCache(owner.userId);
   return NextResponse.json({ reset: true, scope: "all" });
 }

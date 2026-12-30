@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
-import { requireOwner } from "@/lib/auth/owner";
+import { invalidateOwnerSettingsCache, requireOwner } from "@/lib/auth/owner";
 import { db } from "@/db";
 import {
   dailyActivityScores,
@@ -89,6 +89,7 @@ export async function updateUserSettingsAction(
       })
       .where(eq(userSettings.userId, owner.userId));
 
+    invalidateOwnerSettingsCache(owner.userId);
     revalidatePath("/settings");
     revalidatePath("/dashboard");
     revalidatePath("/ibadah");
@@ -138,6 +139,7 @@ export async function updateMuminunQuestionsAction(
       })
       .where(eq(userSettings.userId, owner.userId));
 
+    invalidateOwnerSettingsCache(owner.userId);
     revalidatePath("/settings");
     revalidatePath("/ibadah");
 
@@ -186,6 +188,7 @@ export async function updateScoringRulesAction(
       })
       .where(eq(userSettings.userId, owner.userId));
 
+    invalidateOwnerSettingsCache(owner.userId);
     revalidatePath("/settings");
     revalidatePath("/ibadah");
     revalidatePath("/dashboard");
@@ -226,6 +229,7 @@ export async function updateDailyItemsConfigAction(
       })
       .where(eq(userSettings.userId, owner.userId));
 
+    invalidateOwnerSettingsCache(owner.userId);
     revalidatePath("/settings");
     revalidatePath("/ibadah");
     revalidatePath("/dashboard");
@@ -401,6 +405,7 @@ export async function updateLockedAnswersAction(
 
     void PRAYER_KEYS;
 
+    invalidateOwnerSettingsCache(owner.userId);
     revalidatePath("/settings");
     revalidatePath("/ibadah");
     revalidatePath("/dashboard");

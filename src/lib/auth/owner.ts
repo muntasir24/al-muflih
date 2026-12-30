@@ -19,6 +19,17 @@ export type UserSettingsRow = typeof userSettings.$inferSelect;
 // Eliminates redundant SELECT queries in requireOwner() on every route navigation.
 const verifiedSettingsUsers = new Set<string>();
 
+// Warm 30s user_settings cache so back-to-back RSC navigations skip redundant queries.
+const SETTINGS_CACHE_TTL_MS = 30_000;
+const userSettingsCache = new Map<
+  string,
+  { row: UserSettingsRow; expiresAt: number }
+>();
+
+export function invalidateOwnerSettingsCache(userId: string) {
+  userSettingsCache.delete(userId);
+}
+
 function isOwnerAllowed(email: string): boolean {
   const ownerEmail = process.env.OWNER_EMAIL?.trim().toLowerCase();
   if (
@@ -113,6 +124,13 @@ export const getOwnerWithSettings = cache(
       redirect("/unauthorized");
     }
 
+    const cached = userSettingsCache.get(user.userId);
+    const nowMs = Date.now();
+    if (cached && cached.expiresAt > nowMs) {
+      verifiedSettingsUsers.add(user.userId);
+      return { owner: user, settings: cached.row };
+    }
+
     const existing = await db
       .select()
       .from(userSettings)
@@ -121,6 +139,10 @@ export const getOwnerWithSettings = cache(
 
     if (existing[0]) {
       verifiedSettingsUsers.add(user.userId);
+      userSettingsCache.set(user.userId, {
+        row: existing[0],
+        expiresAt: nowMs + SETTINGS_CACHE_TTL_MS,
+      });
       return { owner: user, settings: existing[0] };
     }
 
@@ -135,6 +157,10 @@ export const getOwnerWithSettings = cache(
 
     if (inserted[0]) {
       verifiedSettingsUsers.add(user.userId);
+      userSettingsCache.set(user.userId, {
+        row: inserted[0],
+        expiresAt: nowMs + SETTINGS_CACHE_TTL_MS,
+      });
       return { owner: user, settings: inserted[0] };
     }
 
@@ -146,6 +172,12 @@ export const getOwnerWithSettings = cache(
       .limit(1);
 
     verifiedSettingsUsers.add(user.userId);
+    if (retry[0]) {
+      userSettingsCache.set(user.userId, {
+        row: retry[0],
+        expiresAt: nowMs + SETTINGS_CACHE_TTL_MS,
+      });
+    }
     return { owner: user, settings: retry[0] };
   }
 );

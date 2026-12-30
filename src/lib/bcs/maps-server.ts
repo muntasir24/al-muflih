@@ -16,6 +16,7 @@ import {
   computeScheduledDailyTarget,
 } from "./maps-catalog";
 import { normalizeBaseMapCode, normalizeOverlayCode } from "./maps-parser";
+import { seededMapUsersDay } from "./warm-cache";
 import type {
   MapAttemptDTO,
   MapAttemptKind,
@@ -186,6 +187,29 @@ export async function ensureUserMapRecords(
   progressRow: typeof bcsMapUserProgress.$inferSelect;
   cardRows: Array<typeof bcsMapCards.$inferSelect>;
 }> {
+  if (seededMapUsersDay.get(userId) === todayLogical) {
+    const [progressRows, cardRows] = await Promise.all([
+      db
+        .select()
+        .from(bcsMapUserProgress)
+        .where(eq(bcsMapUserProgress.userId, userId))
+        .limit(1),
+      db
+        .select()
+        .from(bcsMapCards)
+        .where(eq(bcsMapCards.userId, userId))
+        .orderBy(asc(bcsMapCards.templateKind), asc(bcsMapCards.templateCode)),
+    ]);
+
+    if (progressRows[0] && cardRows.length > 0) {
+      return {
+        progressRow: progressRows[0],
+        cardRows,
+      };
+    }
+    seededMapUsersDay.delete(userId);
+  }
+
   await db
     .insert(bcsMapUserProgress)
     .values({ userId })
@@ -288,6 +312,7 @@ export async function ensureUserMapRecords(
         .from(bcsMapCards)
         .where(eq(bcsMapCards.userId, userId))
         .orderBy(asc(bcsMapCards.templateKind), asc(bcsMapCards.templateCode));
+      seededMapUsersDay.set(userId, todayLogical);
       return {
         progressRow: progressRows[0],
         cardRows: refreshedCards,
@@ -295,6 +320,7 @@ export async function ensureUserMapRecords(
     }
   }
 
+  seededMapUsersDay.set(userId, todayLogical);
   return {
     progressRow: progressRows[0],
     cardRows,

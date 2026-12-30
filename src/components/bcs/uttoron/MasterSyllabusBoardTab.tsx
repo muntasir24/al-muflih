@@ -345,7 +345,11 @@ export function MasterSyllabusBoardTab({
                       className="btn-outline-ink px-2.5 py-1 text-[11px] bg-white"
                       title="Log completed Foundation class for this lecture"
                     >
-                      <PlayCircle className="w-3 h-3 text-[#16A34A]" />
+                      {savingCode === l.code ? (
+                        <AlMuflihSpinner size="xs" />
+                      ) : (
+                        <PlayCircle className="w-3 h-3 text-[#16A34A]" />
+                      )}
                       <span>
                         +1 Foundation ({prog?.foundationVideosUsed ?? 0})
                       </span>

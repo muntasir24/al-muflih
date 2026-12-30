@@ -1,3 +1,4 @@
+import { cache } from "react";
 import { and, desc, eq, gte } from "drizzle-orm";
 import { db } from "@/db";
 import {
@@ -107,7 +108,7 @@ export function cardRowToFsrsCard(row: typeof bcsVocabCards.$inferSelect): Card 
   };
 }
 
-export async function ensureUserVocabPreset(
+export const ensureUserVocabPreset = cache(async function ensureUserVocabPreset(
   userId: string
 ): Promise<typeof bcsVocabPresets.$inferSelect> {
   const existing = await db
@@ -145,7 +146,7 @@ export async function ensureUserVocabPreset(
     .limit(1);
 
   return retry[0];
-}
+});
 
 function emptyDailyLog(logDate: string): DailyVocabLogDTO {
   const [y, m, d] = logDate.split("-").map(Number);
@@ -712,40 +713,236 @@ export async function loadBcsHubSummary(
   timezone = "Asia/Dhaka",
   rolloverHour = 4
 ) {
-  const data = await loadBcsVocabWorkspaceData(userId, timezone, rolloverHour);
-  const log = data.dailyLog;
-  const strandsTotal = log.neverMissZeroMode ? 1 : 3;
-  const strandsDone = log.neverMissZeroMode
-    ? data.queue.length === 0 &&
-      (log.reviewsCompleted > 0 || data.stats.totalCards > 0)
+  const now = new Date();
+  const todayLogical = getLogicalDateString(timezone, rolloverHour, now);
+  const todayStudyDay = getStudyDayNumber(now, timezone, rolloverHour);
+
+  const [preset, noteRows, cardRows, dailyRows] = await Promise.all([
+    ensureUserVocabPreset(userId),
+    db
+      .select({
+        id: bcsVocabNotes.id,
+        tier: bcsVocabNotes.tier,
+        createdLogDate: bcsVocabNotes.createdLogDate,
+      })
+      .from(bcsVocabNotes)
+      .where(eq(bcsVocabNotes.userId, userId)),
+    db
+      .select({
+        id: bcsVocabCards.id,
+        noteId: bcsVocabCards.noteId,
+        cardKind: bcsVocabCards.cardKind,
+        state: bcsVocabCards.state,
+        step: bcsVocabCards.step,
+        stability: bcsVocabCards.stability,
+        difficulty: bcsVocabCards.difficulty,
+        dueAt: bcsVocabCards.dueAt,
+        dueStudyDay: bcsVocabCards.dueStudyDay,
+        buriedUntilStudyDay: bcsVocabCards.buriedUntilStudyDay,
+        lastReviewAt: bcsVocabCards.lastReviewAt,
+        scheduledDays: bcsVocabCards.scheduledDays,
+        reps: bcsVocabCards.reps,
+        lapses: bcsVocabCards.lapses,
+        leeched: bcsVocabCards.leeched,
+        suspended: bcsVocabCards.suspended,
+        createdAt: bcsVocabCards.createdAt,
+      })
+      .from(bcsVocabCards)
+      .where(eq(bcsVocabCards.userId, userId)),
+    db
+      .select({
+        logDate: bcsVocabDailyLogs.logDate,
+        neverMissZeroMode: bcsVocabDailyLogs.neverMissZeroMode,
+        reviewsCompleted: bcsVocabDailyLogs.reviewsCompleted,
+        newCardsLearned: bcsVocabDailyLogs.newCardsLearned,
+        mfiDone: bcsVocabDailyLogs.mfiDone,
+        estimatedWordsRead: bcsVocabDailyLogs.estimatedWordsRead,
+        mfoSentences: bcsVocabDailyLogs.mfoSentences,
+        weekendWrittenDrillDone: bcsVocabDailyLogs.weekendWrittenDrillDone,
+      })
+      .from(bcsVocabDailyLogs)
+      .where(eq(bcsVocabDailyLogs.userId, userId)),
+  ]);
+
+  const campaign = computeCampaignPhase(preset.campaignStartDate, todayLogical);
+  const todayRow = dailyRows.find((r) => r.logDate === todayLogical);
+  const dailyLog = todayRow
+    ? {
+        neverMissZeroMode: todayRow.neverMissZeroMode,
+        reviewsCompleted: todayRow.reviewsCompleted,
+        newCardsLearned: todayRow.newCardsLearned,
+        mfiDone: todayRow.mfiDone,
+        mfoSentences: todayRow.mfoSentences ?? [],
+        weekendWrittenDrillDone: todayRow.weekendWrittenDrillDone,
+      }
+    : {
+        neverMissZeroMode: false,
+        reviewsCompleted: 0,
+        newCardsLearned: 0,
+        mfiDone: false,
+        mfoSentences: [],
+        weekendWrittenDrillDone: false,
+      };
+
+  const scheduler = toScheduler(preset, timezone, rolloverHour);
+  const activeCards = cardRows.filter((c) => !c.suspended);
+  const noteIdSet = new Set(noteRows.map((n) => n.id));
+
+  let matureCardsCount = 0;
+  let recallSum = 0;
+  let recallCount = 0;
+
+  let learningDueNowCount = 0;
+  let learningAheadCount = 0;
+  let reviewDueCount = 0;
+  const newCardsPool: typeof activeCards = [];
+
+  for (const row of activeCards) {
+    const fsrsCard: Card = {
+      id: row.id,
+      state: row.state as CardStateValue,
+      step: row.step,
+      stability: row.stability,
+      difficulty: row.difficulty,
+      dueAt: row.dueAt,
+      dueStudyDay: row.dueStudyDay,
+      lastReviewAt: row.lastReviewAt,
+      scheduledDays: row.scheduledDays,
+      reps: row.reps,
+      lapses: row.lapses,
+      leeched: row.leeched,
+    };
+
+    if ((row.stability ?? 0) >= 21) matureCardsCount += 1;
+    if (row.state !== CardState.New && row.stability !== null) {
+      recallSum += scheduler.getCardRetrievability(fsrsCard, now);
+      recallCount += 1;
+    }
+
+    if (!noteIdSet.has(row.noteId)) continue;
+
+    const notBuried =
+      row.buriedUntilStudyDay === null ||
+      row.buriedUntilStudyDay <= todayStudyDay;
+
+    if (
+      row.state === CardState.Learning ||
+      row.state === CardState.Relearning
+    ) {
+      if (row.dueAt.getTime() <= now.getTime()) {
+        learningDueNowCount += 1;
+      } else if (
+        row.dueAt.getTime() <=
+        now.getTime() + LEARN_AHEAD_SECS * 1000
+      ) {
+        learningAheadCount += 1;
+      }
+      continue;
+    }
+
+    if (row.state === CardState.Review) {
+      if (
+        notBuried &&
+        ((row.dueStudyDay !== null && row.dueStudyDay <= todayStudyDay) ||
+          (row.dueStudyDay === null && row.dueAt.getTime() <= now.getTime()))
+      ) {
+        reviewDueCount += 1;
+      }
+      continue;
+    }
+
+    if (row.state === CardState.New && notBuried) {
+      newCardsPool.push(row);
+    }
+  }
+
+  const effectiveReviewsCount = preset.backlogRecoveryMode
+    ? Math.min(
+        reviewDueCount,
+        Math.max(0, BACKLOG_RECOVERY_REVIEW_CAP - dailyLog.reviewsCompleted)
+      )
+    : reviewDueCount;
+
+  const phaseNewCap =
+    preset.backlogRecoveryMode ||
+    dailyLog.neverMissZeroMode ||
+    noteRows.length >= 2100 ||
+    activeCards.length >= 3060
+      ? 0
+      : campaign.phase.dailyNewCards;
+  const remainingNewAllowance = Math.max(
+    0,
+    phaseNewCap - dailyLog.newCardsLearned
+  );
+
+  let pickedNewCount = 0;
+  if (remainingNewAllowance > 0 && newCardsPool.length > 0) {
+    newCardsPool.sort(
+      (a, b) =>
+        a.createdAt.getTime() - b.createdAt.getTime() ||
+        a.cardKind.localeCompare(b.cardKind)
+    );
+    const seenNewNotes = new Set<string>();
+    for (const item of newCardsPool) {
+      if (pickedNewCount >= remainingNewAllowance) break;
+      if (seenNewNotes.has(item.noteId)) continue;
+      seenNewNotes.add(item.noteId);
+      pickedNewCount += 1;
+    }
+  }
+
+  const baseQueueCount =
+    learningDueNowCount + effectiveReviewsCount + pickedNewCount;
+  const dueCardsCount =
+    baseQueueCount === 0 && learningAheadCount > 0
+      ? learningAheadCount
+      : baseQueueCount;
+
+  let totalWordsRead = 0;
+  let totalSentencesWritten = 0;
+  for (const d of dailyRows) {
+    totalWordsRead += d.estimatedWordsRead;
+    totalSentencesWritten += (d.mfoSentences ?? []).filter(
+      (s) => s.draftSentence?.trim().length > 0
+    ).length;
+  }
+
+  const todayAddedWords = noteRows.filter(
+    (n) => n.createdLogDate === todayLogical
+  ).length;
+
+  const strandsTotal = dailyLog.neverMissZeroMode ? 1 : 3;
+  const strandsDone = dailyLog.neverMissZeroMode
+    ? dueCardsCount === 0 &&
+      (dailyLog.reviewsCompleted > 0 || activeCards.length > 0)
       ? 1
       : 0
-    : (data.queue.length === 0 &&
-      (log.reviewsCompleted > 0 || data.stats.totalCards > 0)
+    : (dueCardsCount === 0 &&
+      (dailyLog.reviewsCompleted > 0 || activeCards.length > 0)
         ? 1
         : 0) +
-      (log.mfiDone ? 1 : 0) +
-      (log.mfoSentences.filter((s) => s.draftSentence.trim().length > 0).length >=
-        1 || log.weekendWrittenDrillDone
+      (dailyLog.mfiDone ? 1 : 0) +
+      (dailyLog.mfoSentences.filter((s) => s.draftSentence.trim().length > 0)
+        .length >= 1 || dailyLog.weekendWrittenDrillDone
         ? 1
         : 0);
 
   return {
-    todayLogical: data.todayLogical,
-    campaign: data.campaign,
-    neverMissZeroMode: log.neverMissZeroMode,
-    dueCardsCount: data.queue.length,
-    totalNotes: data.stats.totalNotes,
-    todayAddedWords:
-      data.stats.todayAddedActive + data.stats.todayAddedReceptive,
-    dailyWordTarget: data.campaign.phase.dailyNewWords,
+    todayLogical,
+    campaign,
+    neverMissZeroMode: dailyLog.neverMissZeroMode,
+    dueCardsCount,
+    totalNotes: noteRows.length,
+    todayAddedWords,
+    dailyWordTarget: campaign.phase.dailyNewWords,
     strandsDone,
     strandsTotal,
-    matureCardsCount: data.stats.matureCardsCount,
-    reviewsCompletedToday: log.reviewsCompleted,
-    totalWordsRead: data.stats.totalWordsRead,
-    totalSentencesWritten: data.stats.totalSentencesWritten,
-    averagePredictedRecall: data.stats.averagePredictedRecall,
+    matureCardsCount,
+    reviewsCompletedToday: dailyLog.reviewsCompleted,
+    totalWordsRead,
+    totalSentencesWritten,
+    averagePredictedRecall:
+      recallCount > 0 ? Math.round((recallSum / recallCount) * 1000) / 10 : 0,
   };
 }
 

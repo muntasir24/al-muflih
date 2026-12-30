@@ -15,6 +15,7 @@ import {
 import { getApiOwner } from "@/lib/auth/owner";
 import { getLogicalDateString } from "@/lib/utils";
 import { ensureUserPart1RoutineSeeded } from "@/lib/bcs/uttoron-server";
+import { invalidateUttoronWarmCache } from "@/lib/bcs/warm-cache";
 
 const resetSchema = z.object({
   scope: z.enum(["today", "all"]),
@@ -92,6 +93,7 @@ export async function POST(request: NextRequest) {
       .where(eq(bcsUttoronDailyLogs.userId, owner.userId)),
   ]);
 
+  invalidateUttoronWarmCache(owner.userId);
   await ensureUserPart1RoutineSeeded(owner.userId);
   return NextResponse.json({ reset: "all" });
 }

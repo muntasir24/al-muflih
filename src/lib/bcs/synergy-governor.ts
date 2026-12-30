@@ -33,7 +33,11 @@ export function computeNeedsLeechRepair({
   return (nextLapses - leechThreshold) % step === 0;
 }
 
-export type RoutineClockPreset = "early_bird" | "flexible_day" | "ramadan";
+export type RoutineClockPreset =
+  | "fajr_5am"
+  | "early_bird"
+  | "flexible_day"
+  | "ramadan";
 
 export interface ModuleProgressSnapshot {
   uttoron: {
@@ -185,6 +189,33 @@ export interface DailySynergyInput {
   moduleProgress?: ModuleProgressSnapshot;
 }
 
+export interface MonthJourneyGoalItem {
+  id: string;
+  labelEn: string;
+  labelBn: string;
+  colorHex: string;
+  currentValue: number;
+  targetValue: number;
+  unitLabel: string;
+  achieved: boolean;
+}
+
+export interface MonthJourneyMilestone {
+  monthNumber: number;
+  calendarLabel: string;
+  status: "completed" | "current" | "upcoming";
+  isCurrentMonth: boolean;
+  pinColorHex: string;
+  stageTitleEn: string;
+  stageTitleBn: string;
+  focusEn: string;
+  focusBn: string;
+  goals: MonthJourneyGoalItem[];
+  achievedCount: number;
+  totalGoalsCount: number;
+  completionPct: number;
+}
+
 export interface DailySynergyPlan {
   todayLogical: string;
   isFriday: boolean;
@@ -208,6 +239,7 @@ export interface DailySynergyPlan {
   scheduleSlots: SmartRoutineSlot[];
   countdown: CampaignCountdown;
   overallBottle: OverallSyllabusBottle;
+  journeyMilestones: MonthJourneyMilestone[];
 }
 
 const DEFAULT_MODULE_PROGRESS: ModuleProgressSnapshot = {
@@ -336,7 +368,7 @@ export function computeOverallSyllabusBottle(
   );
   const speakingRatio = clamp01(
     0.65 * (progress.speaking.starStories / 15) +
-      0.35 * (progress.speaking.comfortRung / 5)
+      0.35 * (Math.max(0, progress.speaking.comfortRung - 1) / 4)
   );
 
   const specs: Array<{
@@ -741,6 +773,7 @@ export function computeDailySynergyPlan(
         id: "mvd_uttoron",
         stepNumber: 1,
         timeWindows: {
+          fajr_5am: "05:00 AM (20m)",
           early_bird: "Anytime (20m)",
           flexible_day: "Anytime (20m)",
           ramadan: "Morning (20m)",
@@ -761,6 +794,7 @@ export function computeDailySynergyPlan(
         id: "mvd_vocab_const",
         stepNumber: 2,
         timeWindows: {
+          fajr_5am: "05:25 AM (22m)",
           early_bird: "Next (22m)",
           flexible_day: "Next (22m)",
           ramadan: "Morning (22m)",
@@ -783,6 +817,7 @@ export function computeDailySynergyPlan(
         id: "mvd_math",
         stepNumber: 3,
         timeWindows: {
+          fajr_5am: "Midday (15m)",
           early_bird: "Midday (15m)",
           flexible_day: "Midday (15m)",
           ramadan: "Afternoon (15m)",
@@ -804,6 +839,7 @@ export function computeDailySynergyPlan(
         id: "mvd_maps",
         stepNumber: 4,
         timeWindows: {
+          fajr_5am: "Afternoon (5m)",
           early_bird: "Afternoon (5m)",
           flexible_day: "Afternoon (5m)",
           ramadan: "Evening (5m)",
@@ -823,6 +859,7 @@ export function computeDailySynergyPlan(
         id: "mvd_speaking_news",
         stepNumber: 5,
         timeWindows: {
+          fajr_5am: "Night (5m)",
           early_bird: "Night (5m)",
           flexible_day: "Night (5m)",
           ramadan: "After Iftar (5m)",
@@ -847,6 +884,7 @@ export function computeDailySynergyPlan(
         id: "fri_morning_srs",
         stepNumber: 1,
         timeWindows: {
+          fajr_5am: "05:00–05:45 AM",
           early_bird: "06:30–07:15 AM",
           flexible_day: "08:00–08:45 AM",
           ramadan: "06:00–06:45 AM",
@@ -869,6 +907,7 @@ export function computeDailySynergyPlan(
         id: "fri_math_mock",
         stepNumber: 2,
         timeWindows: {
+          fajr_5am: "06:00–09:00 AM",
           early_bird: "07:30–10:30 AM",
           flexible_day: "09:00–12:00 PM",
           ramadan: "07:00–10:00 AM",
@@ -896,6 +935,7 @@ export function computeDailySynergyPlan(
         id: "fri_writing_sim",
         stepNumber: 3,
         timeWindows: {
+          fajr_5am: "09:30–10:30 AM",
           early_bird: "11:00–12:00 PM",
           flexible_day: "02:30–03:30 PM",
           ramadan: "10:15–11:15 AM",
@@ -918,6 +958,7 @@ export function computeDailySynergyPlan(
         id: "fri_const_matrix",
         stepNumber: 4,
         timeWindows: {
+          fajr_5am: "03:30–04:15 PM",
           early_bird: "04:00–04:45 PM",
           flexible_day: "04:30–05:15 PM",
           ramadan: "04:00–04:45 PM",
@@ -939,6 +980,7 @@ export function computeDailySynergyPlan(
         id: "fri_viva_maps",
         stepNumber: 5,
         timeWindows: {
+          fajr_5am: "04:20–05:00 PM",
           early_bird: "04:50–05:30 PM",
           flexible_day: "05:20–06:00 PM",
           ramadan: "08:30–09:10 PM",
@@ -959,6 +1001,7 @@ export function computeDailySynergyPlan(
         id: "fri_uttoron_autopsy",
         stepNumber: 6,
         timeWindows: {
+          fajr_5am: "07:30–09:00 PM",
           early_bird: "07:30–09:00 PM",
           flexible_day: "07:30–09:00 PM",
           ramadan: "09:15–10:45 PM",
@@ -988,6 +1031,7 @@ export function computeDailySynergyPlan(
         id: "slot_morning_srs",
         stepNumber: 1,
         timeWindows: {
+          fajr_5am: "05:00–05:55 AM",
           early_bird: "06:00–06:55 AM",
           flexible_day: "08:00–08:55 AM",
           ramadan: "05:50–06:45 AM",
@@ -1012,6 +1056,7 @@ export function computeDailySynergyPlan(
         id: "slot_math",
         stepNumber: 2,
         timeWindows: {
+          fajr_5am: isMathUttoron ? "06:05–06:35 AM" : "06:05–07:05 AM",
           early_bird: isMathUttoron ? "07:05–07:35 AM" : "07:05–08:05 AM",
           flexible_day: isMathUttoron ? "09:05–09:35 AM" : "09:05–10:05 AM",
           ramadan: isMathUttoron ? "06:55–07:25 AM" : "06:55–07:55 AM",
@@ -1039,6 +1084,7 @@ export function computeDailySynergyPlan(
         id: "slot_vocab_sentences",
         stepNumber: 3,
         timeWindows: {
+          fajr_5am: "07:30–08:00 AM",
           early_bird: "08:30–09:00 AM",
           flexible_day: "10:15–10:45 AM",
           ramadan: "08:05–08:35 AM",
@@ -1066,6 +1112,7 @@ export function computeDailySynergyPlan(
         id: "slot_newspaper",
         stepNumber: 4,
         timeWindows: {
+          fajr_5am: isEngUttoron ? "08:15–09:00 AM" : "08:15–09:15 AM",
           early_bird: "09:15–10:15 AM",
           flexible_day: "02:00–03:00 PM",
           ramadan: "08:30–09:30 PM",
@@ -1093,6 +1140,7 @@ export function computeDailySynergyPlan(
         id: "slot_speaking",
         stepNumber: 5,
         timeWindows: {
+          fajr_5am: "09:20–09:45 AM",
           early_bird: "10:20–10:45 AM",
           flexible_day: "03:05–03:30 PM",
           ramadan: "09:35–10:00 PM",
@@ -1120,6 +1168,7 @@ export function computeDailySynergyPlan(
         id: "slot_constitution",
         stepNumber: 6,
         timeWindows: {
+          fajr_5am: isBdaUttoron ? "03:45–04:05 PM" : "03:45–04:30 PM",
           early_bird: "04:15–05:00 PM",
           flexible_day: "04:45–05:30 PM",
           ramadan: "10:15–11:00 AM",
@@ -1145,6 +1194,7 @@ export function computeDailySynergyPlan(
         id: "slot_maps",
         stepNumber: 7,
         timeWindows: {
+          fajr_5am: "04:35–04:50 PM",
           early_bird: "05:05–05:20 PM",
           flexible_day: "05:35–05:50 PM",
           ramadan: "11:05–11:20 AM",
@@ -1172,6 +1222,7 @@ export function computeDailySynergyPlan(
         id: "slot_uttoron_class",
         stepNumber: 8,
         timeWindows: {
+          fajr_5am: "07:00–09:30 PM",
           early_bird: "07:00–09:30 PM",
           flexible_day: "07:00–09:30 PM",
           ramadan: "02:30–05:00 PM",
@@ -1198,6 +1249,7 @@ export function computeDailySynergyPlan(
     input.campaignMonthsTarget ?? 10
   );
   const overallBottle = computeOverallSyllabusBottle(progress);
+  const journeyMilestones = buildMonthlyJourneyMap(countdown, progress);
 
   return {
     todayLogical: input.todayLogical,
@@ -1217,5 +1269,246 @@ export function computeDailySynergyPlan(
     scheduleSlots,
     countdown,
     overallBottle,
+    journeyMilestones,
   };
+}
+
+const JOURNEY_PIN_COLORS = [
+  "#10B981",
+  "#14B8A6",
+  "#06B6D4",
+  "#0EA5E9",
+  "#3B82F6",
+  "#6366F1",
+  "#8B5CF6",
+  "#A855F7",
+  "#D946EF",
+  "#EC4899",
+  "#F97316",
+  "#EAB308",
+] as const;
+
+const JOURNEY_MONTH_ABBR = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+] as const;
+
+function formatCalendarMonthOffset(startIso: string, offsetMonths: number): string {
+  const parts = startIso.split("-").map(Number);
+  const baseYear = parts[0] || 2027;
+  const baseMonthIdx = (parts[1] || 1) - 1;
+  const totalIdx = baseMonthIdx + offsetMonths;
+  const year = baseYear + Math.floor(totalIdx / 12);
+  const monthIdx = ((totalIdx % 12) + 12) % 12;
+  return `${JOURNEY_MONTH_ABBR[monthIdx]} '${String(year).slice(-2)}`;
+}
+
+function getJourneyStageCopy(
+  monthNum: number,
+  totalMonths: number
+): {
+  titleEn: string;
+  titleBn: string;
+  focusEn: string;
+  focusBn: string;
+} {
+  if (monthNum === 1) {
+    return {
+      titleEn: "Base Launch & Habits",
+      titleBn: "ভিত্তি শুরু ও রুটিন গড়া",
+      focusEn:
+        "Lock in morning flashcards, start Part-01 classes + Foundation clarity, and build zero-calculator Math comfort.",
+      focusBn:
+        "সকালের রিভিশন রুটিন সেট করুন, Part-01 ও প্রয়োজনীয় ফাউন্ডেশন শুরু করুন এবং ক্যালকুলেটর ছাড়া গণিতের ভয় কাটান।",
+    };
+  }
+  if (monthNum === totalMonths) {
+    return {
+      titleEn: "53rd BCS Final Peak",
+      titleBn: "৫৩তম বিসিএস চূড়ান্ত প্রস্তুতি",
+      focusEn:
+        "Zero overwhelm finish: calm full mocks, repair remaining mistakes, trust your ~94% FSRS memory & sub-30s maps!",
+      focusBn:
+        "শেষ মাসের শান্ত ফিনিশ: ফুল মক টেস্ট, ভুল ঝালাই, ৯৪%+ মেমোরি ও ৩০ সেকেন্ডের ম্যাপ দিয়ে পরীক্ষার হলে যান!",
+    };
+  }
+  if (monthNum === totalMonths - 1) {
+    return {
+      titleEn: "Taper & Mock Polish",
+      titleBn: "নতুন চাপ কমিয়ে মক ঝালাই",
+      focusEn:
+        "Slow down new cards, turn every Red topic Green, practice negative-marking discipline, and polish Written outlines.",
+      focusBn:
+        "নতুন কার্ড কমিয়ে লাল টপিক সবুজ করুন, নেগেটিভ মার্কিং কমান এবং লিখিত উত্তর ফরম্যাট ঝালাই করুন।",
+    };
+  }
+
+  const ratio = monthNum / totalMonths;
+  if (ratio <= 0.35) {
+    return {
+      titleEn: "Foundation Momentum",
+      titleBn: "শক্ত বেসিক ও গতি তৈরি",
+      focusEn:
+        "Build steady streaks across all 7 pillars — finish core NCTB Math weeks, early Constitution parts & first 3 rapid maps.",
+      focusBn:
+        "প্রতিদিনের স্ট্রিক ধরে রাখুন — NCTB গণিত, সংবিধানের প্রথম ভাগ ও প্রথম ৩টি ম্যাপ পাকাপোক্ত করুন।",
+    };
+  }
+  if (ratio <= 0.65) {
+    return {
+      titleEn: "Full Syllabus Climb",
+      titleBn: "সিলেবাসের মূল অর্ধেক জয়",
+      focusEn:
+        "Cross the halfway mark! Keep Confusion Khata sharp, push AWL/PYQ vocabulary, and write faster Bangladesh essays.",
+      focusBn:
+        "অর্ধেক পথ পেরিয়ে যান! কনফিউশন খাতা, AWL/PYQ ভোকাবুলারি এবং দ্রুত বাংলা-ইংরেজি লেখায় গতি বাড়ান।",
+    };
+  }
+  return {
+    titleEn: "Power Consolidation",
+    titleBn: "গভীর রিভিশন ও স্পিড আপগ্রেড",
+    focusEn:
+      "Lock all 155 Uttoron classes & 150 Constitution units, push all 7 maps under 30s, and sharpen Viva voice fluency.",
+    focusBn:
+      "১৫৫ ক্লাস ও ১৫০ সংবিধান ইউনিট সমাপ্তির পথে নিন, সব ৭টি ম্যাপ ৩০ সেকেন্ডের নিচে আনুন ও ভাইভা আত্মবিশ্বাস বাড়ান।",
+  };
+}
+
+/**
+ * Generates a colorful 10–12 month pinpoint roadmap with concrete cumulative
+ * milestones across all BCS modules so the candidate sees clear monthly goals.
+ */
+export function buildMonthlyJourneyMap(
+  countdown: CampaignCountdown,
+  progress: ModuleProgressSnapshot
+): MonthJourneyMilestone[] {
+  const totalMonths = Math.max(10, Math.min(12, countdown.campaignMonthsTarget));
+  const activeMonth = Math.max(1, Math.min(totalMonths, countdown.currentMonth));
+  const vocabMonths = Math.max(1, totalMonths - 1);
+  const uttoronTotal = Math.max(1, progress.uttoron.lecturesTotal || 155);
+
+  const milestones: MonthJourneyMilestone[] = [];
+
+  for (let m = 1; m <= totalMonths; m++) {
+    const stage = getJourneyStageCopy(m, totalMonths);
+    const pinColorHex = JOURNEY_PIN_COLORS[(m - 1) % JOURNEY_PIN_COLORS.length];
+
+    const targetUttoron = Math.min(
+      uttoronTotal,
+      Math.max(1, Math.round((m / totalMonths) * uttoronTotal))
+    );
+    const targetMath = Math.min(43, Math.max(1, Math.round((m / totalMonths) * 43)));
+    const targetConst = Math.min(150, Math.max(1, Math.round((m / totalMonths) * 150)));
+    const targetVocab = Math.min(
+      2100,
+      Math.max(50, Math.round((Math.min(m, vocabMonths) / vocabMonths) * 2100))
+    );
+    const targetNews = Math.min(257, Math.max(1, Math.round((m / totalMonths) * 257)));
+    const targetMaps = Math.min(7, Math.max(1, Math.ceil((m / totalMonths) * 7)));
+
+    const rawGoals: Array<Omit<MonthJourneyGoalItem, "achieved">> = [
+      {
+        id: "uttoron",
+        labelEn: "Uttoron Classes",
+        labelBn: "উত্তরণ ক্লাস",
+        colorHex: "#10B981",
+        currentValue: progress.uttoron.lecturesCompleted,
+        targetValue: targetUttoron,
+        unitLabel: "cls",
+      },
+      {
+        id: "math",
+        labelEn: "Math & MA Ladder",
+        labelBn: "গণিত ও মানসিক দক্ষতা",
+        colorHex: "#F59E0B",
+        currentValue: progress.math.weeksCompleted,
+        targetValue: targetMath,
+        unitLabel: "wks",
+      },
+      {
+        id: "constitution",
+        labelEn: "Constitution Units",
+        labelBn: "সংবিধান ইউনিট",
+        colorHex: "#8B5CF6",
+        currentValue: progress.constitution.unitsDecoded,
+        targetValue: targetConst,
+        unitLabel: "units",
+      },
+      {
+        id: "vocab",
+        labelEn: "Vocab Khata Words",
+        labelBn: "ভোকাবুলারি খাতা",
+        colorHex: "#06B6D4",
+        currentValue: progress.vocab.totalNotes,
+        targetValue: targetVocab,
+        unitLabel: "words",
+      },
+      {
+        id: "newspaper",
+        labelEn: "Editorials & Writing",
+        labelBn: "পত্রিকা এডিটোরিয়াল",
+        colorHex: "#EC4899",
+        currentValue: progress.newspaper.editorialsRead,
+        targetValue: targetNews,
+        unitLabel: "ed.",
+      },
+      {
+        id: "maps",
+        labelEn: "Sub-30s Rapid Maps",
+        labelBn: "৩০সে. র‍্যাপিড ম্যাপ",
+        colorHex: "#3B82F6",
+        currentValue: progress.maps.sub30Maps,
+        targetValue: targetMaps,
+        unitLabel: "maps",
+      },
+    ];
+
+    const goals: MonthJourneyGoalItem[] = rawGoals.map((g) => ({
+      ...g,
+      achieved: g.currentValue >= g.targetValue,
+    }));
+
+    const achievedCount = goals.filter((g) => g.achieved).length;
+    const avgRatio =
+      goals.reduce(
+        (sum, g) => sum + clamp01(g.currentValue / Math.max(1, g.targetValue)),
+        0
+      ) / goals.length;
+    const completionPct = Math.min(100, Math.round(avgRatio * 100));
+    const isCurrentMonth = m === activeMonth;
+    const status: MonthJourneyMilestone["status"] =
+      achievedCount === goals.length
+        ? "completed"
+        : isCurrentMonth
+        ? "current"
+        : "upcoming";
+
+    milestones.push({
+      monthNumber: m,
+      calendarLabel: formatCalendarMonthOffset(countdown.campaignStartDate, m - 1),
+      status,
+      isCurrentMonth,
+      pinColorHex,
+      stageTitleEn: stage.titleEn,
+      stageTitleBn: stage.titleBn,
+      focusEn: stage.focusEn,
+      focusBn: stage.focusBn,
+      goals,
+      achievedCount,
+      totalGoalsCount: goals.length,
+      completionPct,
+    });
+  }
+
+  return milestones;
 }

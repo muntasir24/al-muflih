@@ -7,7 +7,7 @@ import {
   dailyIbadahLogs,
   userSettings,
 } from "@/db/schema";
-import { getApiOwner } from "@/lib/auth/owner";
+import { getApiOwner, invalidateOwnerSettingsCache } from "@/lib/auth/owner";
 import {
   computeIbadahScore,
   computeMuminunStats,
@@ -283,6 +283,9 @@ export async function PATCH(request: NextRequest) {
   ]);
 
   const savedDto = rowToDto(upsertedRows[0]);
+  if (updatedLastSadaqahDate !== undefined) {
+    invalidateOwnerSettingsCache(owner.userId);
+  }
   const lastSadaqahDate = settingsRows[0]?.lastSadaqahDate ?? null;
   const sadaqahActive = getSadaqahWindowInfo(
     lastSadaqahDate,

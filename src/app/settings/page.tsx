@@ -99,6 +99,10 @@ export default async function SettingsPage() {
           <a href="#muminun-questions" className="underline hover:text-[#16A34A]">
             Questions
           </a>
+          <span>·</span>
+          <a href="#global-reset" className="underline text-[#DC2626] hover:text-[#B91C1C]">
+            Global Reset
+          </a>
         </div>
       </div>
 

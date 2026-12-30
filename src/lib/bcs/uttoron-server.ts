@@ -1,4 +1,6 @@
+import { cache } from "react";
 import { and, asc, desc, eq } from "drizzle-orm";
+import { seededUttoronRoutineUsers } from "./warm-cache";
 import { db } from "@/db";
 import {
   bcsUttoronCards,
@@ -106,7 +108,7 @@ function buildPreviews(
   };
 }
 
-export async function ensureUserUttoronPreset(
+async function ensureUserUttoronPresetUncached(
   userId: string
 ): Promise<typeof bcsUttoronPresets.$inferSelect> {
   const existing = await db
@@ -153,9 +155,12 @@ export async function ensureUserUttoronPreset(
   return retry[0];
 }
 
+export const ensureUserUttoronPreset = cache(ensureUserUttoronPresetUncached);
+
 export async function ensureUserPart1RoutineSeeded(
   userId: string
 ): Promise<void> {
+  if (seededUttoronRoutineUsers.has(userId)) return;
   const existing = await db
     .select({ seedKey: bcsUttoronRoutineEvents.seedKey })
     .from(bcsUttoronRoutineEvents)
@@ -165,7 +170,10 @@ export async function ensureUserPart1RoutineSeeded(
   const missing = UTTORON_PART1_ROUTINE_SEED.filter(
     (item) => !existingKeys.has(item.seedKey)
   );
-  if (missing.length === 0) return;
+  if (missing.length === 0) {
+    seededUttoronRoutineUsers.add(userId);
+    return;
+  }
 
   await db
     .insert(bcsUttoronRoutineEvents)
@@ -194,6 +202,7 @@ export async function ensureUserPart1RoutineSeeded(
     .onConflictDoNothing({
       target: [bcsUttoronRoutineEvents.userId, bcsUttoronRoutineEvents.seedKey],
     });
+  seededUttoronRoutineUsers.add(userId);
 }
 
 export async function buildUttoronLoadBalancerMaps(
@@ -953,7 +962,7 @@ export async function loadBcsUttoronWorkspaceData(
   };
 }
 
-export async function loadBcsUttoronHubSummary(
+export async function loadBcsUttoronHubSummaryLegacy(
   userId: string,
   timezone = "Asia/Dhaka",
   rolloverHour = 4
@@ -1051,4 +1060,311 @@ export async function checkUttoronInsertionQuotas(params: {
   }
 
   return { ok: true };
+}
+
+
+/**
+ * Lean hub summary: column-only queries (no card text, revlogs, exam logs, or routine payloads).
+ * Returns the exact same `UttoronHubSummaryDTO` as the full workspace-derived summary.
+ */
+export async function loadBcsUttoronHubSummary(
+  userId: string,
+  timezone = "Asia/Dhaka",
+  rolloverHour = 4
+): Promise<UttoronHubSummaryDTO> {
+  const now = new Date();
+  const todayLogical = getLogicalDateString(timezone, rolloverHour, now);
+  const todayStudyDay = getStudyDayNumber(now, timezone, rolloverHour);
+
+  const preset = await ensureUserUttoronPreset(userId);
+  await ensureUserPart1RoutineSeeded(userId);
+
+  const [cardRows, stagingRows, lectureRows, routineRows, todayRows, settingsRows] =
+    await Promise.all([
+      db
+        .select({
+          id: bcsUttoronCards.id,
+          presetTier: bcsUttoronCards.presetTier,
+          state: bcsUttoronCards.state,
+          step: bcsUttoronCards.step,
+          stability: bcsUttoronCards.stability,
+          difficulty: bcsUttoronCards.difficulty,
+          dueAt: bcsUttoronCards.dueAt,
+          dueStudyDay: bcsUttoronCards.dueStudyDay,
+          buriedUntilStudyDay: bcsUttoronCards.buriedUntilStudyDay,
+          lastReviewAt: bcsUttoronCards.lastReviewAt,
+          scheduledDays: bcsUttoronCards.scheduledDays,
+          reps: bcsUttoronCards.reps,
+          lapses: bcsUttoronCards.lapses,
+          leeched: bcsUttoronCards.leeched,
+          suspended: bcsUttoronCards.suspended,
+        })
+        .from(bcsUttoronCards)
+        .where(eq(bcsUttoronCards.userId, userId)),
+      db
+        .select({ id: bcsUttoronStagingCards.id })
+        .from(bcsUttoronStagingCards)
+        .where(
+          and(
+            eq(bcsUttoronStagingCards.userId, userId),
+            eq(bcsUttoronStagingCards.status, "pending")
+          )
+        ),
+      db
+        .select({
+          lectureCode: bcsUttoronLectureProgress.lectureCode,
+          step1VideoWatched: bcsUttoronLectureProgress.step1VideoWatched,
+          step2ResearchDone: bcsUttoronLectureProgress.step2ResearchDone,
+          step3BookPracticeDone:
+            bcsUttoronLectureProgress.step3BookPracticeDone,
+          step4NotesAndHwDone: bcsUttoronLectureProgress.step4NotesAndHwDone,
+          step5UttoronExamDone: bcsUttoronLectureProgress.step5UttoronExamDone,
+          step6ConfusionKhataDone:
+            bcsUttoronLectureProgress.step6ConfusionKhataDone,
+          step7FsrsApproved: bcsUttoronLectureProgress.step7FsrsApproved,
+          completedLogDate: bcsUttoronLectureProgress.completedLogDate,
+          foundationVideosUsed: bcsUttoronLectureProgress.foundationVideosUsed,
+        })
+        .from(bcsUttoronLectureProgress)
+        .where(eq(bcsUttoronLectureProgress.userId, userId)),
+      db
+        .select({
+          eventType: bcsUttoronRoutineEvents.eventType,
+          lectureCode: bcsUttoronRoutineEvents.lectureCode,
+          isCompleted: bcsUttoronRoutineEvents.isCompleted,
+        })
+        .from(bcsUttoronRoutineEvents)
+        .where(eq(bcsUttoronRoutineEvents.userId, userId))
+        .orderBy(asc(bcsUttoronRoutineEvents.eventDate)),
+      db
+        .select({
+          dayMode: bcsUttoronDailyLogs.dayMode,
+          activeLectureCode: bcsUttoronDailyLogs.activeLectureCode,
+          reviewsCompleted: bcsUttoronDailyLogs.reviewsCompleted,
+          newCardsLearned: bcsUttoronDailyLogs.newCardsLearned,
+          stepFsrsDone: bcsUttoronDailyLogs.stepFsrsDone,
+          stepLecturePipelineDone: bcsUttoronDailyLogs.stepLecturePipelineDone,
+          stepConfusionHarvestDone:
+            bcsUttoronDailyLogs.stepConfusionHarvestDone,
+        })
+        .from(bcsUttoronDailyLogs)
+        .where(
+          and(
+            eq(bcsUttoronDailyLogs.userId, userId),
+            eq(bcsUttoronDailyLogs.logDate, todayLogical)
+          )
+        )
+        .limit(1),
+      db
+        .select({ ramadanMode: userSettings.ramadanMode })
+        .from(userSettings)
+        .where(eq(userSettings.userId, userId))
+        .limit(1),
+    ]);
+
+  const effectiveRamadanMode = Boolean(
+    preset.ramadanMode || settingsRows[0]?.ramadanMode
+  );
+  const campaign = computeUttoronCampaignState(
+    preset.campaignStartDate,
+    todayLogical,
+    effectiveRamadanMode,
+    preset.campaignMonthsTarget
+  );
+
+  const completedLectures = new Set<string>();
+  let lecturesCompletedCount = 0;
+  let totalFoundationVideosCleared = 0;
+  for (const row of lectureRows) {
+    totalFoundationVideosCleared += row.foundationVideosUsed;
+    const allSteps =
+      row.step1VideoWatched &&
+      row.step2ResearchDone &&
+      row.step3BookPracticeDone &&
+      row.step4NotesAndHwDone &&
+      row.step5UttoronExamDone &&
+      row.step6ConfusionKhataDone &&
+      row.step7FsrsApproved;
+    if (allSteps || row.completedLogDate) {
+      lecturesCompletedCount += 1;
+    }
+    if (row.completedLogDate) completedLectures.add(row.lectureCode);
+  }
+
+  const todayRow = todayRows[0];
+  let activeLectureCode = todayRow?.activeLectureCode || "";
+  if (!activeLectureCode) {
+    const firstPending = routineRows.find(
+      (r) =>
+        r.eventType === "live_class" &&
+        r.lectureCode &&
+        !r.isCompleted &&
+        !completedLectures.has(r.lectureCode)
+    );
+    activeLectureCode =
+      firstPending?.lectureCode ??
+      UTTORON_ALL_LECTURES.find((l) => !completedLectures.has(l.code))?.code ??
+      "BLIT-01";
+  }
+
+  const dayMode = todayRow
+    ? normalizeDayMode(todayRow.dayMode)
+    : campaign.recommendedMode;
+  const reviewsCompleted = todayRow?.reviewsCompleted ?? 0;
+  const newCardsLearned = todayRow?.newCardsLearned ?? 0;
+
+  const schedulers = buildUttoronSchedulers(preset, timezone, rolloverHour);
+
+  let totalActiveCards = 0;
+  let confusionCardsCount = 0;
+  let rSum = 0;
+  let rCount = 0;
+
+  const learningDueNow: Array<{ presetTier: string }> = [];
+  const learningAhead: Array<{ presetTier: string }> = [];
+  const reviewDue: Array<{ presetTier: UttoronPresetTier; retrievability: number }> = [];
+  const newCardsPool: Array<{ presetTier: string }> = [];
+
+  for (const row of cardRows) {
+    if (row.suspended) continue;
+    totalActiveCards += 1;
+    if (row.presetTier === "confusion_90") confusionCardsCount += 1;
+
+    const scheduler = getSchedulerForTier(schedulers, row.presetTier);
+    const fsrsCard: Card = {
+      id: row.id,
+      state: row.state as CardStateValue,
+      step: row.step,
+      stability: row.stability,
+      difficulty: row.difficulty,
+      dueAt: row.dueAt,
+      dueStudyDay: row.dueStudyDay,
+      lastReviewAt: row.lastReviewAt,
+      scheduledDays: row.scheduledDays,
+      reps: row.reps,
+      lapses: row.lapses,
+      leeched: row.leeched,
+    };
+    const hasMemory = row.stability !== null && row.lastReviewAt !== null;
+    const r = hasMemory ? scheduler.getCardRetrievability(fsrsCard, now) : 0;
+    if (hasMemory) {
+      rSum += r;
+      rCount += 1;
+    }
+
+    const isBuried =
+      row.buriedUntilStudyDay !== null &&
+      row.buriedUntilStudyDay > todayStudyDay;
+
+    if (
+      row.state === CardState.Learning ||
+      row.state === CardState.Relearning
+    ) {
+      if (row.dueAt.getTime() <= now.getTime()) {
+        learningDueNow.push({ presetTier: row.presetTier });
+      } else if (
+        row.dueAt.getTime() <=
+        now.getTime() + LEARN_AHEAD_SECS * 1000
+      ) {
+        learningAhead.push({ presetTier: row.presetTier });
+      }
+      continue;
+    }
+
+    if (row.state === CardState.Review) {
+      if (!isBuried && scheduler.isCardDue(fsrsCard, now, 0)) {
+        reviewDue.push({
+          presetTier:
+            row.presetTier === "confusion_90" ? "confusion_90" : "core_88",
+          retrievability: r,
+        });
+      }
+      continue;
+    }
+
+    if (row.state === CardState.New && !isBuried) {
+      newCardsPool.push({ presetTier: row.presetTier });
+    }
+  }
+
+  const backlogRecoveryActive =
+    preset.backlogRecoveryMode ||
+    reviewDue.length + reviewsCompleted > UTTORON_BACKLOG_TRIGGER;
+
+  const sortedReviews = sortReviewQueue(reviewDue, backlogRecoveryActive);
+  const effectiveReviews = backlogRecoveryActive
+    ? sortedReviews.slice(
+        0,
+        Math.max(0, UTTORON_BACKLOG_DAILY_CAP - reviewsCompleted)
+      )
+    : sortedReviews;
+
+  const newAllowance = resolveUttoronDailyNewCap({
+    dailyNewCardsCap: preset.dailyNewCardsCap,
+    hardDeckCeiling: preset.hardDeckCeiling,
+    backlogRecoveryActive,
+    dayMode,
+    ramadanMode: effectiveRamadanMode,
+    campaignMonth: campaign.campaignMonth,
+    campaignMonthsTarget: preset.campaignMonthsTarget,
+    totalActiveCards,
+    newCardsLearnedToday: newCardsLearned,
+  });
+
+  const sortedNew = [...newCardsPool].sort((a, b) => {
+    const aConf = a.presetTier === "confusion_90" ? 0 : 1;
+    const bConf = b.presetTier === "confusion_90" ? 0 : 1;
+    return aConf - bConf;
+  });
+  const allowedNew = sortedNew.slice(0, newAllowance);
+
+  const combined: Array<{ presetTier: string }> = [
+    ...learningDueNow,
+    ...effectiveReviews,
+    ...allowedNew,
+  ];
+  if (combined.length === 0 && learningAhead.length > 0) {
+    combined.push(...learningAhead);
+  }
+
+  const queueLength = backlogRecoveryActive
+    ? Math.min(
+        combined.length,
+        Math.max(0, UTTORON_BACKLOG_DAILY_CAP - reviewsCompleted)
+      )
+    : combined.length;
+
+  const confusionDueCount = combined.filter(
+    (c) => c.presetTier === "confusion_90"
+  ).length;
+
+  const stepsDone = todayRow
+    ? [
+        todayRow.stepFsrsDone,
+        todayRow.stepLecturePipelineDone,
+        todayRow.stepConfusionHarvestDone,
+      ].filter(Boolean).length
+    : 0;
+
+  return {
+    campaign,
+    campaignStartDate: preset.campaignStartDate,
+    campaignMonthsTarget: preset.campaignMonthsTarget,
+    dayMode,
+    effectiveRamadanMode,
+    stepsDone,
+    stepsTotal: 3,
+    dueCardsCount: queueLength,
+    confusionDueCount,
+    totalCards: totalActiveCards,
+    confusionCardsCount,
+    pendingStagingCount: stagingRows.length,
+    lecturesCompletedCount,
+    lecturesTotalCount: UTTORON_ALL_LECTURES.length,
+    totalFoundationVideosCleared,
+    activeLectureCode,
+    averagePredictedRecall:
+      rCount > 0 ? Math.round((rSum / rCount) * 100) : 100,
+    backlogRecoveryActive,
+  };
 }

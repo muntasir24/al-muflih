@@ -19,6 +19,8 @@ import {
 } from "lucide-react";
 import { useUiLanguage } from "@/components/shell/LanguageProvider";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
+import { GlobalResetControl } from "@/components/ui/GlobalResetControl";
+import { BcsJourneyRoadmap } from "@/components/bcs/BcsJourneyRoadmap";
 import {
   BcsCodeforcesHeatmap,
   BcsDualProgressBottles,
@@ -95,6 +97,7 @@ export function BcsSynergyGovernorCard({
   );
 
   const clockPreset: RoutineClockPreset =
+    storedPresetRaw === "fajr_5am" ||
     storedPresetRaw === "early_bird" ||
     storedPresetRaw === "flexible_day" ||
     storedPresetRaw === "ramadan"
@@ -309,6 +312,13 @@ export function BcsSynergyGovernorCard({
           </div>
         </div>
 
+        {/* 10–12 Month Colorful Journey Roadmap */}
+        <BcsJourneyRoadmap
+          milestones={plan.journeyMilestones}
+          countdown={countdown}
+          isEn={isEn}
+        />
+
         {/* Plain-Language Easy Mode Toggle Box (No Jargon!) */}
         <div
           className={`p-4 border-2 border-[#111111] flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 ${
@@ -403,6 +413,12 @@ export function BcsSynergyGovernorCard({
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
+                  {
+                    id: "fajr_5am" as const,
+                    labelEn: "5 AM Start",
+                    labelBn: "ভোর ৫টা শুরু",
+                    icon: Sunrise,
+                  },
                   {
                     id: "early_bird" as const,
                     labelEn: "6 AM Start",
@@ -570,6 +586,8 @@ export function BcsSynergyGovernorCard({
         {heatmap && (
           <BcsCodeforcesHeatmap heatmap={heatmap} isEn={isEn} />
         )}
+
+        <GlobalResetControl variant="compact" />
       </div>
     </section>
   );

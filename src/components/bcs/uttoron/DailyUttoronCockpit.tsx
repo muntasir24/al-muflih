@@ -1098,7 +1098,7 @@ export function DailyUttoronCockpit({
                 }
                 className="btn-outline-ink px-2.5 py-1.5 text-xs bg-white disabled:opacity-40"
               >
-                -1
+                {savingLecture ? <AlMuflihSpinner size="xs" /> : "-1"}
               </button>
               <button
                 type="button"
@@ -1110,7 +1110,11 @@ export function DailyUttoronCockpit({
                 }
                 className="btn-primary px-3 py-1.5 text-xs"
               >
-                <PlayCircle className="w-3.5 h-3.5" />
+                {savingLecture ? (
+                  <AlMuflihSpinner size="xs" invert />
+                ) : (
+                  <PlayCircle className="w-3.5 h-3.5" />
+                )}
                 <span>+1 Foundation Cleared</span>
               </button>
             </div>

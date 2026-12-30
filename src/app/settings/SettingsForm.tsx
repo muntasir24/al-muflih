@@ -11,6 +11,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { AlMuflihSpinner } from "@/components/ui/AlMuflihSpinner";
+import { GlobalResetControl } from "@/components/ui/GlobalResetControl";
 import {
   DEFAULT_DAILY_ITEMS,
   DEFAULT_IBADAH_SCORING_RULES,
@@ -821,6 +822,9 @@ export function SettingsForm({
           </button>
         </form>
       </section>
+
+      {/* SECTION 6: Global Day-0 Reset */}
+      <GlobalResetControl variant="card" />
     </div>
   );
 }

@@ -35,6 +35,7 @@ import {
   UTTORON_SUBJECT_TRACKS,
 } from "./uttoron-syllabus";
 import {
+  buildMonthlyJourneyMap,
   computeBcsHeatmapStats,
   computeCampaignCountdown,
   computeDailySynergyPlan,
@@ -638,6 +639,82 @@ function runUttoronTests() {
   );
   assert.equal(heatmapBroken.currentStreak, 0);
   assert.equal(heatmapBroken.maxStreak, 2);
+
+  // 12. 5 AM Routine Window Coverage & True Day-0 Zero Bottle Baseline
+  for (const planItem of [mathDayPlan, friPlan, mvdPlan]) {
+    for (const slot of planItem.scheduleSlots) {
+      assert.ok(
+        slot.timeWindows.fajr_5am && slot.timeWindows.fajr_5am.trim().length > 0,
+        `Slot ${slot.id} must define non-empty fajr_5am time window`
+      );
+    }
+  }
+  const dayZeroBottle = computeOverallSyllabusBottle({
+    uttoron: {
+      stepsDone: 0,
+      stepsTotal: 3,
+      lecturesCompleted: 0,
+      lecturesTotal: 155,
+      foundationCleared: 0,
+      totalCards: 0,
+    },
+    vocab: { done: 0, total: 3, totalNotes: 0 },
+    newspaper: { done: 0, total: 3, editorialsRead: 0 },
+    speaking: { done: 0, total: 4, starStories: 0, comfortRung: 1 },
+    math: { done: 0, total: 4, weeksCompleted: 0 },
+    constitution: { done: 0, total: 3, unitsDecoded: 0 },
+    maps: { done: 0, total: 4, sub30Maps: 0, totalDraws: 0 },
+  });
+  assert.equal(dayZeroBottle.completedPct, 0);
+  assert.equal(dayZeroBottle.remainingPct, 100);
+
+  // 13. 10–12 Month Colorful Journey Roadmap Pinpoints
+  const journey10 = buildMonthlyJourneyMap(
+    computeCampaignCountdown("2027-01-01", "2027-03-10", 10),
+    {
+      uttoron: {
+        stepsDone: 2,
+        stepsTotal: 3,
+        lecturesCompleted: 18,
+        lecturesTotal: 155,
+        foundationCleared: 10,
+        totalCards: 400,
+      },
+      vocab: { done: 2, total: 3, totalNotes: 260 },
+      newspaper: { done: 2, total: 3, editorialsRead: 28 },
+      speaking: { done: 2, total: 4, starStories: 3, comfortRung: 2 },
+      math: { done: 2, total: 4, weeksCompleted: 5 },
+      constitution: { done: 2, total: 3, unitsDecoded: 16 },
+      maps: { done: 2, total: 4, sub30Maps: 1, totalDraws: 120 },
+    }
+  );
+  assert.equal(journey10.length, 10);
+  assert.equal(journey10[0].status, "completed", "Month 1 goals exceeded so M1 pin must be completed");
+  assert.equal(journey10[0].achievedCount, 6);
+  assert.equal(journey10[2].isCurrentMonth, true, "Month 3 must be flagged isCurrentMonth");
+  assert.equal(journey10[9].calendarLabel, "Oct '27");
+
+  const cd12 = computeCampaignCountdown("2027-01-01", "2027-01-05", 12);
+  const journey12 = buildMonthlyJourneyMap(cd12, {
+    uttoron: {
+      stepsDone: 0,
+      stepsTotal: 3,
+      lecturesCompleted: 0,
+      lecturesTotal: 155,
+      foundationCleared: 0,
+      totalCards: 0,
+    },
+    vocab: { done: 0, total: 3, totalNotes: 0 },
+    newspaper: { done: 0, total: 3, editorialsRead: 0 },
+    speaking: { done: 0, total: 4, starStories: 0, comfortRung: 1 },
+    math: { done: 0, total: 4, weeksCompleted: 0 },
+    constitution: { done: 0, total: 3, unitsDecoded: 0 },
+    maps: { done: 0, total: 4, sub30Maps: 0, totalDraws: 0 },
+  });
+  assert.equal(journey12.length, 12);
+  assert.equal(journey12[0].isCurrentMonth, true);
+  assert.equal(journey12[0].completionPct, 0);
+  assert.equal(journey12[11].calendarLabel, "Dec '27");
 
   console.log(
     "PASS: All Uttoron 53rd BCS syllabus (135+20), Part-01 routine (62), Bangla normalizer, Load Balancer, Pre-Exam Refresh, Backlog Recovery, Neon Pro Parsers & -0.50 EV tests passed!"

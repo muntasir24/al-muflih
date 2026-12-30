@@ -7,6 +7,7 @@ import {
 } from "next/font/google";
 import { LanguageProvider } from "@/components/shell/LanguageProvider";
 import { TopNav } from "@/components/shell/TopNav";
+import { GlobalDbSaveSpinner } from "@/components/shell/GlobalDbSaveSpinner";
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -70,6 +71,7 @@ export default function RootLayout({
         <div className="h-[4px] w-full bg-[#16A34A]" />
         <LanguageProvider>
           <TopNav />
+          <GlobalDbSaveSpinner />
           <div className="flex-1">{children}</div>
           <footer className="border-t border-[#E4E4DF] bg-white py-5 mt-16">
             <div className="max-w-6xl mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[#52525B]">

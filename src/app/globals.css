@@ -18,6 +18,10 @@
   --accent-yellow: #FACC15;
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
 body {
   background-color: var(--bg-canvas);
   color: var(--ink-primary);

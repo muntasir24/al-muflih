@@ -318,35 +318,109 @@ export async function loadBcsNewspaperHubSummary(
   timezone = "Asia/Dhaka",
   rolloverHour = 4
 ) {
-  const data = await loadBcsNewspaperWorkspaceData(
-    userId,
-    timezone,
-    rolloverHour
+  const now = new Date();
+  const todayLogical = getLogicalDateString(timezone, rolloverHour, now);
+
+  const [preset, allDailyRows] = await Promise.all([
+    ensureUserVocabPreset(userId),
+    db
+      .select({
+        logDate: bcsNewspaperDailyLogs.logDate,
+        sessionMode: bcsNewspaperDailyLogs.sessionMode,
+        englishTitle: bcsNewspaperDailyLogs.englishTitle,
+        readingWpm: bcsNewspaperDailyLogs.readingWpm,
+        writingScore10: bcsNewspaperDailyLogs.writingScore10,
+        block1Done: bcsNewspaperDailyLogs.block1Done,
+        block2Done: bcsNewspaperDailyLogs.block2Done,
+        block3Done: bcsNewspaperDailyLogs.block3Done,
+        pass1Done: bcsNewspaperDailyLogs.pass1Done,
+        handwrittenDone: bcsNewspaperDailyLogs.handwrittenDone,
+        khataNoteSummary: bcsNewspaperDailyLogs.khataNoteSummary,
+        khataLoggedDone: bcsNewspaperDailyLogs.khataLoggedDone,
+        collocations: bcsNewspaperDailyLogs.collocations,
+        fridayTimedWriteDone: bcsNewspaperDailyLogs.fridayTimedWriteDone,
+        fridayKhataAuditDone: bcsNewspaperDailyLogs.fridayKhataAuditDone,
+        fridayCollocationRepairDone:
+          bcsNewspaperDailyLogs.fridayCollocationRepairDone,
+      })
+      .from(bcsNewspaperDailyLogs)
+      .where(eq(bcsNewspaperDailyLogs.userId, userId))
+      .orderBy(desc(bcsNewspaperDailyLogs.logDate)),
+  ]);
+
+  const campaign = computeNewspaperCampaignPhase(
+    preset.campaignStartDate,
+    todayLogical
   );
-  const log = data.dailyLog;
-  const blocksDone =
-    log.sessionMode === "friday_simulation"
-      ? (log.fridayTimedWriteDone ? 1 : 0) +
-        (log.fridayKhataAuditDone ? 1 : 0) +
-        (log.fridayCollocationRepairDone ? 1 : 0)
-      : log.sessionMode === "zero_day_10m"
-      ? (log.pass1Done ? 1 : 0) + (log.khataLoggedDone ? 1 : 0)
-      : (log.block1Done ? 1 : 0) +
-        (log.block2Done ? 1 : 0) +
-        (log.block3Done ? 1 : 0);
+
+  const todayRow = allDailyRows.find((r) => r.logDate === todayLogical);
+  const [y, m, d] = todayLogical.split("-").map(Number);
+  const dow = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+  const defaultMode: NewspaperSessionMode =
+    dow === 5 ? "friday_simulation" : "weekday_3x30";
+  const sessionMode = todayRow
+    ? normalizeSessionMode(todayRow.sessionMode)
+    : defaultMode;
+
+  let totalEditorialsRead = 0;
+  let totalCollocationsLogged = 0;
+  let totalHandwrittenDrafts = 0;
+  let khataDaysLogged = 0;
+  let latestWpm: number | null = null;
+  let wrSum = 0;
+  let wrCnt = 0;
+
+  for (const r of allDailyRows) {
+    if (r.block1Done || r.pass1Done || r.englishTitle) {
+      totalEditorialsRead += 1;
+    }
+    totalCollocationsLogged += (r.collocations ?? []).filter(
+      (c) => c.chunkEn?.trim().length > 0
+    ).length;
+    if (r.handwrittenDone) totalHandwrittenDrafts += 1;
+    if (
+      r.khataLoggedDone ||
+      (r.khataNoteSummary && r.khataNoteSummary.trim().length > 0)
+    ) {
+      khataDaysLogged += 1;
+    }
+    if (r.readingWpm && r.readingWpm > 0 && latestWpm === null) {
+      latestWpm = r.readingWpm;
+    }
+    if (
+      r.writingScore10 !== null &&
+      r.writingScore10 !== undefined &&
+      r.writingScore10 > 0
+    ) {
+      wrSum += r.writingScore10;
+      wrCnt += 1;
+    }
+  }
+
+  const blocksDone = todayRow
+    ? sessionMode === "friday_simulation"
+      ? (todayRow.fridayTimedWriteDone ? 1 : 0) +
+        (todayRow.fridayKhataAuditDone ? 1 : 0) +
+        (todayRow.fridayCollocationRepairDone ? 1 : 0)
+      : sessionMode === "zero_day_10m"
+      ? (todayRow.pass1Done ? 1 : 0) + (todayRow.khataLoggedDone ? 1 : 0)
+      : (todayRow.block1Done ? 1 : 0) +
+        (todayRow.block2Done ? 1 : 0) +
+        (todayRow.block3Done ? 1 : 0)
+    : 0;
 
   return {
-    todayLogical: data.todayLogical,
-    campaign: data.campaign,
-    sessionMode: log.sessionMode,
+    todayLogical,
+    campaign,
+    sessionMode,
     blocksDone,
-    blocksTotal: log.sessionMode === "zero_day_10m" ? 2 : 3,
-    totalEditorialsRead: data.stats.totalEditorialsRead,
-    totalCollocationsLogged: data.stats.totalCollocationsLogged,
-    totalHandwrittenDrafts: data.stats.totalHandwrittenDrafts,
-    khataDaysLogged: data.stats.khataDaysLogged,
-    latestWpm: data.stats.latestWpm,
-    avgWriting10: data.stats.avgWriting10,
-    englishTitle: log.englishTitle,
+    blocksTotal: sessionMode === "zero_day_10m" ? 2 : 3,
+    totalEditorialsRead,
+    totalCollocationsLogged,
+    totalHandwrittenDrafts,
+    khataDaysLogged,
+    latestWpm,
+    avgWriting10: wrCnt > 0 ? Math.round((wrSum / wrCnt) * 10) / 10 : null,
+    englishTitle: todayRow?.englishTitle ?? null,
   };
 }

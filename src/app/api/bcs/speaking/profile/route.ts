@@ -3,7 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { userSettings } from "@/db/schema";
-import { getApiOwner } from "@/lib/auth/owner";
+import { getApiOwner, invalidateOwnerSettingsCache } from "@/lib/auth/owner";
 
 const profileZ = z.object({
   honorsSubject: z.string().trim().max(100).optional().default(""),
@@ -43,5 +43,6 @@ export async function PATCH(request: NextRequest) {
     })
     .where(eq(userSettings.userId, owner.userId));
 
+  invalidateOwnerSettingsCache(owner.userId);
   return NextResponse.json({ vivaProfile: parsed.data });
 }
